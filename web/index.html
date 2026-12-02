@@ -3507,6 +3507,22 @@
         scheduleDrawRadar();
       } else if (m.type === "POOL_STATE") {
         renderThreadPool(m.threads, m.queueDepth);
+      } else if (m.type === "MOD_STATUS") {
+        const hdr = document.getElementById("poolHeader");
+        if (hdr && m.active) {
+          const outerTxt = typeof m.local_outer_chunks === "number" && m.local_outer_chunks > 0
+            ? ` · ${m.local_outer_chunks} local outer chunks`
+            : "";
+          hdr.textContent = `Mauve Mod Active (v${m.mod_version || "0.1.0"}) — Native Minecraft Worldgen Offload${outerTxt}`;
+        }
+        if (m.active && !window._mauveModLogged) {
+          window._mauveModLogged = true;
+          addLog(
+            "#a855f7",
+            "MOD",
+            `Mauve Mod v${m.mod_version || "0.1.0"} detected — chunk generation & outer horizon are running natively in-game (keep this tab open for Field Book & pairing).`
+          );
+        }
       } else if (m.type === "WELCOME_TAB") {
         pairAuthPending = false;
         const pt = document.getElementById("pairAuthText");

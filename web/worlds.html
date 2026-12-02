@@ -149,36 +149,45 @@
       background: transparent;
       border: 1.5px solid transparent;
       border-radius: 0;
-      padding: 17px 20px 18px;
+      padding: 18px 20px 19px 40px;
       box-shadow: none;
-      transition: transform 0.12s ease;
+      transition: transform 0.14s ease;
     }
-    .world-card + .world-card { margin-top: 6px; }
+    .world-card + .world-card { margin-top: 10px; }
     .world-card::after {
       content: "";
       position: absolute;
-      inset: -5px -3px -6px -3px;
+      inset: -6px -4px -6px -4px;
       z-index: -1;
       pointer-events: none;
       border-style: solid;
-      border-width: 14px 10px 14px 10px;
+      border-width: 16px 10px 16px 28px;
       border-image-source: var(--rip-sheet);
-      border-image-slice: 14 10 14 10 fill;
-      border-image-repeat: round;
+      border-image-slice: 16 10 16 28;
+      border-image-repeat: round repeat;
+      background-color: var(--rip-sheet-bg);
+      background-image: var(--sheet-rule-tile);
+      background-origin: padding-box;
+      background-clip: padding-box;
+      background-position: 4px center;
+      background-size: calc(100% - 14px) 26px;
+      background-repeat: repeat-y;
       filter: var(--rip-shadow);
+      transition: filter 0.14s ease, background-color 0.14s ease;
+    }
+    .world-card:hover {
+      transform: translateY(-1px);
     }
     .world-card:hover::after {
       border-image-source: var(--rip-sheet-hover);
-    }
-    .world-card:nth-child(even)::after {
-      transform: scaleX(-1);
-      filter: var(--rip-shadow-flip);
+      background-color: var(--rip-sheet-hover-bg);
+      filter: var(--rip-shadow-hover);
     }
     .world-card::before {
       content: "";
       position: absolute;
-      top: -9px;
-      left: 28px;
+      top: -10px;
+      left: 44px;
       width: 60px;
       height: 15px;
       background:
@@ -196,7 +205,7 @@
       z-index: 3;
     }
     .world-card:nth-child(even)::before {
-      left: 44px;
+      left: 62px;
       transform: rotate(1.6deg);
     }
 

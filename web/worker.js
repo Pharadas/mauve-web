@@ -1378,6 +1378,11 @@ if (isComputeThread) {
         return;
       }
 
+      if (msg.type === "MOD_STATUS") {
+        self.postMessage(msg);
+        return;
+      }
+
       if (msg.type === "TAB_REPLACED") {
         manualStop = true;
         self.postMessage(msg);
