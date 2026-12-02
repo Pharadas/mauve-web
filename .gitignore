@@ -1,0 +1,18 @@
+# Rust / Cargo build outputs
+wasm/target/
+**/target/
+
+# Release archives
+dist/
+release/
+*.tar.gz
+*.sha256
+
+# Local dev / OS / Editor artifacts
+node_modules/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.tmp

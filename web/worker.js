@@ -1,0 +1,1585 @@
+// Mauve Multi-Threaded Browser WASM Worldgen Worker Pool & Companion Multiplexer
+// Zero-dependency dual-role Web Worker (?role=compute vs Pool Supervisor).
+// Supports: Byzantine peer auditing (AUDIT_CHUNK / MCPA), 4x4 spatial sector affinity + work-stealing,
+// minimap tile extraction (wasm_minimap_tile_ptr), per-core POOL_STATE telemetry, Chest Search & Item Inspector.
+
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+/** Pure-JS SHA-256 (works identically on plain HTTP and HTTPS without crypto.subtle). */
+function sha256Hex(bytes) {
+  const len = bytes.length;
+  const bitLenHi = Math.floor(len / 0x20000000);
+  const bitLenLo = (len << 3) >>> 0;
+  const paddedLen = ((len + 9 + 63) & ~63);
+  const buf = new Uint8Array(paddedLen);
+  buf.set(bytes, 0);
+  buf[len] = 0x80;
+  const dv = new DataView(buf.buffer);
+  dv.setUint32(paddedLen - 8, bitLenHi, false);
+  dv.setUint32(paddedLen - 4, bitLenLo, false);
+
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const w = new Uint32Array(64);
+
+  for (let off = 0; off < paddedLen; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + (i << 2), false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = ((w[i - 15] >>> 7) | (w[i - 15] << 25)) ^ ((w[i - 15] >>> 18) | (w[i - 15] << 14)) ^ (w[i - 15] >>> 3);
+      const s1 = ((w[i - 2] >>> 17) | (w[i - 2] << 15)) ^ ((w[i - 2] >>> 19) | (w[i - 2] << 13)) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+  }
+  const hs = [h0, h1, h2, h3, h4, h5, h6, h7];
+  let out = "";
+  for (let i = 0; i < 8; i++) out += hs[i].toString(16).padStart(8, "0");
+  return out;
+}
+
+async function inflateZlib(compBytes) {
+  const ds = new DecompressionStream("deflate");
+  const writer = ds.writable.getWriter();
+  const readPromise = new Response(ds.readable).arrayBuffer();
+  const writePromise = (async () => {
+    try {
+      await writer.write(compBytes);
+      await writer.close();
+    } catch (err) {
+      try { await writer.abort(err); } catch (_) {}
+      throw err;
+    }
+  })();
+  const [, ab] = await Promise.all([writePromise, readPromise]);
+  return new Uint8Array(ab);
+}
+
+const WASM_SIMD128_PROBE = new Uint8Array([
+  0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11,
+]);
+
+function hasWasmSimd128() {
+  try {
+    return typeof WebAssembly === "object"
+      && typeof WebAssembly.validate === "function"
+      && WebAssembly.validate(WASM_SIMD128_PROBE);
+  } catch (_) {
+    return false;
+  }
+}
+
+function readWasmLastError(wasm) {
+  try {
+    if (wasm && typeof wasm.wasm_last_error_len === "function" && typeof wasm.wasm_query_out_ptr === "function") {
+      const len = wasm.wasm_last_error_len() >>> 0;
+      if (len > 0 && len <= 65536) {
+        const ptr = wasm.wasm_query_out_ptr() >>> 0;
+        return new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, ptr, len));
+      }
+    }
+  } catch (_) {}
+  return "";
+}
+
+/** Matches MauveChunkCodec.computeCanonicalChunkSha256 (excludes MCPL light trailer; keeps MCPE & MCPS). */
+async function computeCanonicalChunkSha256FromFrame(uploadU8) {
+  const raw = await inflateZlib(uploadU8.subarray(280));
+  const findTrailer = (endLimit, b0, b1, b2, b3) => {
+    for (let p = endLimit - 8; p >= 9; p--) {
+      if (raw[p] === b0 && raw[p + 1] === b1 && raw[p + 2] === b2 && raw[p + 3] === b3) {
+        const len = ((raw[p + 4] << 24) | (raw[p + 5] << 16) | (raw[p + 6] << 8) | raw[p + 7]) >>> 0;
+        if (len > 0 && p + 8 + len === endLimit) return p;
+      }
+    }
+    return -1;
+  };
+  const mcpsStart = findTrailer(raw.length, 0x4d, 0x43, 0x50, 0x53); // MCPS
+  const beforeMcps = mcpsStart >= 0 ? mcpsStart : raw.length;
+  const mcpeStart = findTrailer(beforeMcps, 0x4d, 0x43, 0x50, 0x45); // MCPE
+  const beforeMcpe = mcpeStart >= 0 ? mcpeStart : beforeMcps;
+  const mcplStart = findTrailer(beforeMcpe, 0x4d, 0x43, 0x50, 0x4c); // MCPL
+  const beforeMcpl = mcplStart >= 0 ? mcplStart : beforeMcpe;
+  if (beforeMcpe < raw.length) {
+    const tailLen = raw.length - beforeMcpe;
+    const joined = new Uint8Array(beforeMcpl + tailLen);
+    joined.set(raw.subarray(0, beforeMcpl), 0);
+    joined.set(raw.subarray(beforeMcpe), beforeMcpl);
+    return sha256Hex(joined);
+  }
+  return sha256Hex(raw.subarray(0, beforeMcpl));
+}
+
+function tagAsAuditFrame(buf, auditId) {
+  const u8 = new Uint8Array(buf);
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  dv.setUint32(8, auditId >>> 0, false);
+  u8[12] = 0x4d; // 'M'
+  u8[13] = 0x43; // 'C'
+  u8[14] = 0x50; // 'P'
+  u8[15] = 0x41; // 'A'
+  return u8;
+}
+
+function extractChunkSummary(wasm, upload, dim) {
+  let sumY = 0;
+  let maxY = (dim | 0) === 0 ? -64 : 0;
+  const offY = (dim | 0) === 0 ? -64 : 0;
+  for (let i = 20; i < 276; i++) {
+    const y = upload[i] + offY;
+    sumY += y;
+    if (y > maxY) maxY = y;
+  }
+  const avgY = Math.round(sumY / 256);
+  let tile512 = null;
+  if (typeof wasm.wasm_minimap_tile_ptr === "function") {
+    const tPtr = wasm.wasm_minimap_tile_ptr() >>> 0;
+    tile512 = new Uint8Array(wasm.memory.buffer, tPtr, 512).slice();
+  }
+  const hash = (typeof wasm.wasm_last_checksum === "function" ? (wasm.wasm_last_checksum() >>> 0) : 0)
+    .toString(16)
+    .padStart(8, "0");
+  return { avgY, maxY, tile512, hash, wireBytes: Math.max(0, upload.byteLength - 280) };
+}
+
+function levelTypeToCode(lt) {
+  const s = String(lt || "normal").toLowerCase().replace(/^minecraft:/, "");
+  if (s === "flat") return 1;
+  if (s === "large_biomes" || s === "largebiomes") return 2;
+  if (s === "amplified") return 3;
+  return 0;
+}
+
+const params = new URL(self.location.href).searchParams;
+const isComputeThread = params.get("role") === "compute";
+
+if (isComputeThread) {
+  let wasm = null;
+  let currentSeedLo = null;
+  let currentSeedHi = null;
+  let currentLevelType = null;
+  let currentGenStruct = null;
+
+  function ensureWasmConfig(sLo, sHi, ltCode, genStruct) {
+    if (
+      currentSeedLo !== sLo ||
+      currentSeedHi !== sHi ||
+      currentLevelType !== ltCode ||
+      currentGenStruct !== genStruct
+    ) {
+      if (wasm.wasm_init_world_settings) {
+        wasm.wasm_init_world_settings(sLo, sHi, ltCode | 0, genStruct ? 1 : 0);
+      } else if (wasm.wasm_init_seed) {
+        wasm.wasm_init_seed(sLo, sHi);
+      }
+      currentSeedLo = sLo;
+      currentSeedHi = sHi;
+      currentLevelType = ltCode;
+      currentGenStruct = genStruct;
+    }
+  }
+
+  self.onmessage = async (ev) => {
+    const m = ev.data;
+    if (m.type === "INIT") {
+      try {
+        const inst = await WebAssembly.instantiate(m.wasmModule, {});
+        wasm = inst.exports;
+        const bView = new Uint8Array(m.bundleBuf);
+        const dstPtr = wasm.wasm_alloc_bundle(bView.byteLength) >>> 0;
+        new Uint8Array(wasm.memory.buffer, dstPtr, bView.byteLength).set(bView);
+        const ok = wasm.wasm_init_worldgen_bundle(bView.byteLength) >>> 0;
+        if (ok !== 1) {
+          const detail = readWasmLastError(wasm);
+          throw new Error(detail ? `wasm_init_worldgen_bundle failed: ${detail}` : "wasm_init_worldgen_bundle failed");
+        }
+        self.postMessage({ type: "READY", workerId: m.workerId });
+      } catch (err) {
+        self.postMessage({ type: "INIT_ERROR", workerId: m.workerId, error: String(err) });
+      }
+    } else if (m.type === "FIND_SPAWN") {
+      try {
+        const sLo = m.seedLo >>> 0;
+        const sHi = m.seedHi >>> 0;
+        ensureWasmConfig(sLo, sHi, m.levelTypeCode | 0, m.generateStructures !== false);
+        const sx = wasm.wasm_find_spawn_x ? (wasm.wasm_find_spawn_x(sLo, sHi) | 0) : 8;
+        const sz = wasm.wasm_find_spawn_z ? (wasm.wasm_find_spawn_z() | 0) : 8;
+        self.postMessage({ type: "SPAWN_FOUND", sessionEpoch: m.sessionEpoch, spawnX: sx, spawnZ: sz });
+      } catch (err) {
+        self.postMessage({ type: "SPAWN_ERROR", sessionEpoch: m.sessionEpoch, error: String(err) });
+      }
+    } else if (m.type === "LOCATE_STRUCTURE" || m.type === "LOCATE_BIOME") {
+      try {
+        const sLo = m.seedLo >>> 0;
+        const sHi = m.seedHi >>> 0;
+        ensureWasmConfig(sLo, sHi, m.levelTypeCode | 0, m.generateStructures !== false);
+        const enc = new TextEncoder().encode(String(m.names || ""));
+        let resJson = "{\"found\":false}";
+        if (wasm.wasm_alloc_query && wasm.wasm_query_out_ptr) {
+          const qp = wasm.wasm_alloc_query(enc.byteLength) >>> 0;
+          new Uint8Array(wasm.memory.buffer, qp, enc.byteLength).set(enc);
+          let rlen = 0;
+          if (m.type === "LOCATE_STRUCTURE") {
+            if (typeof wasm.wasm_locate_structure_ex === "function") {
+              rlen = wasm.wasm_locate_structure_ex(
+                sLo, sHi, m.dim | 0, enc.byteLength, m.ox | 0, m.oy | 0, m.oz | 0, m.radius | 0, m.skipKnown ? 1 : 0
+              ) >>> 0;
+            } else if (typeof wasm.wasm_locate_structure === "function") {
+              rlen = wasm.wasm_locate_structure(
+                sLo, sHi, m.dim | 0, enc.byteLength, m.ox | 0, m.oy | 0, m.oz | 0, m.radius | 0
+              ) >>> 0;
+            }
+          } else if (m.type === "LOCATE_BIOME" && typeof wasm.wasm_locate_biome === "function") {
+            rlen = wasm.wasm_locate_biome(
+              sLo, sHi, m.dim | 0, enc.byteLength, m.ox | 0, m.oy | 0, m.oz | 0,
+              m.radius | 0, m.hStep | 0, m.vStep | 0
+            ) >>> 0;
+          }
+          if (rlen > 0) {
+            const rp = wasm.wasm_query_out_ptr() >>> 0;
+            resJson = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, rp, rlen));
+          }
+        }
+        self.postMessage({ type: "LOCATE_DONE", reqId: m.reqId, sessionEpoch: m.sessionEpoch, resJson });
+      } catch (err) {
+        self.postMessage({ type: "LOCATE_DONE", reqId: m.reqId, sessionEpoch: m.sessionEpoch, resJson: "{\"found\":false}", error: String(err) });
+      }
+    } else if (m.type === "GEN" || m.type === "AUDIT") {
+      try {
+        const sLo = m.seedLo >>> 0;
+        const sHi = m.seedHi >>> 0;
+        ensureWasmConfig(sLo, sHi, m.levelTypeCode | 0, m.generateStructures !== false);
+        const t0 = performance.now();
+        const ptr = wasm.wasm_generate_mcpz_chunk_dim(sLo, sHi, m.cx | 0, m.cz | 0, 1, m.dim | 0) >>> 0;
+        const len = wasm.wasm_last_len() >>> 0;
+        const genUs = Math.max(1, Math.round((performance.now() - t0) * 1000));
+        const upload = new Uint8Array(wasm.memory.buffer, ptr, len).slice();
+        if (m.type === "AUDIT") {
+          if (m.mode === "full") {
+            tagAsAuditFrame(upload.buffer, m.auditId);
+            self.postMessage(
+              { type: "AUDIT_FULL_DONE", reqId: m.reqId, sessionEpoch: m.sessionEpoch, auditId: m.auditId, buf: upload.buffer },
+              [upload.buffer]
+            );
+          } else {
+            const sha256 = await computeCanonicalChunkSha256FromFrame(upload);
+            self.postMessage(
+              { type: "AUDIT_HASH_DONE", reqId: m.reqId, sessionEpoch: m.sessionEpoch, auditId: m.auditId, cx: m.cx, cz: m.cz, dim: m.dim, sha256, buf: upload.buffer },
+              [upload.buffer]
+            );
+          }
+        } else {
+          new DataView(upload.buffer).setUint32(8, genUs >>> 0, false);
+          const meta = extractChunkSummary(wasm, upload, m.dim | 0);
+          const tileBuf = meta.tile512 ? meta.tile512.buffer : null;
+          const transfers = tileBuf ? [upload.buffer, tileBuf] : [upload.buffer];
+          self.postMessage(
+            {
+              type: "DONE",
+              reqId: m.reqId,
+              sessionEpoch: m.sessionEpoch,
+              workerId: m.workerId,
+              cx: m.cx | 0,
+              cz: m.cz | 0,
+              dim: m.dim | 0,
+              genUs,
+              wireBytes: meta.wireBytes,
+              avgY: meta.avgY,
+              maxY: meta.maxY,
+              hash: meta.hash,
+              buf: upload.buffer,
+              tileBuf,
+            },
+            transfers
+          );
+        }
+      } catch (err) {
+        self.postMessage({ type: "TASK_ERROR", reqId: m.reqId, sessionEpoch: m.sessionEpoch, cx: m.cx, cz: m.cz, dim: m.dim, error: String(err) });
+      }
+    }
+  };
+} else {
+  let ws = null;
+  let config = null;
+  let manualStop = false;
+  let reconnectDelayMs = 250;
+  let reconnectTimer = null;
+  let pingTimer = null;
+  let lastKeepaliveSentMs = 0;
+  let snapshotTimer = null;
+
+  let wasmModule = null;
+  let wasmBytes = 0;
+  let bundleTemplate = null;
+  let bootPromise = null;
+  let bootEpoch = 0;
+  let sessionEpoch = 0;
+  let wasmVersion = "";
+  let worldgenVersion = "";
+  let worldgenUrl = "/mauve-worldgen.bin";
+  let bootedWasmVersion = null;
+  let bootedWorldgenVersion = null;
+  let bootedWorldgenUrl = null;
+  let pool = [];
+  const slotRespawnCounts = new Map();
+  let inlineWasm = null;
+  let inlineSeedLo = null;
+  let inlineSeedHi = null;
+  let inlineLevelType = null;
+  let inlineGenStruct = null;
+  let inlineBusy = false;
+
+  const MAX_WS_BUFFERED = 4 * 1024 * 1024;
+  const MAX_QUEUED_CHUNKS = 512;
+  const MAX_SLOT_RESPAWNS = 5;
+  let backpressureTimer = null;
+
+  const hwThreads = Math.max(1, Math.min(16, navigator.hardwareConcurrency || 4));
+  const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+  const deviceMemGb = Number(navigator.deviceMemory || 0);
+  const defaultCap = (isMobileUa || (deviceMemGb > 0 && deviceMemGb <= 2))
+    ? 2
+    : ((deviceMemGb > 0 && deviceMemGb <= 4) ? 3 : 6);
+  let targetThreads = Math.max(1, Math.min(defaultCap, hwThreads > 2 ? hwThreads - 1 : hwThreads));
+  let seedReady = false;
+  let seedLo = 0;
+  let seedHi = 0;
+  let levelTypeCode = 0;
+  let generateStructures = true;
+  let pendingVanillaSpawn = false;
+
+  let seq = 1;
+  const urgentQueue = [];
+  const sectorQueues = [];
+  const auditQueue = []; // strictly lowest-priority peer audit jobs (capped at 8)
+  const locateQueue = []; // locate requests queued cleanly onto compute workers (capped at 16)
+  const auditCache = new Map(); // auditId -> ArrayBuffer (last 4 audited frames)
+  const queuedKeys = new Set();
+  const inflightByReq = new Map();
+  let playerFocus = null; // { dim, cx, cz, dx, dz, sim, outer, fast }
+
+  let chunksGenerated = 0;
+  let totalGenMs = 0;
+  let totalBytesSent = 0;
+  const recentTimestamps = [];
+
+  function emitStatus(state, detail = "") {
+    self.postMessage({ type: "STATUS", state, detail });
+  }
+
+  function computeChunksPerSec() {
+    const now = performance.now();
+    while (recentTimestamps.length > 0 && now - recentTimestamps[0] > 4000) {
+      recentTimestamps.shift();
+    }
+    if (recentTimestamps.length <= 1) return recentTimestamps.length;
+    const span = Math.max(0.25, (now - recentTimestamps[0]) / 1000);
+    return +(recentTimestamps.length / span).toFixed(1);
+  }
+
+  function emitStats() {
+    const cps = computeChunksPerSec();
+    const activeWorkers = pool.filter((s) => s && s.ready).length || (inlineWasm ? 1 : 0);
+    self.postMessage({
+      type: "STATS",
+      chunksGenerated,
+      avgMs: chunksGenerated > 0 ? +(totalGenMs / chunksGenerated).toFixed(1) : 0,
+      chunksPerSec: cps,
+      bytesSent: totalBytesSent,
+      activeWorkers,
+      queued: queuedKeys.size,
+    });
+  }
+
+  function emitThreadSnapshotNow() {
+    snapshotTimer = null;
+    const threads = pool.length > 0
+      ? pool.filter(Boolean).map((s) => ({
+          id: s.id,
+          busy: s.busy,
+          chunksDone: s.chunksDone,
+          lastMs: s.lastMs,
+          chunk: s.curChunk,
+        }))
+      : (inlineWasm ? [{
+          id: 0,
+          busy: inlineBusy,
+          chunksDone: chunksGenerated,
+          lastMs: chunksGenerated > 0 ? +(totalGenMs / chunksGenerated).toFixed(1) : 0,
+          chunk: null,
+        }] : []);
+    self.postMessage({
+      type: "POOL_STATE",
+      queueDepth: queuedKeys.size,
+      threads,
+    });
+  }
+
+  function scheduleThreadSnapshot() {
+    if (snapshotTimer !== null) return;
+    snapshotTimer = setTimeout(emitThreadSnapshotNow, 65);
+  }
+
+  function sectorOwner(cx, cz) {
+    const n = Math.max(1, pool.length);
+    const h = (Math.imul(cx >> 2, 73856093) ^ Math.imul(cz >> 2, 19349663)) >>> 0;
+    return h % n;
+  }
+
+  function versionedUrl(basePath, v) {
+    if (!v) return basePath;
+    const sep = basePath.includes("?") ? "&" : "?";
+    return `${basePath}${sep}v=${encodeURIComponent(v)}`;
+  }
+
+  function clearAllQueuesAndCaches() {
+    urgentQueue.length = 0;
+    auditQueue.length = 0;
+    locateQueue.length = 0;
+    for (let i = 0; i < sectorQueues.length; i++) {
+      if (sectorQueues[i]) sectorQueues[i].length = 0;
+    }
+    auditCache.clear();
+    queuedKeys.clear();
+    inflightByReq.clear();
+  }
+
+  function resetWasmPoolForReload() {
+    bootEpoch++;
+    sessionEpoch++;
+    for (const s of pool) {
+      try { s?.worker?.terminate(); } catch (_) {}
+    }
+    pool = [];
+    slotRespawnCounts.clear();
+    inlineWasm = null;
+    inlineSeedLo = null;
+    inlineSeedHi = null;
+    inlineLevelType = null;
+    inlineGenStruct = null;
+    inlineBusy = false;
+    wasmModule = null;
+    bundleTemplate = null;
+    bootPromise = null;
+    bootedWasmVersion = null;
+    bootedWorldgenVersion = null;
+    bootedWorldgenUrl = null;
+    clearAllQueuesAndCaches();
+  }
+
+  async function compileWasm(v) {
+    if (!hasWasmSimd128()) {
+      throw new Error("WebAssembly SIMD128 is required by Mauve worldgen but is not supported by this browser. Please update your browser.");
+    }
+    const url = versionedUrl("/mauve-worldgen.wasm", v);
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error(`Failed to fetch ${url} (${resp.status})`);
+    const cl = Number(resp.headers.get("content-length") || 0);
+    if (typeof WebAssembly.compileStreaming === "function") {
+      try {
+        const clone = resp.clone();
+        try {
+          const mod = await WebAssembly.compileStreaming(resp);
+          wasmBytes = cl > 0 ? cl : 0;
+          return mod;
+        } catch (_) {
+          const ab = await clone.arrayBuffer();
+          wasmBytes = ab.byteLength;
+          return await WebAssembly.compile(ab);
+        }
+      } catch (_) {}
+    }
+    const ab = await resp.arrayBuffer();
+    wasmBytes = ab.byteLength;
+    return WebAssembly.compile(ab);
+  }
+
+  function clearSlotBusy(slot, reqId) {
+    const prevKey = slot.curKey;
+    const prevReq = slot.curReqId;
+    slot.busy = false;
+    slot.curKey = null;
+    slot.curChunk = null;
+    slot.curReqId = null;
+    const rid = reqId ?? prevReq;
+    if (rid != null) {
+      const qk = inflightByReq.get(rid);
+      if (qk) {
+        queuedKeys.delete(qk);
+        inflightByReq.delete(rid);
+      }
+    }
+    if (prevKey) queuedKeys.delete(prevKey);
+  }
+
+  function scheduleSlotRespawn(idx, myEpoch, reason) {
+    if (manualStop || myEpoch !== bootEpoch || !wasmModule || !bundleTemplate || idx >= targetThreads) return;
+    const tries = (slotRespawnCounts.get(idx) || 0) + 1;
+    slotRespawnCounts.set(idx, tries);
+    self.postMessage({ type: "WORKER_ERROR", workerId: idx, error: reason, attempt: tries });
+    if (tries > MAX_SLOT_RESPAWNS) return;
+    const delayMs = Math.min(4000, 250 * tries);
+    setTimeout(() => {
+      if (manualStop || myEpoch !== bootEpoch || !wasmModule || !bundleTemplate || idx >= targetThreads) return;
+      if (pool[idx] && pool[idx].ready) return;
+      spawnSlot(idx).catch(() => {});
+    }, delayMs);
+  }
+
+  function spawnSlot(idx) {
+    const myEpoch = bootEpoch;
+    const vParam = wasmVersion ? `&v=${encodeURIComponent(wasmVersion)}` : "";
+    const w = new Worker(`/worker.js?role=compute&id=${idx}${vParam}`);
+    const slot = { id: idx, worker: w, ready: false, busy: false, curKey: null, curChunk: null, curReqId: null, chunksDone: 0, lastMs: 0 };
+    pool[idx] = slot;
+    if (!sectorQueues[idx]) sectorQueues[idx] = [];
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      w.onerror = (ev) => {
+        const msg = ev?.message || "Compute worker error";
+        const err = new Error(msg);
+        if (!settled) {
+          settled = true;
+          try { w.terminate(); } catch (_) {}
+          if (pool[idx] === slot) pool[idx] = null;
+          reject(err);
+        } else {
+          clearSlotBusy(slot, slot.curReqId);
+          try { w.terminate(); } catch (_) {}
+          if (pool[idx] === slot) pool[idx] = null;
+          emitStats();
+          scheduleThreadSnapshot();
+          scheduleSlotRespawn(idx, myEpoch, msg);
+          drain();
+        }
+      };
+      w.onmessage = (ev) => {
+        if (pool[idx] !== slot || myEpoch !== bootEpoch) return;
+        const m = ev.data;
+        if (m.type === "READY") {
+          slot.ready = true;
+          if (!settled) { settled = true; resolve(); }
+          emitStats();
+          scheduleThreadSnapshot();
+          drain();
+        } else if (m.type === "INIT_ERROR") {
+          if (!settled) {
+            settled = true;
+            try { w.terminate(); } catch (_) {}
+            if (pool[idx] === slot) pool[idx] = null;
+            reject(new Error(m.error || "INIT_ERROR"));
+          }
+        } else if (m.type === "DONE") {
+          clearSlotBusy(slot, m.reqId);
+          slot.chunksDone++;
+          slot.lastMs = Number((m.genUs / 1000).toFixed(1));
+          slotRespawnCounts.delete(idx);
+          if (m.sessionEpoch === sessionEpoch) {
+            handleChunkReady(m.buf, m.genUs, m);
+          }
+          scheduleThreadSnapshot();
+          drain();
+        } else if (m.type === "AUDIT_HASH_DONE") {
+          clearSlotBusy(slot, m.reqId);
+          if (m.sessionEpoch === sessionEpoch) {
+            cacheAuditFrame(m.auditId, m.buf);
+            if (ws && ws.readyState === WebSocket.OPEN && m.sha256) {
+              ws.send(JSON.stringify({
+                type: "AUDIT_RESULT",
+                audit_id: m.auditId,
+                dim: m.dim,
+                cx: m.cx,
+                cz: m.cz,
+                sha256: m.sha256,
+              }));
+            }
+          }
+          scheduleThreadSnapshot();
+          drain();
+        } else if (m.type === "AUDIT_FULL_DONE") {
+          clearSlotBusy(slot, m.reqId);
+          if (m.sessionEpoch === sessionEpoch && ws && ws.readyState === WebSocket.OPEN && m.buf) {
+            ws.send(m.buf);
+          }
+          scheduleThreadSnapshot();
+          drain();
+        } else if (m.type === "SPAWN_FOUND") {
+          clearSlotBusy(slot, null);
+          if (m.sessionEpoch === sessionEpoch && ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "WASM_SPAWN", spawn_x: m.spawnX | 0, spawn_z: m.spawnZ | 0 }));
+          }
+          scheduleThreadSnapshot();
+          drain();
+        } else if (m.type === "SPAWN_ERROR") {
+          clearSlotBusy(slot, null);
+          self.postMessage({ type: "WORKER_ERROR", workerId: idx, error: `FIND_SPAWN failed: ${m.error || "unknown"}` });
+          scheduleThreadSnapshot();
+          drain();
+        } else if (m.type === "LOCATE_DONE") {
+          clearSlotBusy(slot, null);
+          if (m.sessionEpoch === sessionEpoch && ws && ws.readyState === WebSocket.OPEN) {
+            try {
+              const parsed = JSON.parse(m.resJson || "{\"found\":false}");
+              parsed.type = "LOCATE_RESULT";
+              parsed.req_id = m.reqId;
+              ws.send(JSON.stringify(parsed));
+            } catch (_) {
+              ws.send(JSON.stringify({ type: "LOCATE_RESULT", req_id: m.reqId, found: false }));
+            }
+          }
+          scheduleThreadSnapshot();
+          drain();
+        } else if (m.type === "TASK_ERROR") {
+          clearSlotBusy(slot, m.reqId);
+          const errStr = String(m.error || "task_error");
+          const isTrap = /RuntimeError|unreachable|out of bounds|memory/i.test(errStr);
+          if (isTrap) {
+            try { w.terminate(); } catch (_) {}
+            if (pool[idx] === slot) pool[idx] = null;
+            emitStats();
+            scheduleSlotRespawn(idx, myEpoch, errStr);
+          } else {
+            self.postMessage({ type: "WORKER_ERROR", workerId: idx, error: errStr });
+          }
+          scheduleThreadSnapshot();
+          drain();
+        }
+      };
+      const copy = bundleTemplate.slice().buffer;
+      w.postMessage({ type: "INIT", workerId: idx, wasmModule, bundleBuf: copy }, [copy]);
+    });
+  }
+
+  async function ensureWasmBooted() {
+    if (bootPromise) return bootPromise;
+    const myEpoch = ++bootEpoch;
+    const reqWasmV = wasmVersion;
+    const reqBundleV = worldgenVersion;
+    const reqBundleUrl = worldgenUrl || "/mauve-worldgen.bin";
+    bootedWasmVersion = reqWasmV;
+    bootedWorldgenVersion = reqBundleV;
+    bootedWorldgenUrl = reqBundleUrl;
+    const p = (async () => {
+      emitStatus("loading", "Downloading WASM engine & worldgen bundle...");
+      const bundleUrl = versionedUrl(reqBundleUrl, reqBundleV);
+      const [mod, bundleResp] = await Promise.all([
+        compileWasm(reqWasmV),
+        fetch(bundleUrl),
+      ]);
+      if (!bundleResp.ok) {
+        throw new Error(`Failed to fetch ${bundleUrl} (${bundleResp.status})`);
+      }
+      const bundleBuf = new Uint8Array(await bundleResp.arrayBuffer());
+      if (myEpoch !== bootEpoch) return;
+      wasmModule = mod;
+      bundleTemplate = bundleBuf;
+
+      let nestedOk = false;
+      if (typeof Worker === "function") {
+        try {
+          const initial = Math.min(2, targetThreads);
+          const first = [];
+          for (let i = 0; i < initial; i++) first.push(spawnSlot(i));
+          await Promise.all(first);
+          if (myEpoch !== bootEpoch) return;
+          nestedOk = true;
+          self.postMessage({
+            type: "WASM_READY",
+            wasmBytes,
+            bundleBytes: bundleTemplate.byteLength,
+            poolSize: targetThreads,
+            hwThreads,
+          });
+          emitStatus("paired", `WASM ready (${initial}/${targetThreads} threads)`);
+          scheduleThreadSnapshot();
+          drain();
+          (async () => {
+            for (let start = initial; start < targetThreads; start += 2) {
+              if (manualStop || myEpoch !== bootEpoch) break;
+              try {
+                const pair = [];
+                for (let i = start; i < Math.min(start + 2, targetThreads); i++) {
+                  pair.push(spawnSlot(i));
+                }
+                await Promise.all(pair);
+              } catch (_) {
+                break;
+              }
+            }
+          })();
+        } catch (_) {
+          for (const s of pool) { try { s?.worker?.terminate(); } catch (_) {} }
+          pool = [];
+        }
+      }
+
+      if (!nestedOk) {
+        const inst = await WebAssembly.instantiate(wasmModule, {});
+        inlineWasm = inst.exports;
+        const dstPtr = inlineWasm.wasm_alloc_bundle(bundleTemplate.byteLength) >>> 0;
+        new Uint8Array(inlineWasm.memory.buffer, dstPtr, bundleTemplate.byteLength).set(bundleTemplate);
+        if ((inlineWasm.wasm_init_worldgen_bundle(bundleTemplate.byteLength) >>> 0) !== 1) {
+          const detail = readWasmLastError(inlineWasm);
+          inlineWasm = null;
+          throw new Error(detail ? `inline wasm_init_worldgen_bundle failed: ${detail}` : "inline wasm_init_worldgen_bundle failed");
+        }
+        self.postMessage({
+          type: "WASM_READY",
+          wasmBytes,
+          bundleBytes: bundleTemplate.byteLength,
+          poolSize: 1,
+          hwThreads,
+        });
+        emitStatus("paired", "WASM ready (1 thread fallback)");
+        scheduleThreadSnapshot();
+        drain();
+      }
+    })().catch((err) => {
+      // Clear bootPromise on failure so transient network/503/compile errors auto-recover on reconnect!
+      if (bootPromise === p) {
+        bootPromise = null;
+        bootedWasmVersion = null;
+        bootedWorldgenVersion = null;
+        bootedWorldgenUrl = null;
+      }
+      throw err;
+    });
+    bootPromise = p;
+    return p;
+  }
+
+  function resizePool(nextThreads) {
+    targetThreads = Math.max(1, Math.min(16, nextThreads | 0));
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "SET_THREADS", threads: targetThreads }));
+    }
+    if (!wasmModule || !bundleTemplate || inlineWasm) return;
+    const myEpoch = bootEpoch;
+    if (pool.length > targetThreads) {
+      for (let i = targetThreads; i < pool.length; i++) {
+        const victim = pool[i];
+        if (victim) clearSlotBusy(victim, victim.curReqId);
+        try { victim?.worker?.terminate(); } catch (_) {}
+        if (sectorQueues[i]?.length) {
+          for (const item of sectorQueues[i]) urgentQueue.push(item);
+          sectorQueues[i] = [];
+        }
+      }
+      pool.length = targetThreads;
+      sectorQueues.length = targetThreads;
+      emitStats();
+      scheduleThreadSnapshot();
+    } else if (pool.length < targetThreads) {
+      const prev = pool.length;
+      (async () => {
+        for (let i = prev; i < targetThreads; i++) {
+          if (manualStop || myEpoch !== bootEpoch || i >= targetThreads) break;
+          try { await spawnSlot(i); } catch (_) { break; }
+        }
+      })();
+    }
+  }
+
+  function handleChunkReady(buf, genUs, meta) {
+    if (ws && ws.readyState === WebSocket.OPEN && buf) {
+      ws.send(buf);
+      chunksGenerated++;
+      totalGenMs += genUs / 1000;
+      totalBytesSent += buf.byteLength;
+      recentTimestamps.push(performance.now());
+      const cps = computeChunksPerSec();
+      emitStats();
+      if (meta) {
+        const msg = {
+          type: "CHUNK_BUILT",
+          workerId: meta.workerId ?? 0,
+          cx: meta.cx,
+          cz: meta.cz,
+          dim: meta.dim | 0,
+          bytes: meta.wireBytes ?? Math.max(0, buf.byteLength - 280),
+          genMs: (genUs / 1000).toFixed(1),
+          hash: meta.hash || "00000000",
+          avgY: meta.avgY ?? 64,
+          maxY: meta.maxY ?? 64,
+          chunksPerSec: cps,
+          tileBuf: meta.tileBuf || null,
+        };
+        if (meta.tileBuf) {
+          self.postMessage(msg, [meta.tileBuf]);
+        } else {
+          self.postMessage(msg);
+        }
+      }
+    }
+  }
+
+  function cacheAuditFrame(auditId, buf) {
+    if (!buf) return;
+    auditCache.set(auditId, buf);
+    while (auditCache.size > 4) {
+      const oldest = auditCache.keys().next().value;
+      auditCache.delete(oldest);
+    }
+  }
+
+  function handleLocateRequest(msg) {
+    if (!seedReady) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "LOCATE_RESULT", req_id: msg.req_id, found: false }));
+      }
+      return;
+    }
+    if (locateQueue.length >= 16) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "LOCATE_RESULT", req_id: msg.req_id, found: false }));
+      }
+      return;
+    }
+    locateQueue.push({
+      type: msg.type,
+      reqId: msg.req_id,
+      sessionEpoch,
+      seedLo,
+      seedHi,
+      levelTypeCode,
+      generateStructures,
+      dim: msg.dim | 0,
+      names: String(msg.names || ""),
+      ox: msg.ox | 0,
+      oy: msg.oy | 0,
+      oz: msg.oz | 0,
+      radius: msg.radius | 0,
+      skipKnown: Boolean(msg.skip_known),
+      hStep: msg.h_step | 0,
+      vStep: msg.v_step | 0,
+    });
+    drain();
+  }
+
+  function enqueueAudit(auditId, cx, cz, dim, mode) {
+    if (mode === "full" && auditCache.has(auditId)) {
+      const cached = auditCache.get(auditId);
+      auditCache.delete(auditId);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        const copy = new Uint8Array(cached).slice();
+        tagAsAuditFrame(copy.buffer, auditId);
+        ws.send(copy.buffer);
+      }
+      return;
+    }
+    if (auditQueue.length >= 8) return;
+    const qk = `audit:${auditId}:${mode}`;
+    if (queuedKeys.has(qk)) return;
+    queuedKeys.add(qk);
+    auditQueue.push({ isAudit: true, auditId, cx: cx | 0, cz: cz | 0, dim: dim | 0, mode: mode || "hash", qk });
+    drain();
+  }
+
+  function enqueueChunk(cx, cz, dim, urgent) {
+    const qk = `${dim}:${cx},${cz}`;
+    if (queuedKeys.has(qk)) {
+      // Promote already-queued outer-ring chunk to front of urgentQueue when player flies into it!
+      if (urgent) {
+        for (let i = 0; i < sectorQueues.length; i++) {
+          const sq = sectorQueues[i];
+          if (!sq || !sq.length) continue;
+          const idx = sq.findIndex((j) => j.qk === qk);
+          if (idx >= 0) {
+            const [job] = sq.splice(idx, 1);
+            urgentQueue.unshift(job);
+            drain();
+            return;
+          }
+        }
+      }
+      return;
+    }
+    if (queuedKeys.size >= MAX_QUEUED_CHUNKS) {
+      if (!urgent) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "CHUNK_DROPPED", chunks: [[dim | 0, cx | 0, cz | 0]] }));
+        }
+        return;
+      }
+      // Make room for urgent chunk by evicting one low-priority outer chunk
+      for (let i = 0; i < sectorQueues.length; i++) {
+        const sq = sectorQueues[i];
+        if (sq && sq.length > 0) {
+          const evicted = sq.pop();
+          queuedKeys.delete(evicted.qk);
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "CHUNK_DROPPED", chunks: [[evicted.dim, evicted.cx, evicted.cz]] }));
+          }
+          break;
+        }
+      }
+    }
+    queuedKeys.add(qk);
+    const job = { isAudit: false, cx: cx | 0, cz: cz | 0, dim: dim | 0, qk };
+    if (urgent) {
+      urgentQueue.push(job);
+    } else {
+      const owner = sectorOwner(cx, cz);
+      if (!sectorQueues[owner]) sectorQueues[owner] = [];
+      sectorQueues[owner].push(job);
+    }
+    drain();
+  }
+
+  function jobPriorityScore(job) {
+    if (!playerFocus || !job) return 1000;
+    if (job.dim !== playerFocus.dim) return 9000;
+    const dx = job.cx - playerFocus.cx;
+    const dz = job.cz - playerFocus.cz;
+    const dist = Math.max(Math.abs(dx), Math.abs(dz));
+    const sim = playerFocus.sim || 4;
+    if (dist <= 2) return dist * 10;
+    const dirX = playerFocus.dx || 0;
+    const dirZ = playerFocus.dz || 0;
+    if (dirX !== 0 || dirZ !== 0) {
+      const dot = dx * dirX + dz * dirZ;
+      if (dot > 0.25) {
+        const perp = Math.abs(dx * (-dirZ) + dz * dirX);
+        if (perp <= 2.3 && dist <= sim + 3) {
+          return 100 + dist * 20 + Math.round(perp * 15);
+        }
+      } else if (playerFocus.fast && dot < -0.35) {
+        return 2500 + dist * 50;
+      }
+    }
+    if (dist <= sim + 1) return 500 + dist * 30;
+    return 2000 + dist * 50;
+  }
+
+  function applyPlayerFocus(msg) {
+    playerFocus = {
+      dim: msg.dim | 0,
+      cx: msg.cx | 0,
+      cz: msg.cz | 0,
+      dx: Number(msg.dx) || 0,
+      dz: Number(msg.dz) || 0,
+      sim: Math.max(2, msg.sim | 0 || 4),
+      outer: Math.max(8, msg.outer | 0 || 24),
+      fast: msg.fast === true,
+    };
+    const dropped = [];
+    const maxSim = playerFocus.sim + 1;
+    const hasDir = playerFocus.dx !== 0 || playerFocus.dz !== 0;
+    // Never drop still-visible chunks from urgentQueue: demote chunks that left the active sim bubble
+    // (but remain inside outer render distance) to sectorQueues so forward flight chunks & the 5x5
+    // ENTITY_TICKING core always build first while every visible chunk still renders!
+    for (let i = urgentQueue.length - 1; i >= 0; i--) {
+      const j = urgentQueue[i];
+      const dist = j.dim === playerFocus.dim
+        ? Math.max(Math.abs(j.cx - playerFocus.cx), Math.abs(j.cz - playerFocus.cz))
+        : 999999;
+      if (dist > playerFocus.outer) {
+        urgentQueue.splice(i, 1);
+        queuedKeys.delete(j.qk);
+        dropped.push([j.dim, j.cx, j.cz]);
+        continue;
+      }
+      const dx = j.cx - playerFocus.cx;
+      const dz = j.cz - playerFocus.cz;
+      const dot = hasDir && j.dim === playerFocus.dim ? (dx * playerFocus.dx + dz * playerFocus.dz) : 0;
+      const perp = hasDir && j.dim === playerFocus.dim ? Math.abs(dx * (-playerFocus.dz) + dz * playerFocus.dx) : 999;
+      const inForwardCone = playerFocus.fast && hasDir && dot > 0.25 && perp <= 2.3 && dist <= playerFocus.sim + 2;
+      const behind = playerFocus.fast && hasDir && dist > 2 && j.dim === playerFocus.dim && dot < -0.35;
+      if ((dist > maxSim && !inForwardCone) || behind) {
+        urgentQueue.splice(i, 1);
+        const owner = sectorOwner(j.cx, j.cz);
+        if (!sectorQueues[owner]) sectorQueues[owner] = [];
+        sectorQueues[owner].push(j);
+      }
+    }
+    // Only prune sectorQueues jobs that are genuinely outside the player's visible outer radius
+    for (let s = 0; s < sectorQueues.length; s++) {
+      const sq = sectorQueues[s];
+      if (!sq || !sq.length) continue;
+      for (let i = sq.length - 1; i >= 0; i--) {
+        const j = sq[i];
+        const dist = j.dim === playerFocus.dim
+          ? Math.max(Math.abs(j.cx - playerFocus.cx), Math.abs(j.cz - playerFocus.cz))
+          : 999999;
+        if (dist > playerFocus.outer) {
+          sq.splice(i, 1);
+          queuedKeys.delete(j.qk);
+          dropped.push([j.dim, j.cx, j.cz]);
+        }
+      }
+    }
+    if (dropped.length > 0 && ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "CHUNK_DROPPED", chunks: dropped }));
+    }
+  }
+
+  function popBestFromQueue(q) {
+    if (!q || !q.length) return null;
+    if (!playerFocus || q.length === 1) return q.shift();
+    let bestIdx = 0;
+    let bestScore = jobPriorityScore(q[0]);
+    for (let i = 1; i < q.length; i++) {
+      const sc = jobPriorityScore(q[i]);
+      if (sc < bestScore) { bestScore = sc; bestIdx = i; }
+    }
+    return q.splice(bestIdx, 1)[0];
+  }
+
+  function nextJobFor(slotIdx) {
+    if (urgentQueue.length > 0) {
+      return popBestFromQueue(urgentQueue);
+    }
+    if (sectorQueues[slotIdx]?.length > 0) return popBestFromQueue(sectorQueues[slotIdx]);
+    let best = -1;
+    let bestLen = 0;
+    for (let j = 0; j < sectorQueues.length; j++) {
+      const l = sectorQueues[j]?.length || 0;
+      if (l > bestLen) { bestLen = l; best = j; }
+    }
+    if (best >= 0) return popBestFromQueue(sectorQueues[best]);
+    if (auditQueue.length > 0) return auditQueue.shift();
+    return null;
+  }
+
+  function ensureInlineWasmSeed() {
+    if (
+      inlineSeedLo !== seedLo ||
+      inlineSeedHi !== seedHi ||
+      inlineLevelType !== levelTypeCode ||
+      inlineGenStruct !== generateStructures
+    ) {
+      if (inlineWasm.wasm_init_world_settings) {
+        inlineWasm.wasm_init_world_settings(seedLo, seedHi, levelTypeCode | 0, generateStructures ? 1 : 0);
+      } else if (inlineWasm.wasm_init_seed) {
+        inlineWasm.wasm_init_seed(seedLo, seedHi);
+      }
+      inlineSeedLo = seedLo;
+      inlineSeedHi = seedHi;
+      inlineLevelType = levelTypeCode;
+      inlineGenStruct = generateStructures;
+    }
+  }
+
+  function drain() {
+    if (!seedReady) return;
+    if (ws && ws.readyState === WebSocket.OPEN && ws.bufferedAmount > MAX_WS_BUFFERED) {
+      if (!backpressureTimer) {
+        backpressureTimer = setTimeout(() => {
+          backpressureTimer = null;
+          drain();
+        }, 60);
+      }
+      return;
+    }
+
+    if (inlineWasm) {
+      if (inlineBusy) return;
+      const mySessionEpoch = sessionEpoch;
+      if (pendingVanillaSpawn) {
+        pendingVanillaSpawn = false;
+        inlineBusy = true;
+        scheduleThreadSnapshot();
+        setTimeout(() => {
+          try {
+            ensureInlineWasmSeed();
+            const sx = inlineWasm.wasm_find_spawn_x ? (inlineWasm.wasm_find_spawn_x(seedLo, seedHi) | 0) : 8;
+            const sz = inlineWasm.wasm_find_spawn_z ? (inlineWasm.wasm_find_spawn_z() | 0) : 8;
+            if (mySessionEpoch === sessionEpoch && ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: "WASM_SPAWN", spawn_x: sx, spawn_z: sz }));
+            }
+          } catch (err) {
+            self.postMessage({ type: "WORKER_ERROR", workerId: 0, error: `FIND_SPAWN failed: ${String(err)}` });
+          } finally {
+            inlineBusy = false;
+            scheduleThreadSnapshot();
+            drain();
+          }
+        }, 0);
+        return;
+      }
+      if (locateQueue.length > 0) {
+        const loc = locateQueue.shift();
+        inlineBusy = true;
+        scheduleThreadSnapshot();
+        setTimeout(() => {
+          try {
+            ensureInlineWasmSeed();
+            let parsed = { found: false };
+            if (inlineWasm.wasm_alloc_query && inlineWasm.wasm_query_out_ptr) {
+              const enc = new TextEncoder().encode(loc.names);
+              const qp = inlineWasm.wasm_alloc_query(enc.byteLength) >>> 0;
+              new Uint8Array(inlineWasm.memory.buffer, qp, enc.byteLength).set(enc);
+              let rlen = 0;
+              if (loc.type === "LOCATE_STRUCTURE") {
+                if (typeof inlineWasm.wasm_locate_structure_ex === "function") {
+                  rlen = inlineWasm.wasm_locate_structure_ex(
+                    loc.seedLo, loc.seedHi, loc.dim, enc.byteLength, loc.ox, loc.oy, loc.oz, loc.radius, loc.skipKnown ? 1 : 0
+                  ) >>> 0;
+                } else if (typeof inlineWasm.wasm_locate_structure === "function") {
+                  rlen = inlineWasm.wasm_locate_structure(
+                    loc.seedLo, loc.seedHi, loc.dim, enc.byteLength, loc.ox, loc.oy, loc.oz, loc.radius
+                  ) >>> 0;
+                }
+              } else if (loc.type === "LOCATE_BIOME" && typeof inlineWasm.wasm_locate_biome === "function") {
+                rlen = inlineWasm.wasm_locate_biome(
+                  loc.seedLo, loc.seedHi, loc.dim, enc.byteLength, loc.ox, loc.oy, loc.oz, loc.radius, loc.hStep, loc.vStep
+                ) >>> 0;
+              }
+              if (rlen > 0) {
+                parsed = JSON.parse(new TextDecoder().decode(new Uint8Array(inlineWasm.memory.buffer, inlineWasm.wasm_query_out_ptr() >>> 0, rlen)));
+              }
+            }
+            parsed.type = "LOCATE_RESULT";
+            parsed.req_id = loc.reqId;
+            if (loc.sessionEpoch === sessionEpoch && ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify(parsed));
+            }
+          } catch (_) {
+            if (loc.sessionEpoch === sessionEpoch && ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: "LOCATE_RESULT", req_id: loc.reqId, found: false }));
+            }
+          } finally {
+            inlineBusy = false;
+            scheduleThreadSnapshot();
+            drain();
+          }
+        }, 0);
+        return;
+      }
+      const job = nextJobFor(0);
+      if (!job) return;
+      inlineBusy = true;
+      scheduleThreadSnapshot();
+      setTimeout(async () => {
+        try {
+          ensureInlineWasmSeed();
+          const t0 = performance.now();
+          const ptr = inlineWasm.wasm_generate_mcpz_chunk_dim(seedLo, seedHi, job.cx, job.cz, 1, job.dim) >>> 0;
+          const len = inlineWasm.wasm_last_len() >>> 0;
+          const genUs = Math.max(1, Math.round((performance.now() - t0) * 1000));
+          const upload = new Uint8Array(inlineWasm.memory.buffer, ptr, len).slice();
+          queuedKeys.delete(job.qk);
+          if (mySessionEpoch !== sessionEpoch) return;
+          if (job.isAudit) {
+            if (job.mode === "full") {
+              tagAsAuditFrame(upload.buffer, job.auditId);
+              if (ws && ws.readyState === WebSocket.OPEN) ws.send(upload.buffer);
+            } else {
+              const sha256 = await computeCanonicalChunkSha256FromFrame(upload);
+              if (mySessionEpoch !== sessionEpoch) return;
+              cacheAuditFrame(job.auditId, upload.buffer);
+              if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                  type: "AUDIT_RESULT",
+                  audit_id: job.auditId,
+                  dim: job.dim,
+                  cx: job.cx,
+                  cz: job.cz,
+                  sha256,
+                }));
+              }
+            }
+          } else {
+            new DataView(upload.buffer).setUint32(8, genUs >>> 0, false);
+            const meta = extractChunkSummary(inlineWasm, upload, job.dim);
+            handleChunkReady(upload.buffer, genUs, {
+              workerId: 0,
+              cx: job.cx,
+              cz: job.cz,
+              dim: job.dim,
+              wireBytes: meta.wireBytes,
+              avgY: meta.avgY,
+              maxY: meta.maxY,
+              hash: meta.hash,
+              tileBuf: meta.tile512 ? meta.tile512.buffer : null,
+            });
+          }
+        } catch (err) {
+          queuedKeys.delete(job.qk);
+          self.postMessage({ type: "WORKER_ERROR", workerId: 0, error: String(err) });
+        } finally {
+          inlineBusy = false;
+          scheduleThreadSnapshot();
+          drain();
+        }
+      }, 0);
+      return;
+    }
+
+    let dispatched = false;
+    for (let i = 0; i < pool.length; i++) {
+      const slot = pool[i];
+      if (!slot || !slot.ready || slot.busy) continue;
+      if (pendingVanillaSpawn) {
+        pendingVanillaSpawn = false;
+        slot.busy = true;
+        slot.curKey = null;
+        slot.curReqId = null;
+        slot.curChunk = "spawn";
+        dispatched = true;
+        slot.worker.postMessage({
+          type: "FIND_SPAWN",
+          sessionEpoch,
+          seedLo,
+          seedHi,
+          levelTypeCode,
+          generateStructures,
+        });
+        continue;
+      }
+      if (locateQueue.length > 0) {
+        const loc = locateQueue.shift();
+        slot.busy = true;
+        slot.curKey = null;
+        slot.curReqId = null;
+        slot.curChunk = loc.type === "LOCATE_BIOME" ? "biome" : "locate";
+        dispatched = true;
+        slot.worker.postMessage(loc);
+        continue;
+      }
+      const job = nextJobFor(i);
+      if (!job) continue;
+      slot.busy = true;
+      slot.curKey = job.qk;
+      slot.curChunk = job.isAudit ? `audit ${job.cx},${job.cz}` : `${job.cx},${job.cz}`;
+      const reqId = seq++;
+      slot.curReqId = reqId;
+      inflightByReq.set(reqId, job.qk);
+      dispatched = true;
+      slot.worker.postMessage(job.isAudit ? {
+        type: "AUDIT",
+        reqId,
+        sessionEpoch,
+        workerId: i,
+        auditId: job.auditId,
+        mode: job.mode,
+        seedLo,
+        seedHi,
+        levelTypeCode,
+        generateStructures,
+        cx: job.cx,
+        cz: job.cz,
+        dim: job.dim,
+      } : {
+        type: "GEN",
+        reqId,
+        sessionEpoch,
+        workerId: i,
+        seedLo,
+        seedHi,
+        levelTypeCode,
+        generateStructures,
+        cx: job.cx,
+        cz: job.cz,
+        dim: job.dim,
+      });
+    }
+    if (dispatched) scheduleThreadSnapshot();
+  }
+
+  function detachAndCloseWs(sock, code, reason) {
+    if (!sock) return;
+    sock.onopen = null;
+    sock.onmessage = null;
+    sock.onclose = null;
+    sock.onerror = null;
+    try {
+      if (typeof code === "number") sock.close(code, reason || "");
+      else sock.close();
+    } catch (_) {
+      try { sock.close(); } catch (_) {}
+    }
+  }
+
+  function connectWs() {
+    if (manualStop || !config) return;
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+    if (ws) {
+      const old = ws;
+      ws = null;
+      detachAndCloseWs(old);
+    }
+
+    emitStatus("connecting", "Connecting to Mauve server...");
+    const sock = new WebSocket(config.wsUrl);
+    ws = sock;
+    sock.binaryType = "arraybuffer";
+
+    sock.onopen = () => {
+      if (ws !== sock) return;
+      lastKeepaliveSentMs = Date.now();
+      const hello = {
+        type: "HELLO_TAB",
+        player_name: config.playerName || "",
+        threads: targetThreads,
+      };
+      if (config.token) hello.token = config.token;
+      if (config.pairCode) hello.pair_code = config.pairCode;
+      if (config.workerToken) hello.worker_token = config.workerToken;
+      sock.send(JSON.stringify(hello));
+      pingTimer = setInterval(() => {
+        if (ws === sock && sock.readyState === WebSocket.OPEN) {
+          lastKeepaliveSentMs = Date.now();
+          sock.send(JSON.stringify({ type: "PING" }));
+        }
+      }, 5000);
+    };
+
+    sock.onmessage = async (ev) => {
+      if (ws !== sock) return;
+      if (typeof ev.data !== "string") return;
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch (_) { return; }
+
+      // Background-throttle-proof keepalive: incoming WS messages wake the worker even when
+      // Chrome/Firefox/Safari throttle setInterval() in hidden/background tabs!
+      if (msg.type === "SERVER_PING") {
+        if (sock.readyState === WebSocket.OPEN) {
+          lastKeepaliveSentMs = Date.now();
+          sock.send(JSON.stringify({ type: "PONG" }));
+        }
+        return;
+      }
+      if (msg.type === "PONG") return;
+      const nowMs = Date.now();
+      if (nowMs - lastKeepaliveSentMs >= 5000 && sock.readyState === WebSocket.OPEN) {
+        lastKeepaliveSentMs = nowMs;
+        sock.send(JSON.stringify({ type: "PING" }));
+      }
+
+      if (msg.type === "AUTH_ERROR") {
+        manualStop = true;
+        emitStatus("error", `Authentication failed: ${msg.error || "unauthorized"}`);
+        self.postMessage({ type: "PAIR_AUTH_REQUIRED", error: msg.error || "unauthorized" });
+        if (ws === sock) ws = null;
+        detachAndCloseWs(sock);
+        return;
+      }
+
+      if (msg.type === "TAB_REPLACED") {
+        manualStop = true;
+        self.postMessage(msg);
+        if (ws === sock) ws = null;
+        detachAndCloseWs(sock);
+        return;
+      }
+
+      if (msg.type === "WELCOME_TAB") {
+        // Reset reconnect backoff ONLY once WELCOME_TAB succeeds (not on bare TCP/WS open)
+        reconnectDelayMs = 250;
+        const nextWasmV = typeof msg.wasm_v === "string" ? msg.wasm_v : "";
+        const nextBundleV = typeof msg.worldgen_v === "string" ? msg.worldgen_v : "";
+        let nextBundleUrl = "/mauve-worldgen.bin";
+        if (typeof msg.worldgen_url === "string" && msg.worldgen_url.startsWith("/")) {
+          nextBundleUrl = msg.worldgen_url;
+        } else if (config && config.wsUrl) {
+          try {
+            const wParam = new URL(config.wsUrl).searchParams.get("world");
+            if (wParam && wParam !== "world") {
+              nextBundleUrl = `/mauve-worldgen.bin?world=${encodeURIComponent(wParam)}`;
+            }
+          } catch (_) {}
+        }
+        if (bootPromise && (
+          (nextWasmV && bootedWasmVersion !== nextWasmV) ||
+          (nextBundleV && bootedWorldgenVersion !== nextBundleV) ||
+          (bootedWorldgenUrl && bootedWorldgenUrl !== nextBundleUrl)
+        )) {
+          resetWasmPoolForReload();
+        }
+        if (nextWasmV) wasmVersion = nextWasmV;
+        if (nextBundleV) worldgenVersion = nextBundleV;
+        worldgenUrl = nextBundleUrl;
+        seedLo = msg.seed_lo >>> 0;
+        seedHi = msg.seed_hi >>> 0;
+        levelTypeCode = levelTypeToCode(msg.level_type);
+        generateStructures = msg.generate_structures !== false;
+        pendingVanillaSpawn = msg.needs_spawn === true;
+        seedReady = true;
+        // Bump sessionEpoch and clear any stale queues/caches from prior disconnected session/world;
+        // in-flight compute jobs from the old epoch will be discarded upon completion.
+        sessionEpoch++;
+        clearAllQueuesAndCaches();
+        self.postMessage({
+          type: "WELCOME_TAB",
+          data: msg,
+          poolSize: targetThreads,
+        });
+        self.postMessage({
+          type: "WELCOME",
+          playerName: msg.player_name,
+          world: msg.world_id,
+          simDistance: msg.sim_distance,
+          outerView: msg.outer_view,
+          maxOuterView: msg.max_outer_view,
+        });
+        try {
+          await ensureWasmBooted();
+          if (ws !== sock) return;
+          emitStatus("paired", `Paired as ${msg.player_name} on '${msg.world_id}'`);
+          drain();
+        } catch (err) {
+          emitStatus("error", err.message || String(err));
+          self.postMessage({ type: "WASM_ERROR", error: err.message || String(err) });
+        }
+      } else if (msg.type === "GEN_CHUNK") {
+        enqueueChunk(msg.cx, msg.cz, msg.dim || 0, msg.urgent === true);
+      } else if (msg.type === "LOCATE_STRUCTURE" || msg.type === "LOCATE_BIOME") {
+        handleLocateRequest(msg);
+      } else if (msg.type === "PLAYER_FOCUS") {
+        applyPlayerFocus(msg);
+      } else if (msg.type === "AUDIT_CHUNK") {
+        enqueueAudit(msg.audit_id, msg.cx, msg.cz, msg.dim || 0, msg.mode || "hash");
+      } else if (msg.type === "GEN_CHUNKS" && Array.isArray(msg.chunks)) {
+        for (const item of msg.chunks) {
+          if (Array.isArray(item) && item.length >= 2) {
+            const dimVal = item.length >= 4 ? (item[3] | 0) : (typeof item[2] === "number" ? (item[2] | 0) : 0);
+            enqueueChunk(item[0], item[1], dimVal, msg.urgent === true);
+          } else if (item && typeof item === "object") {
+            enqueueChunk(item.cx, item.cz, item.dim || 0, msg.urgent === true);
+          }
+        }
+      } else if (
+        msg.type === "PLAYER_FAST_SYNC" ||
+        msg.type === "TAB_TELEMETRY" ||
+        msg.type === "PLAYER_POS" ||
+        msg.type === "CHEST_SEARCH_RESULT" ||
+        msg.type === "CHEST_HIGHLIGHT_STATE"
+      ) {
+        self.postMessage({ type: msg.type, data: msg });
+      } else if (msg.type === "PAIR_AUTH_REQUIRED") {
+        self.postMessage(msg);
+      }
+    };
+
+    sock.onclose = (ev) => {
+      if (ws !== sock) return;
+      ws = null;
+      if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+      self.postMessage({
+        type: "WS_CLOSED",
+        manual: manualStop,
+        code: ev?.code || 0,
+        reason: ev?.reason || "",
+      });
+      if (!manualStop) {
+        const jitter = 0.8 + Math.random() * 0.4;
+        const delay = Math.max(200, Math.round(reconnectDelayMs * jitter));
+        emitStatus("reconnecting", `Disconnected (code ${ev?.code || 0}) — retrying in ${(delay / 1000).toFixed(2)}s...`);
+        reconnectTimer = setTimeout(connectWs, delay);
+        reconnectDelayMs = reconnectDelayMs < 1000 ? 1000 : Math.min(10000, Math.round(reconnectDelayMs * 1.5));
+      }
+    };
+
+    sock.onerror = () => {};
+  }
+
+  self.onmessage = (ev) => {
+    const m = ev.data;
+    if (m.type === "START" || m.type === "RECONNECT") {
+      manualStop = false;
+      reconnectDelayMs = 250;
+      if (m.wsUrl) {
+        config = {
+          wsUrl: m.wsUrl,
+          playerName: m.playerName || m.player || "",
+          token: m.token || "",
+          pairCode: m.pairCode || "",
+          workerToken: m.workerToken || "",
+        };
+      }
+      if (m.threads) {
+        if (wasmModule && bundleTemplate && !inlineWasm) {
+          resizePool(m.threads);
+        } else {
+          targetThreads = Math.max(1, Math.min(16, m.threads | 0));
+        }
+      }
+      connectWs();
+    } else if (m.type === "NUDGE_RECONNECT") {
+      if (!manualStop && config && (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING)) {
+        reconnectDelayMs = 250;
+        connectWs();
+      } else if (!manualStop && ws && ws.readyState === WebSocket.OPEN) {
+        lastKeepaliveSentMs = Date.now();
+        ws.send(JSON.stringify({ type: "PING" }));
+      }
+    } else if (m.type === "TAB_CLOSING") {
+      manualStop = true;
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+      if (ws) {
+        const old = ws;
+        ws = null;
+        // RFC 6455 private close code 4001 (browser JS WebSocket.close only allows 1000 or 3000-4999)
+        detachAndCloseWs(old, 4001, "tab_closed");
+      }
+    } else if (m.type === "STOP" || m.type === "SET_OFFLINE") {
+      manualStop = m.offline !== false;
+      if (manualStop) {
+        if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+        if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+        const isTakeover = m.reason === "takeover";
+        if (ws) {
+          const old = ws;
+          ws = null;
+          detachAndCloseWs(old, isTakeover ? 4002 : 1000, isTakeover ? "tab_takeover" : "manual_pause");
+        }
+        self.postMessage({ type: "WS_CLOSED", manual: true, code: isTakeover ? 4002 : 1000, reason: isTakeover ? "tab_takeover" : "manual_pause" });
+        emitStatus("idle", "Disconnected");
+      } else {
+        reconnectDelayMs = 250;
+        connectWs();
+      }
+    } else if (m.type === "REPAIR_PLAYER") {
+      manualStop = false;
+      reconnectDelayMs = 250;
+      config = {
+        wsUrl: m.wsUrl || config?.wsUrl,
+        playerName: m.playerName || m.player || "",
+        token: m.token || "",
+        pairCode: m.pairCode || "",
+        workerToken: m.workerToken || "",
+        threads: targetThreads,
+      };
+      connectWs();
+    } else if (m.type === "SET_THREADS") {
+      resizePool(m.threads);
+    } else if (m.type === "SET_OUTER_VIEW" || m.type === "SET_VIEW_RANGE") {
+      const r = (m.radius ?? m.chunks ?? 10) | 0;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "SET_OUTER_VIEW", radius: r }));
+      }
+    } else if (
+      m.type === "CHEST_SEARCH" ||
+      m.type === "CHEST_HIGHLIGHT" ||
+      m.type === "CHEST_CLEAR_HIGHLIGHT"
+    ) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(m));
+      }
+    }
+  };
+}

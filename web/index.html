@@ -1,0 +1,4421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mauve — Field Notebook &amp; Companion</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/mauve.css" />
+  <script src="/mauve-common.js"></script>
+  <style>
+    .notebook-shell {
+      position: relative;
+    }
+    @media (min-width: 1120px) {
+      .notebook-shell {
+        padding-left: 24px;
+      }
+      .notebook-shell::before {
+        content: "";
+        position: absolute;
+        top: -8px;
+        bottom: 0;
+        left: 6px;
+        width: 2px;
+        background: var(--margin-rule);
+        pointer-events: none;
+      }
+    }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+      margin-bottom: 14px;
+    }
+    .stat-val { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 700; margin-top: 3px; }
+    .stat-lbl { font-size: 11.5px; color: var(--muted); }
+
+    .companion-split, .bottom-split {
+      display: grid;
+      grid-template-columns: 1.28fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 980px) {
+      .companion-split, .bottom-split { grid-template-columns: 1fr; }
+    }
+    .right-page-col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    /* Minimap — Hand-Sketched Map Frame */
+    .map-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+    }
+    .map-wrap {
+      position: relative;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1.5px dashed var(--border-strong);
+      background: var(--map-bg);
+      user-select: none;
+    }
+    #radarCanvas {
+      width: 100%;
+      height: 416px;
+      display: block;
+      cursor: grab;
+      background: var(--map-bg);
+      touch-action: none;
+    }
+    #radarCanvas.dragging { cursor: grabbing; }
+    #radarCanvas.pin-mode { cursor: crosshair; }
+
+    .map-hover-bar {
+      margin-top: 8px;
+      padding: 7px 10px;
+      border-radius: 6px;
+      background: var(--content);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--fg);
+    }
+    .pin-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .pin-chip {
+      font-size: 11.5px;
+      padding: 4px 8px;
+      border-radius: 5px;
+      background: var(--sub);
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+    .pin-chip:hover { border-color: var(--accent); }
+    .pin-chip .del {
+      color: var(--muted);
+      font-weight: 700;
+      padding: 0 2px;
+      border-radius: 4px;
+    }
+    .pin-chip .del:hover { color: var(--red); }
+
+    /* Live Held-Item Inspector & Hotbar */
+    .pixel-icon {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      object-fit: contain;
+    }
+    .vitals-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .hotbar-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-bottom: 12px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+    .hb-slot {
+      position: relative;
+      width: 42px;
+      height: 42px;
+      flex: 0 0 42px;
+      background: var(--content);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: border-color 0.1s ease, background 0.1s ease;
+    }
+    .hb-slot:hover { border-color: var(--muted); }
+    .hb-slot.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+      background: var(--accent-soft);
+    }
+    .hb-slot.inspecting {
+      border-color: var(--amber);
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.22);
+    }
+    .hb-slot.enchanted::after {
+      content: "";
+      position: absolute;
+      inset: 1px;
+      border-radius: 4px;
+      box-shadow: inset 0 0 8px rgba(192, 132, 252, 0.45);
+      pointer-events: none;
+    }
+    .hb-slot img { width: 28px; height: 28px; }
+    .hb-key {
+      position: absolute;
+      top: 2px;
+      left: 4px;
+      font-size: 9px;
+      color: var(--subtle);
+      font-family: var(--mono);
+      font-weight: 600;
+      pointer-events: none;
+    }
+    .hb-cnt {
+      position: absolute;
+      bottom: 2px;
+      right: 3px;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #f4f4f5;
+      text-shadow: 0 1px 2px #000, 1px 0 2px #000;
+      pointer-events: none;
+    }
+    .hb-dur {
+      position: absolute;
+      left: 4px;
+      right: 4px;
+      bottom: 2px;
+      height: 3px;
+      background: #27272a;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .hb-sep {
+      width: 1px;
+      height: 28px;
+      background: var(--border);
+      margin: 0 3px;
+      flex: 0 0 1px;
+    }
+
+    .item-hero {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      padding: 11px 12px;
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      margin-bottom: 10px;
+    }
+    .item-icon-box {
+      position: relative;
+      width: 56px;
+      height: 56px;
+      flex: 0 0 56px;
+      border-radius: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .item-icon-box.enchanted {
+      border-color: rgba(192, 132, 252, 0.65);
+    }
+    .item-icon-box img { width: 40px; height: 40px; }
+    .item-fallback-glyph {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--accent-fg);
+      letter-spacing: 0.5px;
+    }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+    .tag-badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: var(--sub);
+      color: var(--fg);
+      border: 1px solid var(--border);
+    }
+    .ench-chip {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: rgba(192, 132, 252, 0.14);
+      color: #d8b4fe;
+      border: 1px solid rgba(192, 132, 252, 0.34);
+    }
+    html.light .ench-chip { color: #6b21a8; background: rgba(147, 51, 234, 0.12); border-color: rgba(147, 51, 234, 0.32); }
+
+    .dur-box {
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      font-size: 12px;
+    }
+    .dur-track {
+      height: 6px;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 5px;
+    }
+    .dur-fill { height: 100%; border-radius: 999px; transition: width 0.18s; }
+
+    .item-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+      margin-bottom: 10px;
+    }
+    .mini-stat {
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 9px;
+    }
+    .mini-stat .k { font-size: 10.5px; color: var(--muted); }
+    .mini-stat .v { font-size: 13px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+    .recipe-panel {
+      background: var(--bg);
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    .craft-layout {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+    .craft-grid-3x3 {
+      display: grid;
+      grid-template-columns: repeat(3, 36px);
+      grid-template-rows: repeat(3, 36px);
+      gap: 4px;
+    }
+    .craft-cell {
+      width: 36px;
+      height: 36px;
+      background: var(--surface);
+      border: 1.5px solid var(--border-strong);
+      border-radius: 4px 8px 5px 7px / 7px 5px 8px 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    .craft-cell.clickable { cursor: pointer; }
+    .craft-cell.clickable:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .craft-cell img { width: 24px; height: 24px; }
+    .craft-out {
+      width: 44px;
+      height: 44px;
+      background: var(--amber-soft);
+      border: 1.8px solid var(--ink-outline);
+      border-radius: 5px 10px 6px 8px / 8px 6px 10px 5px;
+      box-shadow: var(--paper-shadow-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    .craft-out img { width: 28px; height: 28px; }
+
+    .uses-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+      max-height: 112px;
+      overflow-y: auto;
+    }
+    .use-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 5px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .use-chip:hover { border-color: var(--accent); }
+    .use-chip img { width: 16px; height: 16px; }
+
+    /* Worker Pool + Log */
+    .thread-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .thread-chip {
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 9px;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      transition: border-color 0.12s, background 0.12s;
+    }
+    .thread-chip.busy {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .log {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      height: 175px;
+      overflow-y: auto;
+      background: var(--content);
+      border-radius: 6px;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+    }
+    .log div { padding: 3px 0; border-bottom: 1px solid var(--border); }
+
+    /* Companion Right Panel Tabs & Chest Search */
+    .panel-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 9px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    .panel-tab-group { display: flex; gap: 6px; align-items: center; }
+    .panel-tab {
+      padding: 5px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--content);
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .panel-tab:hover { color: var(--fg); }
+    .panel-tab.active {
+      background: var(--accent-soft);
+      color: var(--fg);
+      border-color: var(--accent-border);
+      font-weight: 600;
+    }
+    .tab-count-pill {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--sub);
+      color: var(--muted);
+    }
+    .panel-tab.active .tab-count-pill {
+      background: rgba(148, 95, 135, 0.24);
+      color: var(--accent-fg);
+    }
+
+    .chest-search-bar {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .chest-search-input-wrap {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: center;
+    }
+    #chestSearchInput {
+      width: 100%;
+      padding: 7px 30px 7px 11px;
+      font-size: 13px;
+    }
+    .chest-clear-x {
+      position: absolute;
+      right: 5px;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 2px 6px;
+      font-size: 12px;
+      line-height: 1;
+      display: none;
+    }
+    .chest-clear-x:hover { color: var(--fg); background: transparent; border: none; }
+
+    .chest-filter-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .chest-cat-group {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .glow-swatch-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      font-size: 10.5px;
+      color: var(--muted);
+    }
+    .glow-swatch {
+      width: 13px;
+      height: 13px;
+      border-radius: 999px;
+      padding: 0;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: transform 0.1s, border-color 0.1s;
+    }
+    .glow-swatch:hover { transform: scale(1.15); }
+    .glow-swatch.active {
+      border-color: var(--fg);
+      transform: scale(1.12);
+    }
+
+    .chest-hl-banner {
+      display: none;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      margin-bottom: 8px;
+      font-size: 12px;
+    }
+    .chest-hl-banner.visible { display: block; }
+    .chest-hl-progress {
+      height: 3px;
+      border-radius: 999px;
+      background: var(--border);
+      margin-top: 6px;
+      overflow: hidden;
+    }
+    .chest-hl-progress-fill {
+      height: 100%;
+      width: 100%;
+      transition: width 0.2s linear;
+    }
+
+    .chest-summary-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .chest-results {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 378px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .chest-card {
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 9px 10px;
+      cursor: pointer;
+      transition: border-color 0.12s, background 0.12s;
+    }
+    .chest-card:hover {
+      border-color: var(--accent);
+      background: var(--sub);
+    }
+    .chest-card.glowing {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .chest-card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .chest-meta {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: var(--mono);
+      margin-top: 2px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      align-items: center;
+    }
+    .chest-items-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .chest-item-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2.5px 7px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--fg);
+      max-width: 100%;
+    }
+    .chest-item-chip.match {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+    }
+    .chest-item-cnt { font-weight: 700; color: var(--accent-fg); font-family: var(--mono); }
+    .chest-item-ench { font-size: 10px; color: #d8b4fe; font-weight: 600; }
+    html.light .chest-item-ench { color: #6b21a8; }
+    .chest-item-box { font-size: 10px; color: var(--amber); font-weight: 600; }
+    .chest-error-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 6px;
+      background: var(--red-soft);
+      border: 1px solid var(--red-border);
+      color: var(--red);
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .chest-error-banner.visible { display: flex; }
+    .phone-qr-grid {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .phone-qr-box {
+      flex-shrink: 0;
+      padding: 6px;
+      border-radius: 8px;
+      background: #ffffff;
+      border: 1.5px solid var(--border-strong);
+      line-height: 0;
+    }
+    .chest-card-actions { display: flex; gap: 4px; flex-shrink: 0; }
+    .chest-empty-state {
+      padding: 24px 16px;
+      background: var(--content);
+      border: 1px dashed var(--border-strong);
+      border-radius: 6px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 12.5px;
+      line-height: 1.55;
+    }
+    .pair-auth-banner {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 14px;
+      border-radius: 6px;
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      color: var(--amber);
+      font-size: 12.5px;
+      font-weight: 500;
+      line-height: 1.45;
+    }
+    .pair-auth-banner.visible { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .nerd-hidden { display: none !important; }
+    .addr-code {
+      color: var(--accent-fg);
+      font-weight: 600;
+      cursor: pointer;
+      padding: 2px 8px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--content);
+    }
+    .control-bar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .control-bar label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body class="notebook-page">
+
+  <!-- Unified Application Navigation Bar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <a class="brand-link" href="/">
+          <span id="brandMarkSlot" class="brand-mark brand-bob" aria-hidden="true"></span>
+          <div>
+            <div class="brand-title">
+              <span class="hand-title" style="font-size:17px;">Mauve</span>
+              <span class="brand-kicker">field book</span>
+            </div>
+            <div id="brandSubVersion" class="brand-sub">Survival Sketchbook &middot; Paper 26.3</div>
+          </div>
+        </a>
+
+        <nav class="nav-tabs" aria-label="Main navigation">
+          <a class="nav-tab active" href="/companion" aria-current="page">Field Book</a>
+          <a class="nav-tab" href="/">Worlds</a>
+          <a class="nav-tab" href="/stats">Stats</a>
+          <a class="nav-tab" href="/admin">Admin</a>
+        </nav>
+      </div>
+
+      <div class="topbar-right">
+        <span id="pairBadge" class="pill st-info">Ready to sketch</span>
+        <span id="wakeLockBadge" class="pill st-live" style="display:none;" title="Keeping mobile screen awake while visible">Screen Awake</span>
+        <button id="btnPhoneModal" type="button" class="btn-sm" onclick="togglePhoneSheet()">Phone QR</button>
+        <button type="button" id="themeToggleBtn" class="mc-btn-secondary btn-sm" onclick="toggleColorTheme()">Night Paper</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="stage">
+    <div class="stage-inner">
+    <div class="notebook-shell">
+
+  <!-- Sticky-Note World Greeting & Quick Pairing -->
+  <div class="card sticky-card tape-top">
+    <div class="row">
+      <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+        <span id="doodleGreetingBee" aria-hidden="true"></span>
+        <div style="min-width:0;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong id="joinCardTitle" class="hand-title" style="font-size:15.5px;font-weight:700;">Join Minecraft 26.3 World</strong>
+            <code id="serverAddrCode" class="mono addr-code" tabindex="0" role="button" title="Click to copy Minecraft server address">loading...</code>
+            <button id="btnCopyIp" type="button" class="btn-sm">Copy IP</button>
+            <span id="lanChipWrap" style="display:none;align-items:center;gap:6px;">
+              <span style="font-size:11.5px;color:var(--muted);">LAN:</span>
+              <code id="lanAddrCode" class="mono addr-code" tabindex="0" role="button" style="color:var(--green);" title="Click to copy LAN address"></code>
+              <button id="btnCopyLan" type="button" class="btn-sm">Copy LAN</button>
+            </span>
+          </div>
+          <p style="font-size:12px;color:var(--muted);margin-top:3px;">
+            Keep this sketchbook open while exploring &mdash; click the chat link or run <code class="mono">/mauve qr</code> to sketch your map, recipes, and chests live.
+          </p>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+        <span id="pairedPlayerChip" class="pill st-info mono" style="display:none;"></span>
+        <input id="pairCodeInput" type="text" placeholder="XXXX-XXXX-XXXX" maxlength="18" autocomplete="off" spellcheck="false" style="width:168px;text-transform:uppercase;font-family:var(--mono);font-weight:600;letter-spacing:0.04em;" title="Enter the 12-character Pair Code shown in Minecraft chat (/mauve link)" />
+        <button id="btnRedeemCode" type="button" class="primary" onclick="redeemHudPairCode()">Pair Code</button>
+      </div>
+    </div>
+    <div id="pairAuthBanner" class="pair-auth-banner" role="status">
+      <span id="pairAuthText">Join Minecraft first, then click the Mauve link in chat, run /mauve qr to scan on your phone, or enter your 12-char Pair Code (XXXX-XXXX-XXXX) above.</span>
+      <button type="button" class="btn-sm warn-btn" onclick="document.getElementById('pairCodeInput').focus()">Enter Code</button>
+    </div>
+    <div id="phoneSecondScreenBox" style="display:none;margin-top:10px;padding:12px 14px;border-radius:8px;background:var(--surface);border:1.5px dashed var(--green-border);border-left:3px solid var(--green);">
+      <div class="phone-qr-grid">
+        <div id="phoneQrSlot" class="phone-qr-box" aria-label="Phone QR code"></div>
+        <div style="flex:1;min-width:210px;">
+          <div style="font-size:13px;font-weight:600;color:var(--fg);">Second-Screen Phone Sketchbook &amp; Chest Search</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:3px;">
+            Scan with your phone camera or open <strong id="phoneShortUrl" style="color:var(--fg);font-family:var(--mono);word-break:break-all;"></strong> to keep your map, chest search, and recipe notes beside gameplay.
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <span id="phonePairCodeBadge" class="pill st-info mono" style="display:none;"></span>
+            <button type="button" class="primary btn-sm" onclick="copyPhoneLink(this)">Copy Phone URL</button>
+            <button type="button" class="secondary btn-sm" onclick="togglePhoneSheet()">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PRIMARY COMPANION SPLIT: Hand-Sketched Biome Map + Chest Pantry & Crafting Sketchbook -->
+  <div class="companion-split" style="margin-bottom:14px;">
+
+    <!-- LEFT PAGE: Interactive 26.3 Hand-Sketched Biome Map -->
+    <div class="card sketch-card tape-top tape-right" style="margin-bottom:0;">
+      <div class="row" style="margin-bottom:9px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span id="doodleMapCompass" aria-hidden="true"></span>
+          <span id="clockBadge" class="pill st-warn">Day 1 &middot; 06:00</span>
+        </div>
+
+        <div class="map-toolbar">
+          <button class="btn-sm" data-zoom="0.5">0.5x</button>
+          <button class="btn-sm" data-zoom="1">1x</button>
+          <button class="btn-sm active" data-zoom="2">2x</button>
+          <button class="btn-sm" data-zoom="4">4x</button>
+          <button id="btnFollow" class="btn-sm active" title="Lock camera onto paired player">Follow</button>
+          <button id="btnPinMode" class="btn-sm" title="Click anywhere on map (or Shift+Click) to add a custom waypoint">+ Pin</button>
+          <button id="btnFogAnim" type="button" class="btn-sm active" title="Toggle smooth fog drift animation on unexplored chunks">Fog Drift</button>
+        </div>
+      </div>
+
+      <div class="map-wrap">
+        <canvas id="radarCanvas"></canvas>
+      </div>
+
+      <div class="map-hover-bar">
+        <span id="mapHoverText" style="color:var(--fg);">Hover map to inspect coordinates, elevation, and biome &middot; Drag to pan &middot; Scroll to zoom</span>
+        <span id="worldLabel" style="color:var(--muted);font-size:11px;">Overworld &middot; Loaded Chunks</span>
+      </div>
+
+      <div id="pinStrip" class="pin-strip"></div>
+    </div>
+
+    <!-- RIGHT PAGE: Live Chest & Storage Search (Java In-World Glow) + Held-Item Inspector -->
+    <div class="right-page-col">
+    <div class="card sketch-card" style="margin-bottom:0;">
+      <div class="panel-tabs">
+        <div class="panel-tab-group">
+          <button id="tabBtnChests" type="button" class="panel-tab active">
+            Chest Search <span id="chestCountBadge" class="tab-count-pill">0</span>
+          </button>
+          <button id="tabBtnInspector" type="button" class="panel-tab">
+            Item Inspector
+          </button>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span id="doodleRightPickaxe" aria-hidden="true"></span>
+          <span id="chestJavaBadge" class="pill st-info" title="Packet-only Java BlockDisplay + TextDisplay outline visible through walls">Java Glow</span>
+        </div>
+      </div>
+
+      <!-- TAB 1: Live Chest & Container Search -->
+      <div id="paneChestSearch">
+        <div class="chest-search-bar">
+          <div class="chest-search-input-wrap">
+            <input id="chestSearchInput" type="text" autocomplete="off"
+              placeholder="Search items, enchants, potions, shulkers, chest names... (/)" />
+            <button id="btnChestClearQuery" type="button" class="chest-clear-x" title="Clear search">&times;</button>
+          </div>
+          <button id="btnChestRescan" type="button" class="btn-sm" style="padding:6px 10px;" title="Rescan all loaded chests right now">Scan</button>
+        </div>
+
+        <div class="chest-filter-row">
+          <div class="chest-cat-group">
+            <button type="button" class="btn-sm active" data-chest-cat="all">All</button>
+            <button type="button" class="btn-sm" data-chest-cat="chest">Chests</button>
+            <button type="button" class="btn-sm" data-chest-cat="barrel">Barrels</button>
+            <button type="button" class="btn-sm" data-chest-cat="shulker">Shulkers</button>
+            <button type="button" class="btn-sm" data-chest-cat="other">Other</button>
+            <button id="btnChestSameDim" type="button" class="btn-sm" title="Show only chests in your current dimension">Same Dim</button>
+          </div>
+
+          <div class="glow-swatch-group" title="Java BlockDisplay glow outline color (glow_color_override RGB)">
+            <span>Glow</span>
+            <button type="button" class="glow-swatch active" data-glow-color="#22d3ee" style="background:#22d3ee;color:#22d3ee;" title="Cyan"></button>
+            <button type="button" class="glow-swatch" data-glow-color="#fbbf24" style="background:#fbbf24;color:#fbbf24;" title="Gold"></button>
+            <button type="button" class="glow-swatch" data-glow-color="#34d399" style="background:#34d399;color:#34d399;" title="Emerald"></button>
+            <button type="button" class="glow-swatch" data-glow-color="#e879f9" style="background:#e879f9;color:#e879f9;" title="Magenta"></button>
+            <button type="button" class="glow-swatch" data-glow-color="#f87171" style="background:#f87171;color:#f87171;" title="Crimson"></button>
+          </div>
+        </div>
+
+        <!-- Live Active In-Game Highlight Banner -->
+        <div id="chestHighlightBanner" class="chest-hl-banner">
+          <div class="row" style="gap:8px;">
+            <div style="min-width:0;flex:1;">
+              <div id="chestHlTitle" style="font-weight:600;color:var(--fg);">Highlighting chest in-game...</div>
+              <div id="chestHlSub" style="font-size:11px;color:var(--muted);margin-top:1px;">Visible through walls &middot; auto-clears when opened</div>
+            </div>
+            <button id="btnChestClearHl" type="button" class="btn-sm danger">Clear</button>
+          </div>
+          <div class="chest-hl-progress">
+            <div id="chestHlProgressFill" class="chest-hl-progress-fill" style="background:#22d3ee;"></div>
+          </div>
+        </div>
+
+        <!-- Chest Highlight Error Banner (preserved across result re-renders) -->
+        <div id="chestErrorBanner" class="chest-error-banner" role="alert">
+          <span id="chestErrorText"></span>
+          <button id="btnChestDismissErr" type="button" class="btn-sm secondary" aria-label="Dismiss error">Dismiss</button>
+        </div>
+
+        <div class="chest-summary-row">
+          <span id="chestSummaryText">Connect to search chests, barrels, and shulker boxes in your world.</span>
+          <button id="btnChestGlowAll" type="button" class="btn-sm st-info" style="display:none;">Glow Top</button>
+        </div>
+
+        <div id="chestResultsList" class="chest-results">
+          <div class="chest-empty-state">
+            <div style="margin-bottom:6px;color:var(--subtle);"><svg class="ico ico-lg" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></div>
+            <strong style="color:var(--fg);">Chest Search &amp; In-World Outlines</strong><br/>
+            Click any matching container to highlight it through walls in your Minecraft Java client with a packet-only glowing outline.
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: Live Held-Item, Hotbar & 26.3 Recipe Inspector -->
+      <div id="paneItemInspector" style="display:none;">
+        <div class="row" style="margin-bottom:8px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <strong style="font-size:13.5px;font-weight:600;">Held-Item &amp; Recipe Inspector</strong>
+            <span id="inspectModeBadge" class="pill st-live">Live Hand</span>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button id="btnBackInspect" class="btn-sm" style="display:none;">&larr; Back</button>
+            <button id="btnLiveHand" class="btn-sm" style="display:none;">Follow Live Hand</button>
+          </div>
+        </div>
+
+        <!-- Player Vitals Bar -->
+        <div class="vitals-strip">
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+            <span id="vitalHearts" title="Player Health">HP <strong>20.0</strong> / 20</span>
+            <span id="vitalFood" title="Hunger &amp; Saturation">Food <strong>20</strong> <span style="color:var(--muted);">(sat 5.0)</span></span>
+            <span id="vitalXp" title="Experience Level" style="color:var(--green);">XP <strong>Lv 0</strong></span>
+          </div>
+          <span id="vitalHeading" class="mono" style="color:var(--muted);font-size:11.5px;">Facing S (0&deg;)</span>
+        </div>
+
+        <!-- 9-Slot Hotbar + Offhand Strip -->
+        <div id="hotbarStrip" class="hotbar-row"></div>
+
+        <!-- Dynamic Held / Inspected Item Body -->
+        <div id="inspectorBody"></div>
+      </div>
+    </div>
+    <!-- Optional mount when MAUVE_AD_STYLE=infeed (Spot B: right-column native card) -->
+    <div id="rightColAdHost"></div>
+    </div>
+
+  </div>
+
+  <!-- AdSense-Compliant Taped Advertisement Clipping (Hidden unless data-ads-enabled="true" or MAUVE_ADS_ENABLED=true) -->
+  <aside id="mauveAdSlot" class="ad-clipping" aria-label="Advertisement"
+    data-ads-enabled="false"
+    data-ad-client=""
+    data-ad-slot=""
+    data-ad-slot-mobile=""
+    data-ad-style="display"
+    hidden>
+    <div class="ad-clipping-head">
+      <span>Advertisement</span>
+      <span id="adSlotMeta"></span>
+    </div>
+    <div id="mauveAdFrame" class="ad-clipping-frame"></div>
+  </aside>
+
+  <!-- Collapsible Pencil Margin Footnote (Tucks Render Distance, Helper Threads, Pause & Engine stats neatly out of sight) -->
+  <section class="margin-footnote">
+    <button id="btnFootnoteToggle" type="button" class="margin-footnote-toggle" aria-expanded="false">
+      <span>&#9998; Margin footnote &middot; horizon distance (<strong id="footnoteViewSummary" class="mono">10ch</strong>) &amp; quiet background helper</span>
+      <span id="footnoteChevron" style="color:var(--accent-fg);font-weight:600;">peek inside &#9662;</span>
+    </button>
+    <div id="footnoteBody" class="margin-footnote-body hidden">
+      <div class="control-bar" style="margin-top:0;padding-top:0;border-top:0;">
+        <label for="viewRangeSlider">
+          Render Distance:
+          <strong id="viewRangeVal" class="mono" style="color:var(--accent-fg);">10 chunks</strong>
+        </label>
+        <input id="viewRangeSlider" type="range" min="4" max="64" step="1" value="10" style="width:150px;" />
+        <label for="threadsSlider">
+          Helper Threads:
+          <strong id="threadsSliderVal" class="mono" style="color:var(--accent-fg);">4</strong>
+        </label>
+        <input id="threadsSlider" type="range" min="1" max="16" step="1" value="4" style="width:110px;" />
+        <span id="simRangeNote" style="font-size:11.5px;color:var(--subtle);">
+          Simulation range stays fixed (zero extra server RAM)
+        </span>
+        <div style="margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <button id="btnNerdMode" type="button" class="btn-sm" title="Toggle WASM worker pool, throughput KPIs &amp; logs">Engine Details</button>
+          <button id="btnSimulateClose" class="danger btn-sm">Pause</button>
+        </div>
+      </div>
+
+      <!-- 4 Live Telemetry KPIs (Hidden by default; shown when Engine Details is toggled) -->
+      <div class="grid-4 nerd-hidden" data-nerd-panel>
+        <div class="card" style="margin-bottom:0;">
+          <div class="stat-lbl">Chunks Packed by Worker Pool</div>
+          <div class="stat-val" id="kpiChunks" style="color:var(--accent-fg);">0</div>
+          <div class="stat-lbl" id="kpiWasmSize">Rust-WASM Engine: -- KB</div>
+        </div>
+        <div class="card" style="margin-bottom:0;">
+          <div class="stat-lbl">Per-Core Time &middot; Pool Throughput</div>
+          <div class="stat-val" id="kpiLatency" style="color:var(--green);">-- ms</div>
+          <div class="stat-lbl" id="kpiThroughput">Peak Pool Rate: 0 chunks/s &middot; Server CPU: 0%</div>
+        </div>
+        <div class="card" style="margin-bottom:0;">
+          <div class="stat-lbl">Paired Vanilla Player Coordinates</div>
+          <div class="stat-val" id="kpiPos" style="font-size:16px;">Waiting for player...</div>
+          <div class="stat-lbl" id="kpiRoomPlayers">Online Players: 0 &middot; Open Tabs: 1</div>
+        </div>
+        <div class="card" style="margin-bottom:0;">
+          <div class="stat-lbl">Persisted Anvil (.mca) Block Actions</div>
+          <div class="stat-val" id="kpiEdits" style="color:var(--amber);">0</div>
+          <div class="stat-lbl" id="kpiChecks">Seed Spot-Checks OK: 0</div>
+        </div>
+      </div>
+
+      <!-- BOTTOM DIAGNOSTICS SPLIT: Multi-Core Worker Pool + Live WASM Build Log -->
+      <div class="bottom-split nerd-hidden" data-nerd-panel style="margin-top:12px;">
+        <div class="card" style="margin-bottom:0;">
+          <div class="row">
+            <strong style="font-size:13px;font-weight:600;" id="poolHeader">Parallel Rust-WASM Web Worker Pool (Initializing...)</strong>
+            <span style="font-size:11.5px;color:var(--muted);" id="queueLabel">Priority Queue: 0 pending &middot; 0% Server Encode CPU</span>
+          </div>
+          <div id="threadGrid" class="thread-grid"></div>
+        </div>
+
+        <div class="card" style="margin-bottom:0;">
+          <div class="row" style="margin-bottom:8px;">
+            <strong style="font-size:13px;font-weight:600;">WASM Worldgen Log</strong>
+            <span id="wasmLogVerBadge" style="font-size:11.5px;color:var(--muted);">Paper 26.3</span>
+          </div>
+          <div id="logBox" class="log"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="site-footer">
+    Mauve Field Book &middot; Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. &middot;
+    <a href="/companion">Field Book</a> &middot; <a href="/">Worlds</a> &middot; <a href="/stats">Stats</a> &middot; <a href="/admin">Admin</a>
+  </div>
+    </div>
+    </div>
+  </main>
+
+  <script>
+    MauveUI.initTheme();
+    (function mountNotebookDoodles() {
+      const bm = document.getElementById("brandMarkSlot");
+      if (bm) bm.innerHTML = MauveUI.brandMarkSvg("doodle");
+      const bee = document.getElementById("doodleGreetingBee");
+      if (bee) bee.innerHTML = MauveUI.doodleSvg("bee", "doodle-md");
+      const comp = document.getElementById("doodleMapCompass");
+      if (comp) comp.innerHTML = MauveUI.doodleSvg("compass", "doodle-sm");
+      const pick = document.getElementById("doodleRightPickaxe");
+      if (pick) pick.innerHTML = MauveUI.doodleSvg("pickaxe", "doodle-sm");
+
+      const fnBtn = document.getElementById("btnFootnoteToggle");
+      const fnBody = document.getElementById("footnoteBody");
+      const fnChev = document.getElementById("footnoteChevron");
+      if (fnBtn && fnBody) {
+        fnBtn.addEventListener("click", () => {
+          const open = fnBody.classList.toggle("hidden") === false;
+          fnBtn.setAttribute("aria-expanded", open ? "true" : "false");
+          if (fnChev) fnChev.innerHTML = open ? "fold away &#9652;" : "peek inside &#9662;";
+        });
+      }
+      const vrSlider = document.getElementById("viewRangeSlider");
+      const vrSum = document.getElementById("footnoteViewSummary");
+      if (vrSlider && vrSum) {
+        vrSlider.addEventListener("input", () => { vrSum.textContent = `${vrSlider.value}ch`; });
+      }
+    })();
+
+    let mauveAdMounted = false;
+    function mountOptionalAdSlot(serverAdCfg) {
+      if (mauveAdMounted) return;
+      const box = document.getElementById("mauveAdSlot");
+      const frame = document.getElementById("mauveAdFrame");
+      if (!box || !frame) return;
+
+      const enabled = (serverAdCfg && serverAdCfg.enabled === true)
+        || box.dataset.adsEnabled === "true";
+      const client = ((serverAdCfg && serverAdCfg.client) || box.dataset.adClient || "").trim();
+      const slotDesktop = ((serverAdCfg && serverAdCfg.slot) || box.dataset.adSlot || "").trim();
+      const slotMobile = ((serverAdCfg && serverAdCfg.slot_mobile) || box.dataset.adSlotMobile || slotDesktop).trim();
+      const styleMode = (((serverAdCfg && serverAdCfg.style) || box.dataset.adStyle || "display") + "").trim().toLowerCase();
+
+      if (!enabled || !client || !/^ca-pub-[0-9]+$/.test(client)) {
+        box.hidden = true;
+        return;
+      }
+
+      mauveAdMounted = true;
+      const isPhone = window.matchMedia("(max-width: 780px)").matches;
+      const chosenSlot = (isPhone && slotMobile) ? slotMobile : slotDesktop;
+
+      if (styleMode === "infeed") {
+        box.classList.add("ad-infeed");
+        const rightHost = document.getElementById("rightColAdHost");
+        if (rightHost) rightHost.appendChild(box);
+      }
+
+      box.hidden = false;
+      const ins = document.createElement("ins");
+      ins.className = "adsbygoogle";
+      if (styleMode === "infeed") {
+        ins.style.display = "block";
+        ins.style.width = "100%";
+        ins.setAttribute("data-ad-format", "fluid");
+        ins.setAttribute("data-ad-layout-key", (serverAdCfg && serverAdCfg.layout_key) || box.dataset.adLayoutKey || "-fb+5w+4e-db+86");
+      } else {
+        ins.style.display = "inline-block";
+        ins.style.width = isPhone ? "320px" : "728px";
+        ins.style.height = isPhone ? "100px" : "90px";
+      }
+      ins.setAttribute("data-ad-client", client);
+      if (chosenSlot) ins.setAttribute("data-ad-slot", chosenSlot);
+      frame.innerHTML = "";
+      frame.appendChild(ins);
+
+      const scriptId = "mauve-adsbygoogle-js";
+      if (!document.getElementById(scriptId)) {
+        const s = document.createElement("script");
+        s.id = scriptId;
+        s.async = true;
+        s.crossOrigin = "anonymous";
+        s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`;
+        document.head.appendChild(s);
+      }
+      try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (_) {}
+    }
+    mountOptionalAdSlot(null);
+
+    const ACTIVE_PAIR_CODE_KEY = "mauve_pair_code_active";
+    const PAIR_CODE_STORAGE_PREFIX = "mauve_pair_code_v2:";
+    function formatPairCodeDisplay(raw) {
+      const alnum = String(raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+      const groups = alnum.match(/.{1,4}/g);
+      return groups ? groups.join("-") : "";
+    }
+    function pairCodeStorageKey(wid) {
+      return `${PAIR_CODE_STORAGE_PREFIX}${String(wid || "world").trim().toLowerCase() || "world"}`;
+    }
+    function loadSavedPairCode(wid) {
+      try {
+        return formatPairCodeDisplay(sessionStorage.getItem(pairCodeStorageKey(wid)) || "");
+      } catch (_) {
+        return "";
+      }
+    }
+    function savePairCodeForWorld(wid, code) {
+      const clean = formatPairCodeDisplay(code || "");
+      try {
+        sessionStorage.removeItem(ACTIVE_PAIR_CODE_KEY);
+        if (clean) sessionStorage.setItem(pairCodeStorageKey(wid), clean);
+        else sessionStorage.removeItem(pairCodeStorageKey(wid));
+      } catch (_) {}
+    }
+    function clearSavedPairCode(wid) {
+      try {
+        sessionStorage.removeItem(ACTIVE_PAIR_CODE_KEY);
+        sessionStorage.removeItem(pairCodeStorageKey(wid));
+      } catch (_) {}
+    }
+    function clearCodeFromUrlBar() {
+      try {
+        const u = new URL(window.location.href);
+        if (u.searchParams.has("code")) {
+          u.searchParams.delete("code");
+          window.history.replaceState({}, "", u.toString());
+        }
+      } catch (_) {}
+    }
+    function formatPairAuthError(rawErr) {
+      const code = String(rawErr || "").trim();
+      if (code === "invalid_player_token") {
+        return "Your pairing link or code expired (for example, if the world restarted or went to sleep). Run /mauve link in Minecraft chat for a fresh link or 12-char Pair Code.";
+      }
+      if (code === "missing_token" || !code) {
+        return `Join Minecraft ${currentMcVersion} first, then click the Mauve link in chat, run /mauve qr to scan on your phone, or enter your 12-char Pair Code (XXXX-XXXX-XXXX) above.`;
+      }
+      if (code === "worker_quarantined") {
+        return "This browser worker was paused by the server's integrity audit. Refresh the page or run /mauve link in Minecraft chat to reconnect.";
+      }
+      if (code === "must_authenticate_first") {
+        return "Please pair your session first using your in-game /mauve link or 12-char Pair Code.";
+      }
+      return code;
+    }
+    function syncPairedPlayerChip() {
+      const chip = document.getElementById("pairedPlayerChip");
+      if (!chip) return;
+      if (pairedPlayer && pairedPlayer !== "Unassigned") {
+        chip.textContent = pairedPlayer;
+        chip.style.display = "inline-flex";
+      } else {
+        chip.style.display = "none";
+      }
+    }
+
+    const escapeHtml = MauveUI.escapeHtml;
+    let currentMcVersion = "26.3";
+    function updateMcVersionUi(mcVer, protoVer) {
+      const clean = String(mcVer || "").trim();
+      if (clean) currentMcVersion = clean;
+      const sub = document.getElementById("brandSubVersion");
+      if (sub) sub.textContent = `Survival Sketchbook · Paper ${currentMcVersion}`;
+      const jt = document.getElementById("joinCardTitle");
+      if (jt) jt.textContent = `Join Minecraft ${currentMcVersion} World`;
+      const logVer = document.getElementById("wasmLogVerBadge");
+      if (logVer) logVer.textContent = protoVer ? `Paper ${currentMcVersion} (Proto ${protoVer})` : `Paper ${currentMcVersion}`;
+      if (!pairAuthPending) {
+        const pt = document.getElementById("pairAuthText");
+        if (pt && pt.dataset.customError !== "1") {
+          pt.textContent = `Join Minecraft ${currentMcVersion} first, then click the Mauve link in chat, run /mauve qr to scan on your phone, or enter your 12-char Pair Code (XXXX-XXXX-XXXX) above.`;
+        }
+      }
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams((window.location.hash || "").replace(/^#/, ""));
+    let pairedPlayer = (params.get("player") || "").trim();
+    let pairToken = (params.get("token") || hashParams.get("token") || "").trim();
+    let workerToken = (params.get("worker_token") || hashParams.get("worker_token") || "").trim();
+    let worldId = (params.get("world") || "world").trim();
+    let pairCode = formatPairCodeDisplay(params.get("code") || "");
+    const pairCodeFromUrl = Boolean(pairCode);
+    let pairAuthPending = false;
+
+    // Immediately strip sensitive tokens from URL & hash so they never leak to history, Referer, Copy Phone URL, or AdSense
+    (function stripUrlSecretsImmediately() {
+      try {
+        const cleanUrl = new URL(window.location.href);
+        let dirty = false;
+        if (cleanUrl.searchParams.has("token")) { cleanUrl.searchParams.delete("token"); dirty = true; }
+        if (cleanUrl.searchParams.has("worker_token")) { cleanUrl.searchParams.delete("worker_token"); dirty = true; }
+        if (cleanUrl.hash) {
+          const hp = new URLSearchParams(cleanUrl.hash.replace(/^#/, ""));
+          if (hp.has("token") || hp.has("worker_token")) {
+            hp.delete("token");
+            hp.delete("worker_token");
+            const nextHash = hp.toString();
+            cleanUrl.hash = nextHash ? `#${nextHash}` : "";
+            dirty = true;
+          }
+        }
+        if (dirty) {
+          window.history.replaceState({}, "", cleanUrl.toString());
+        }
+      } catch (_) {}
+    })();
+
+    if (!pairCode && !pairToken && !workerToken) {
+      pairCode = loadSavedPairCode(worldId);
+    } else if (pairCode) {
+      savePairCodeForWorld(worldId, pairCode);
+    }
+    const maxHwThreads = Math.max(1, Math.min(16, navigator.hardwareConcurrency || 4));
+    const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+    const devMemGb = Number(navigator.deviceMemory || 0);
+    const defaultThreadCap = (isMobileUa || (devMemGb > 0 && devMemGb <= 2)) ? 2 : ((devMemGb > 0 && devMemGb <= 4) ? 3 : 6);
+    let selectedThreads = Math.max(1, Math.min(defaultThreadCap, maxHwThreads > 2 ? maxHwThreads - 1 : maxHwThreads));
+    const threadsSliderEl = document.getElementById("threadsSlider");
+    const threadsSliderValEl = document.getElementById("threadsSliderVal");
+    if (threadsSliderEl) {
+      threadsSliderEl.max = String(maxHwThreads);
+      threadsSliderEl.value = String(selectedThreads);
+      if (threadsSliderValEl) threadsSliderValEl.textContent = String(selectedThreads);
+    }
+
+    const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const buildWsUrl = (wid = worldId) => {
+      const q = (wid && wid !== "world") ? `?world=${encodeURIComponent(wid)}` : "";
+      return `${wsProto}//${window.location.host}/ws${q}`;
+    };
+    let wsUrl = buildWsUrl();
+    let currentMcAddr = window.location.host;
+    let currentLanAddr = "";
+
+    syncPairedPlayerChip();
+    if (pairCode) document.getElementById("pairCodeInput").value = pairCode;
+    document.getElementById("serverAddrCode").textContent = currentMcAddr;
+    document.getElementById("kpiPos").textContent = `Waiting on ${currentMcAddr}...`;
+
+    async function pollPublicStatusForAddresses() {
+      try {
+        const statusUrl = (worldId && worldId !== "world")
+          ? `/api/status?world=${encodeURIComponent(worldId)}`
+          : "/api/status";
+        const res = await fetch(statusUrl);
+        if (!res.ok) return;
+        const st = await res.json();
+        if (st.mc_version) updateMcVersionUi(st.mc_version, st.protocol_version);
+        const port = st.port || Number(window.location.port) || 25565;
+        const host = window.location.hostname || "127.0.0.1";
+        const fmtHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+        currentMcAddr = st.join_ip ? st.join_ip : `${fmtHost}:${port}`;
+        document.getElementById("serverAddrCode").textContent = currentMcAddr;
+        const isLocal = host === "127.0.0.1" || host === "localhost" || host === "::1";
+        const lanWrap = document.getElementById("lanChipWrap");
+        if (isLocal && st.lan_ip && st.lan_ip !== "127.0.0.1") {
+          currentLanAddr = `${st.lan_ip}:${port}`;
+          document.getElementById("lanAddrCode").textContent = currentLanAddr;
+          if (lanWrap) lanWrap.style.display = "inline-flex";
+        } else if (lanWrap) {
+          lanWrap.style.display = "none";
+        }
+        if (st.ads) mountOptionalAdSlot(st.ads);
+      } catch (_) {}
+    }
+    pollPublicStatusForAddresses();
+
+    // Collapsible Nerd Mode (Engine Stats) — hidden by default inside the Margin Footnote
+    const NERD_KEY = "mauve_nerd_mode_v1";
+    function applyNerdMode(enabled) {
+      document.querySelectorAll("[data-nerd-panel]").forEach((el) => {
+        el.classList.toggle("nerd-hidden", !enabled);
+      });
+      const btn = document.getElementById("btnNerdMode");
+      if (btn) {
+        btn.classList.toggle("active", enabled);
+        btn.textContent = enabled ? "Hide Engine" : "Engine Details";
+      }
+      try { localStorage.setItem(NERD_KEY, enabled ? "1" : "0"); } catch (_) {}
+    }
+    let nerdModeEnabled = false;
+    try { nerdModeEnabled = localStorage.getItem(NERD_KEY) === "1"; } catch (_) {}
+    applyNerdMode(nerdModeEnabled);
+    document.getElementById("btnNerdMode").onclick = () => {
+      nerdModeEnabled = !nerdModeEnabled;
+      applyNerdMode(nerdModeEnabled);
+    };
+
+
+    // =========================================================================
+    // Exact Mojang 26.3 Overworld Biome Palette (`wasm-node/src/biomes.rs`)
+    // =========================================================================
+    const BIOME_META = {
+      0:  [212, 108, 52,  "Badlands"],
+      1:  [96,  158, 42,  "Bamboo Jungle"],
+      2:  [84,  82,  92,  "Basalt Deltas"],
+      3:  [235, 214, 138, "Beach"],
+      4:  [98,  166, 78,  "Birch Forest"],
+      5:  [242, 152, 194, "Cherry Grove"],
+      6:  [38,  74,  158, "Cold Ocean"],
+      7:  [158, 38,  46,  "Crimson Forest"],
+      8:  [82,  156, 68,  "Dappled Forest"],
+      9:  [52,  98,  42,  "Dark Forest"],
+      10: [26,  52,  126, "Deep Cold Ocean"],
+      11: [18,  44,  54,  "Deep Dark"],
+      12: [44,  72,  142, "Deep Frozen Ocean"],
+      13: [24,  98,  156, "Deep Lukewarm Ocean"],
+      14: [24,  58,  138, "Deep Ocean"],
+      15: [232, 209, 132, "Desert"],
+      16: [128, 104, 88,  "Dripstone Caves"],
+      17: [198, 192, 148, "End Barrens"],
+      18: [224, 218, 168, "End Highlands"],
+      19: [212, 206, 158, "End Midlands"],
+      20: [226, 126, 68,  "Eroded Badlands"],
+      21: [92,  174, 84,  "Flower Forest"],
+      22: [68,  142, 58,  "Forest"],
+      23: [106, 142, 204, "Frozen Ocean"],
+      24: [228, 240, 252, "Frozen Peaks"],
+      25: [128, 168, 222, "Frozen River"],
+      26: [178, 206, 204, "Grove"],
+      27: [164, 214, 242, "Ice Spikes"],
+      28: [212, 222, 232, "Jagged Peaks"],
+      29: [58,  148, 38,  "Jungle"],
+      30: [34,  128, 184, "Lukewarm Ocean"],
+      31: [104, 168, 72,  "Lush Caves"],
+      32: [64,  108, 62,  "Mangrove Swamp"],
+      33: [108, 176, 92,  "Meadow"],
+      34: [146, 108, 152, "Mushroom Fields"],
+      35: [134, 52,  46,  "Nether Wastes"],
+      36: [34,  84,  174, "Ocean"],
+      37: [96,  158, 76,  "Old Growth Birch Forest"],
+      38: [84,  108, 72,  "Old Growth Pine Taiga"],
+      39: [74,  104, 68,  "Old Growth Spruce Taiga"],
+      40: [138, 144, 138, "Pale Garden"],
+      41: [114, 178, 78,  "Plains"],
+      42: [48,  114, 198, "River"],
+      43: [168, 164, 78,  "Savanna"],
+      44: [156, 152, 74,  "Savanna Plateau"],
+      45: [204, 198, 154, "Small End Islands"],
+      46: [238, 232, 206, "Snowy Beach"],
+      47: [234, 242, 248, "Snowy Plains"],
+      48: [218, 232, 244, "Snowy Slopes"],
+      49: [146, 178, 166, "Snowy Taiga"],
+      50: [106, 86,  72,  "Soul Sand Valley"],
+      51: [84,  158, 52,  "Sparse Jungle"],
+      52: [148, 152, 158, "Stony Peaks"],
+      53: [136, 138, 144, "Stony Shore"],
+      54: [168, 156, 62,  "Sulfur Caves"],
+      55: [128, 188, 82,  "Sunflower Plains"],
+      56: [78,  108, 68,  "Swamp"],
+      57: [62,  118, 82,  "Taiga"],
+      58: [218, 212, 164, "The End"],
+      59: [20,  16,  32,  "The Void"],
+      60: [42,  168, 204, "Warm Ocean"],
+      61: [34,  148, 132, "Warped Forest"],
+      62: [92,  132, 88,  "Windswept Forest"],
+      63: [134, 138, 142, "Windswept Gravelly Hills"],
+      64: [116, 138, 112, "Windswept Hills"],
+      65: [164, 154, 92,  "Windswept Savanna"],
+      66: [176, 122, 68,  "Wooded Badlands"],
+    };
+    const WATER_BIOMES = new Set([6, 10, 12, 13, 14, 23, 25, 30, 36, 42, 60]);
+    const ARID_BIOMES = new Set([0, 15, 20, 43, 44, 65, 66]);
+
+    // Map `"dim:cx,cz"` -> `{ avgY, maxY, hasStruct }`
+    const builtChunks = new Map();
+    // Map `"dim:cx,cz"` -> `{ canvas, heights: Uint8Array(256), biomes: Uint8Array(256), dim }`
+    const tileCache = new Map();
+
+    let activeDim = 0;
+    function updateDimensionLabel() {
+      const el = document.getElementById("worldLabel");
+      if (!el) return;
+      if (activeDim === 1) el.textContent = "The Nether · Loaded Chunks";
+      else if (activeDim === 2) el.textContent = "The End · Loaded Chunks";
+      else el.textContent = "Overworld · Loaded Chunks";
+    }
+
+    let playerPos = null;
+    let playerYaw = 0;
+    let playerPitch = 0;
+    let playerState = null; // full `build_companion_player_fields` object
+    let onlinePlayers = [];
+    let worldSpawnPos = [0, 72, 0];
+    let dayTimeTicks = 0;
+    let tabPaused = false;
+    let localChunkCount = 0;
+    let peakChunksPerSec = 0;
+
+    // Minimap camera & interactive state
+    let mapZoom = 2; // pixels per block (0.5, 1, 2, 4)
+    let followPlayer = true;
+    let camWorldX = 0;
+    let camWorldZ = 0;
+    let isDraggingMap = false;
+    let dragStartScreen = [0, 0];
+    let dragStartWorld = [0, 0];
+    let pinDropMode = false;
+    let hoverWorld = null; // { bx, bz }
+
+    function normalizeDimCode(d) {
+      if (typeof d === "number" && Number.isFinite(d)) return d | 0;
+      const s = String(d || "").toLowerCase().trim();
+      if (s === "1" || s === "minecraft:the_nether" || s === "the_nether" || s === "nether") return 1;
+      if (s === "2" || s === "minecraft:the_end" || s === "the_end" || s === "end") return 2;
+      return 0;
+    }
+    function dimMatchesActive(d) {
+      return normalizeDimCode(d) === (activeDim | 0);
+    }
+
+    function getWaypointsKey() {
+      return `mauve_waypoints_${worldId || "world"}`;
+    }
+    function loadWaypoints() {
+      try {
+        const raw = localStorage.getItem(getWaypointsKey());
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (_) {
+        return [];
+      }
+    }
+    let customWaypoints = loadWaypoints();
+    function saveWaypoints() {
+      try { localStorage.setItem(getWaypointsKey(), JSON.stringify(customWaypoints)); } catch (_) {}
+      renderPinStrip();
+    }
+
+    const logBox = document.getElementById("logBox");
+    function addLog(color, tag, text) {
+      const el = document.createElement("div");
+      const ts = new Date().toLocaleTimeString([], { hour12: false });
+      el.innerHTML = `<span style="color:var(--subtle)">${ts}</span> <strong style="color:${color}">[${escapeHtml(tag)}]</strong> ${escapeHtml(text)}`;
+      logBox.prepend(el);
+      while (logBox.children.length > 45) logBox.removeChild(logBox.lastChild);
+    }
+
+    // =========================================================================
+    // 16x16 Hillshaded Biome Tile Renderer
+    // =========================================================================
+    function ingestTileBuffer(cx, cz, arrayBuf, dim = 0) {
+      if (!arrayBuf || arrayBuf.byteLength < 512) return;
+      const d = dim | 0;
+      const raw = new Uint8Array(arrayBuf);
+      const heights = raw.slice(0, 256);
+      const biomes = raw.slice(256, 512);
+
+      const off = document.createElement("canvas");
+      off.width = 16;
+      off.height = 16;
+      const octx = off.getContext("2d");
+      const img = octx.createImageData(16, 16);
+      const px = img.data;
+
+      let sumY = 0;
+      let maxY = d === 0 ? -64 : 0;
+
+      for (let lz = 0; lz < 16; lz++) {
+        for (let lx = 0; lx < 16; lx++) {
+          const idx = (lz << 4) | lx;
+          const sy = d === 0 ? heights[idx] - 64 : heights[idx];
+          sumY += sy;
+          if (sy > maxY) maxY = sy;
+
+          const bioId = biomes[idx];
+          const defaultBio = d === 1 ? BIOME_META[35] : (d === 2 ? BIOME_META[58] : BIOME_META[41]);
+          const meta = BIOME_META[bioId] || defaultBio;
+          let r = meta[0], g = meta[1], b = meta[2];
+
+          if (d === 1) {
+            // Nether: lava sea at Y<=31, solid ceiling walls at Y>=118, hillshaded cavern terrain in between
+            if (sy <= 31) {
+              const pulse = ((lx * 7 + lz * 13) & 7) * 4;
+              r = Math.min(255, 224 + pulse);
+              g = Math.min(255, 86 + pulse * 2);
+              b = 18;
+            } else if (sy >= 118) {
+              r = Math.round(r * 0.42);
+              g = Math.round(g * 0.38);
+              b = Math.round(b * 0.42);
+            } else {
+              const hW = heights[(lz << 4) | Math.max(0, lx - 1)];
+              const hE = heights[(lz << 4) | Math.min(15, lx + 1)];
+              const hN = heights[(Math.max(0, lz - 1) << 4) | lx];
+              const hS = heights[(Math.min(15, lz + 1) << 4) | lx];
+              const slope = (hE - hW) + (hS - hN);
+              const shade = Math.max(0.55, Math.min(1.38, 1.0 - slope * 0.04 + (sy - 48) * 0.004));
+              r = Math.max(0, Math.min(255, Math.round(r * shade)));
+              g = Math.max(0, Math.min(255, Math.round(g * shade)));
+              b = Math.max(0, Math.min(255, Math.round(b * shade)));
+            }
+          } else if (d === 2) {
+            // The End: deep void where Y===0, pale End stone islands with hillshading
+            if (sy <= 1) {
+              r = 12; g = 9; b = 22;
+            } else {
+              const hW = heights[(lz << 4) | Math.max(0, lx - 1)];
+              const hE = heights[(lz << 4) | Math.min(15, lx + 1)];
+              const hN = heights[(Math.max(0, lz - 1) << 4) | lx];
+              const hS = heights[(Math.min(15, lz + 1) << 4) | lx];
+              const slope = (hE - hW) + (hS - hN);
+              const shade = Math.max(0.60, Math.min(1.30, 1.0 - slope * 0.045));
+              r = Math.max(0, Math.min(255, Math.round(r * shade)));
+              g = Math.max(0, Math.min(255, Math.round(g * shade)));
+              b = Math.max(0, Math.min(255, Math.round(b * shade)));
+            }
+          } else {
+            const isUnderwater = sy < 62;
+            if (isUnderwater) {
+              const depth = Math.min(34, 62 - sy);
+              if (!WATER_BIOMES.has(bioId)) {
+                r = 44; g = 112; b = 196;
+              }
+              const depthShade = Math.max(0.46, 1.04 - depth * 0.017);
+              const shallowBoost = depth <= 3 ? (4 - depth) * 7 : 0;
+              r = Math.min(255, Math.round(r * depthShade + shallowBoost * 0.5));
+              g = Math.min(255, Math.round(g * depthShade + shallowBoost));
+              b = Math.min(255, Math.round(b * depthShade + shallowBoost));
+            } else {
+              const hW = heights[(lz << 4) | Math.max(0, lx - 1)] - 64;
+              const hE = heights[(lz << 4) | Math.min(15, lx + 1)] - 64;
+              const hN = heights[(Math.max(0, lz - 1) << 4) | lx] - 64;
+              const hS = heights[(Math.min(15, lz + 1) << 4) | lx] - 64;
+              const slope = (hE - hW) + (hS - hN);
+
+              let shade = 1.0 - slope * 0.048 + (sy - 64) * 0.0022;
+              if (Math.floor(sy / 10) !== Math.floor(hN / 10) || Math.floor(sy / 10) !== Math.floor(hW / 10)) {
+                shade -= 0.045;
+              }
+              shade = Math.max(0.58, Math.min(1.34, shade));
+
+              if (sy >= 136 && !ARID_BIOMES.has(bioId)) {
+                const snowMix = Math.min(0.75, (sy - 136) / 36);
+                r = r * (1 - snowMix) + 236 * snowMix;
+                g = g * (1 - snowMix) + 244 * snowMix;
+                b = b * (1 - snowMix) + 252 * snowMix;
+              }
+
+              r = Math.max(0, Math.min(255, Math.round(r * shade)));
+              g = Math.max(0, Math.min(255, Math.round(g * shade)));
+              b = Math.max(0, Math.min(255, Math.round(b * shade)));
+            }
+          }
+
+          const pOff = idx << 2;
+          px[pOff] = r;
+          px[pOff + 1] = g;
+          px[pOff + 2] = b;
+          px[pOff + 3] = 255;
+        }
+      }
+
+      octx.putImageData(img, 0, 0);
+      const key = `${d}:${cx},${cz}`;
+      tileCache.set(key, { canvas: off, heights, biomes, dim: d });
+      if (!builtChunks.has(key)) {
+        builtChunks.set(key, { avgY: Math.round(sumY / 256), maxY, hasStruct: false });
+      }
+      if (tileCache.size > 3200) {
+        const oldest = tileCache.keys().next().value;
+        tileCache.delete(oldest);
+      }
+    }
+
+    // =========================================================================
+    // Day/Night Clock & Compass Helpers
+    // =========================================================================
+    function updateClockBadge(dayTicks) {
+      dayTimeTicks = Number(dayTicks || 0);
+      const dayNum = Math.floor(dayTimeTicks / 24000) + 1;
+      const tod = ((dayTimeTicks % 24000) + 24000) % 24000;
+      const totalMins = Math.floor(((tod + 6000) % 24000) * 60 / 1000);
+      const hh = String(Math.floor(totalMins / 60)).padStart(2, "0");
+      const mm = String(totalMins % 60).padStart(2, "0");
+      const isNight = tod >= 12542 && tod < 23460;
+      const isDusk = !isNight && tod >= 11616 && tod < 12542;
+      const badge = document.getElementById("clockBadge");
+      if (isNight) {
+        badge.className = "pill st-night";
+        badge.style.background = "";
+        badge.style.color = "";
+        badge.textContent = `Night ${dayNum} · ${hh}:${mm}`;
+      } else if (isDusk) {
+        badge.className = "pill st-warn";
+        badge.style.background = "";
+        badge.style.color = "";
+        badge.textContent = `Dusk ${dayNum} · ${hh}:${mm}`;
+      } else {
+        badge.className = "pill st-warn";
+        badge.style.background = "";
+        badge.style.color = "";
+        badge.textContent = `Day ${dayNum} · ${hh}:${mm}`;
+      }
+    }
+
+    function cardinalFromYaw(yawDeg) {
+      // Mojang yaw: 0=S(+Z), 90=W(-X), +/-180=N(-Z), -90=E(+X)
+      const norm = (((yawDeg % 360) + 540) % 360) - 180;
+      const dirs = ["S", "SW", "W", "NW", "N", "NE", "E", "SE"];
+      const idx = Math.round(((norm + 360) % 360) / 45) % 8;
+      return `${dirs[idx]} (${Math.round(norm)}°)`;
+    }
+
+    function bearingArrow(dx, dz) {
+      const ang = Math.atan2(dx, -dz) * 180 / Math.PI; // 0=N, 90=E
+      const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+      const idx = Math.round(((ang + 360) % 360) / 45) % 8;
+      return dirs[idx];
+    }
+
+    // =========================================================================
+    // Interactive Minimap Canvas Rendering + Tile Request Scheduler
+    // =========================================================================
+    const canvas = document.getElementById("radarCanvas");
+    const ctx = canvas.getContext("2d");
+    let rafPending = false;
+
+    function scheduleDrawRadar() {
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(() => {
+        rafPending = false;
+        drawRadar();
+      });
+    }
+
+    function fallbackColorForChunk(info) {
+      if (info.maxY <= 62) return "#1e429f";
+      if (info.avgY <= 64) return "#c2a353";
+      if (info.maxY >= 118) return "#cbd5e1";
+      if (info.avgY >= 86) return "#5b735e";
+      return "#4d8b46";
+    }
+
+    function screenToWorld(sx, sy) {
+      const rect = canvas.getBoundingClientRect();
+      const bx = Math.floor(camWorldX + (sx - rect.width / 2) / mapZoom);
+      const bz = Math.floor(camWorldZ + (sy - rect.height / 2) / mapZoom);
+      return [bx, bz];
+    }
+
+    function worldToScreen(wx, wz, rectW, rectH) {
+      return [
+        rectW / 2 + (wx - camWorldX) * mapZoom,
+        rectH / 2 + (wz - camWorldZ) * mapZoom,
+      ];
+    }
+
+    function panMapTo(wx, wz) {
+      followPlayer = false;
+      camWorldX = wx;
+      camWorldZ = wz;
+      document.getElementById("btnFollow").classList.remove("active");
+      scheduleDrawRadar();
+    }
+
+    function drawRadar() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+
+      const refPos = playerPos || worldSpawnPos;
+      if (followPlayer) {
+        camWorldX = refPos[0];
+        camWorldZ = refPos[2];
+      }
+
+      const isDayPaper = MauveUI.isLightTheme();
+      ctx.fillStyle = activeDim === 1
+        ? (isDayPaper ? "#2c191c" : "#1e1215")
+        : (activeDim === 2
+            ? (isDayPaper ? "#221d2d" : "#14111d")
+            : (isDayPaper ? "#f4edd9" : "#1c1822"));
+      ctx.fillRect(0, 0, rect.width, rect.height);
+
+      const chunkPx = 16 * mapZoom;
+      const halfBlocksW = (rect.width / 2) / mapZoom;
+      const halfBlocksH = (rect.height / 2) / mapZoom;
+      const minCx = Math.floor((camWorldX - halfBlocksW) / 16) - 1;
+      const maxCx = Math.floor((camWorldX + halfBlocksW) / 16) + 1;
+      const minCz = Math.floor((camWorldZ - halfBlocksH) / 16) - 1;
+      const maxCz = Math.floor((camWorldZ + halfBlocksH) / 16) + 1;
+
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        for (let cx = minCx; cx <= maxCx; cx++) {
+          const key = `${activeDim}:${cx},${cz}`;
+          const [sx, sy] = worldToScreen(cx * 16, cz * 16, rect.width, rect.height);
+          const tile = tileCache.get(key);
+          if (tile) {
+            ctx.drawImage(tile.canvas, Math.floor(sx), Math.floor(sy), Math.ceil(chunkPx), Math.ceil(chunkPx));
+          } else {
+            const summary = builtChunks.get(key);
+            if (summary) {
+              ctx.fillStyle = fallbackColorForChunk(summary);
+              ctx.fillRect(Math.floor(sx), Math.floor(sy), Math.ceil(chunkPx), Math.ceil(chunkPx));
+            }
+          }
+
+          if (mapZoom >= 2) {
+            ctx.strokeStyle = isDayPaper ? "rgba(92, 74, 84, 0.16)" : "rgba(180, 165, 205, 0.14)";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(Math.floor(sx) + 0.5, Math.floor(sy) + 0.5, Math.ceil(chunkPx), Math.ceil(chunkPx));
+          }
+
+          const bInfo = builtChunks.get(key);
+          if (bInfo && bInfo.hasStruct && mapZoom >= 1) {
+            ctx.fillStyle = "rgba(251, 191, 36, 0.85)";
+            ctx.beginPath();
+            ctx.arc(sx + chunkPx * 0.5, sy + chunkPx * 0.5, Math.max(2.2, mapZoom * 1.1), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      // Soft drifting fog of war over unexplored chunks (feathered along explored frontiers)
+      const [originX, originY] = worldToScreen(0, 0, rect.width, rect.height);
+      const fogDrawn = MauveUI.drawUnexploredFog(ctx, {
+        width: rect.width,
+        height: rect.height,
+        minCx, maxCx, minCz, maxCz,
+        chunkPx,
+        originX,
+        originY,
+        dim: activeDim,
+        maskKey: worldId,
+        isDayPaper,
+        isExplored: (cx, cz) => {
+          const k = `${activeDim}:${cx},${cz}`;
+          return tileCache.has(k) || builtChunks.has(k);
+        },
+      });
+
+      // Helper for labeled map pins (clamped cleanly to screen edge when off-screen!)
+      function drawPin(wx, wz, color, icon, label, clampEdge) {
+        let [px, pz] = worldToScreen(wx + 0.5, wz + 0.5, rect.width, rect.height);
+        let clamped = false;
+        const pad = 18;
+        if (px < pad || px > rect.width - pad || pz < pad || pz > rect.height - pad) {
+          if (!clampEdge) return;
+          clamped = true;
+          const dx = px - rect.width / 2;
+          const dz = pz - rect.height / 2;
+          const scale = Math.min(
+            (rect.width / 2 - pad) / Math.max(1, Math.abs(dx)),
+            (rect.height / 2 - pad) / Math.max(1, Math.abs(dz))
+          );
+          px = rect.width / 2 + dx * scale;
+          pz = rect.height / 2 + dz * scale;
+        }
+
+        ctx.save();
+        ctx.globalAlpha = clamped ? 0.78 : 1.0;
+        ctx.beginPath();
+        ctx.arc(px, pz, clamped ? 8 : 9, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(14, 15, 18, 0.9)";
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+
+        ctx.font = "700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#f4f4f5";
+        ctx.fillText(icon, px, pz + 0.5);
+
+        if (label && (!clamped || label.length <= 16)) {
+          ctx.font = "600 10.5px Inter, system-ui, sans-serif";
+          const tw = ctx.measureText(label).width;
+          ctx.fillStyle = "rgba(14, 15, 18, 0.86)";
+          ctx.fillRect(px - tw / 2 - 4, pz + 11, tw + 8, 14);
+          ctx.fillStyle = color;
+          ctx.fillText(label, px, pz + 18);
+        }
+        ctx.restore();
+      }
+
+      // 1. World Spawn (Overworld only) & Bed Spawn (filtered by dimension)
+      if (activeDim === 0) {
+        drawPin(worldSpawnPos[0], worldSpawnPos[2], "#fbbf24", "+", "Spawn", false);
+      }
+      if (playerState && Array.isArray(playerState.bed_spawn) && dimMatchesActive(playerState.bed_spawn_dim ?? 0)) {
+        const [bx, , bz] = playerState.bed_spawn;
+        drawPin(bx, bz, "#60a5fa", "B", "Bed", true);
+      }
+
+      // 2. Last Death Pin + Recovery Breadcrumb Line (filtered by active dimension)
+      if (playerState && playerState.last_death && dimMatchesActive(playerState.last_death.dim)) {
+        const d = playerState.last_death;
+        if (playerPos) {
+          const [sx0, sz0] = worldToScreen(playerPos[0], playerPos[2], rect.width, rect.height);
+          const [sx1, sz1] = worldToScreen(d.x + 0.5, d.z + 0.5, rect.width, rect.height);
+          ctx.save();
+          ctx.setLineDash([5, 5]);
+          ctx.strokeStyle = "rgba(248, 113, 113, 0.72)";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(sx0, sz0);
+          ctx.lineTo(sx1, sz1);
+          ctx.stroke();
+          ctx.restore();
+        }
+        const distM = Math.round(Math.hypot(d.x - refPos[0], d.z - refPos[2]));
+        drawPin(d.x, d.z, "#f87171", "X", `Death (${distM}m)`, true);
+      }
+
+      // 3. Custom Waypoints (filtered by active dimension)
+      for (const wp of customWaypoints) {
+        if (!dimMatchesActive(wp.dim ?? 0)) continue;
+        drawPin(wp.x, wp.z, wp.color || "#22d3ee", "W", wp.name, true);
+      }
+
+      // 4b. Chest Search Result Pins & Active In-Game Highlight Breadcrumb!
+      if (typeof chestSearchResults !== "undefined" && Array.isArray(chestSearchResults)) {
+        const hlKeys = new Set((activeChestHighlights || []).map((h) => h.key));
+        for (const ch of chestSearchResults) {
+          if ((ch.dim | 0) !== activeDim) continue;
+          if (hlKeys.has(ch.key)) continue;
+          const cx = ch.is_double ? (ch.x + ch.x2) * 0.5 : ch.x;
+          const cz = ch.is_double ? (ch.z + ch.z2) * 0.5 : ch.z;
+          const lbl = chestSearchQuery ? (ch.highlight_label || ch.label) : "";
+          drawPin(cx, cz, "#f59e0b", "C", lbl, false);
+        }
+        for (const hl of (activeChestHighlights || [])) {
+          if ((hl.dim | 0) !== activeDim) continue;
+          const hx = hl.is_double ? (hl.x + hl.x2) * 0.5 : hl.x;
+          const hz = hl.is_double ? (hl.z + hl.z2) * 0.5 : hl.z;
+          const col = activeHighlightColor || "#22d3ee";
+          if (playerPos) {
+            const [sx0, sz0] = worldToScreen(playerPos[0], playerPos[2], rect.width, rect.height);
+            const [sx1, sz1] = worldToScreen(hx + 0.5, hz + 0.5, rect.width, rect.height);
+            ctx.save();
+            ctx.setLineDash([6, 4]);
+            ctx.strokeStyle = col;
+            ctx.globalAlpha = 0.85;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(sx0, sz0);
+            ctx.lineTo(sx1, sz1);
+            ctx.stroke();
+            ctx.restore();
+          }
+          const [px, pz] = worldToScreen(hx + 0.5, hz + 0.5, rect.width, rect.height);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(px, pz, 14, 0, Math.PI * 2);
+          ctx.strokeStyle = col;
+          ctx.globalAlpha = 0.45;
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.restore();
+          drawPin(hx, hz, col, "*", hl.label || hl.container_label || "Chest", true);
+        }
+      }
+
+      // 5. Other Online Players (Friends, filtered by dimension with high-contrast label pills)
+      const myKey = pairedPlayer.toLowerCase();
+      for (const op of onlinePlayers) {
+        if (op.name && op.name.toLowerCase() === myKey) continue;
+        if (op.dim !== undefined && !dimMatchesActive(op.dim)) continue;
+        const [fx, fz] = worldToScreen(op.x, op.z, rect.width, rect.height);
+        if (fx < -20 || fx > rect.width + 20 || fz < -20 || fz > rect.height + 20) continue;
+        const rad = (Number(op.yaw || 0) * Math.PI) / 180;
+        const hdx = -Math.sin(rad), hdz = Math.cos(rad);
+        ctx.save();
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(fx, fz);
+        ctx.lineTo(fx + hdx * 11, fz + hdz * 11);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(fx, fz, 5, 0, Math.PI * 2);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        const label = String(op.name || "");
+        ctx.font = "600 10.5px Inter, system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const tw = ctx.measureText(label).width;
+        ctx.fillStyle = "rgba(14, 15, 18, 0.88)";
+        ctx.fillRect(fx - tw / 2 - 4, fz - 21, tw + 8, 14);
+        ctx.fillStyle = "#e0f2fe";
+        ctx.fillText(label, fx, fz - 14);
+        ctx.restore();
+      }
+
+      // 6. Paired Player + Directional Yaw FOV Cone
+      const [ppx, ppz] = worldToScreen(refPos[0], refPos[2], rect.width, rect.height);
+      const yawRad = (playerYaw * Math.PI) / 180;
+      // Mojang heading angle in canvas coords (+X East, +Y South): angle = atan2(cos(yaw), -sin(yaw))
+      const canvasAng = Math.atan2(Math.cos(yawRad), -Math.sin(yawRad));
+
+      ctx.save();
+      // View FOV wedge
+      const coneGrad = ctx.createRadialGradient(ppx, ppz, 2, ppx, ppz, 36);
+      coneGrad.addColorStop(0, tabPaused ? "rgba(239,68,68,0.42)" : "rgba(16,185,129,0.45)");
+      coneGrad.addColorStop(1, "rgba(16,185,129,0)");
+      ctx.fillStyle = coneGrad;
+      ctx.beginPath();
+      ctx.moveTo(ppx, ppz);
+      ctx.arc(ppx, ppz, 36, canvasAng - 0.52, canvasAng + 0.52);
+      ctx.closePath();
+      ctx.fill();
+
+      // Directional pointer arrow
+      ctx.translate(ppx, ppz);
+      ctx.rotate(canvasAng);
+      ctx.beginPath();
+      ctx.moveTo(9, 0);
+      ctx.lineTo(-6, -5.5);
+      ctx.lineTo(-3.5, 0);
+      ctx.lineTo(-6, 5.5);
+      ctx.closePath();
+      ctx.fillStyle = tabPaused ? "#ef4444" : "#10b981";
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+      ctx.restore();
+
+      // 7. Hover Crosshair Highlight
+      if (hoverWorld) {
+        const [hx, hz] = worldToScreen(hoverWorld.bx, hoverWorld.bz, rect.width, rect.height);
+        ctx.strokeStyle = pinDropMode ? "#fbbf24" : "rgba(255,255,255,0.75)";
+        ctx.lineWidth = 1.2;
+        const sz = Math.max(4, mapZoom);
+        ctx.strokeRect(hx, hz, sz, sz);
+      }
+
+      // 8. Cardinal Compass Rose (Top-Right) & Scale Bar (Bottom-Left)
+      const compX = rect.width - 28, compY = 28;
+      ctx.save();
+      ctx.fillStyle = "rgba(9, 13, 20, 0.78)";
+      ctx.beginPath();
+      ctx.arc(compX, compY, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+      ctx.stroke();
+      ctx.font = "800 10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#f87171";
+      ctx.fillText("N", compX, compY - 10);
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("S", compX, compY + 10);
+      ctx.fillText("W", compX - 10, compY + 0.5);
+      ctx.fillText("E", compX + 10, compY + 0.5);
+
+      // Metric Scale Bar
+      const scaleBlocks = mapZoom >= 4 ? 16 : mapZoom >= 2 ? 32 : mapZoom >= 1 ? 64 : 128;
+      const barW = scaleBlocks * mapZoom;
+      const bx0 = 12, by0 = rect.height - 14;
+      ctx.fillStyle = "rgba(9, 13, 20, 0.78)";
+      ctx.fillRect(bx0 - 5, by0 - 15, barW + 10, 20);
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(bx0, by0 - 4);
+      ctx.lineTo(bx0, by0);
+      ctx.lineTo(bx0 + barW, by0);
+      ctx.lineTo(bx0 + barW, by0 - 4);
+      ctx.stroke();
+      ctx.font = "600 10px ui-monospace, monospace";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillText(`${scaleBlocks}m`, bx0 + 3, by0 - 8);
+      ctx.restore();
+
+      if (fogDrawn && MauveUI.isFogAnimated() && !document.hidden && canvas.offsetParent !== null) {
+        scheduleDrawRadar();
+      }
+    }
+
+    function updateHoverReadout(bx, bz) {
+      const cx = Math.floor(bx / 16);
+      const cz = Math.floor(bz / 16);
+      const lx = ((bx % 16) + 16) % 16;
+      const lz = ((bz % 16) + 16) % 16;
+      const tile = tileCache.get(`${activeDim}:${cx},${cz}`);
+      let yStr = "Y --";
+      let bioStr = "Unexplored";
+      if (tile) {
+        const idx = (lz << 4) | lx;
+        const sy = activeDim === 0 ? tile.heights[idx] - 64 : tile.heights[idx];
+        const meta = BIOME_META[tile.biomes[idx]];
+        if (activeDim === 1) {
+          yStr = sy <= 31 ? `Lava Sea Y ${sy}` : (sy >= 118 ? `Nether Wall` : `Cavern Y ${sy}`);
+        } else if (activeDim === 2) {
+          yStr = sy <= 1 ? `End Void` : `Island Y ${sy}`;
+        } else {
+          yStr = sy < 62 ? `Floor Y ${sy} (Sea 62)` : `Est. Y ${sy}`;
+        }
+        bioStr = meta ? meta[3] : `Biome #${tile.biomes[idx]}`;
+      } else {
+        const b = builtChunks.get(`${activeDim}:${cx},${cz}`);
+        if (b) yStr = `Avg Y ${b.avgY}`;
+      }
+      const ref = playerPos || worldSpawnPos;
+      const dx = bx - ref[0];
+      const dz = bz - ref[2];
+      const dist = Math.round(Math.hypot(dx, dz));
+      const dir = dist > 1 ? bearingArrow(dx, dz) : "here";
+      const hint = pinDropMode ? " · Click to place waypoint!" : " · Shift+Click to pin";
+      document.getElementById("mapHoverText").textContent =
+        `X ${bx}, Z ${bz} (Chunk ${cx}, ${cz}) · ${yStr} · ${bioStr} · ${dist}m ${dir}${hint}`;
+    }
+
+    function promptAndAddWaypoint(bx, bz) {
+      const defaultName = `Pin ${customWaypoints.length + 1} (${bx}, ${bz})`;
+      const name = window.prompt(`Add Minimap Waypoint at X=${bx}, Z=${bz}:`, defaultName);
+      pinDropMode = false;
+      document.getElementById("btnPinMode").classList.remove("active");
+      canvas.classList.remove("pin-mode");
+      if (!name || !name.trim()) return;
+      const palette = ["#22d3ee", "#34d399", "#fbbf24", "#f472b6", "#a78bfa", "#fb923c"];
+      customWaypoints.push({
+        id: Date.now().toString(36),
+        name: name.trim().slice(0, 24),
+        x: bx,
+        z: bz,
+        dim: activeDim | 0,
+        color: palette[customWaypoints.length % palette.length],
+      });
+      saveWaypoints();
+      scheduleDrawRadar();
+    }
+
+    // Unified pointer drag + two-finger pinch-zoom (desktop mouse + mobile touch)
+    const activeMapPointers = new Map();
+    let pinchStartDist = 0;
+    let pinchStartZoom = mapZoom;
+    let pinchStartCenterWorld = [0, 0];
+
+    function snapZoomLevel(z) {
+      const clamped = Math.max(0.5, Math.min(4, z));
+      return Math.round(clamped * 20) / 20;
+    }
+
+    canvas.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0 && ev.pointerType === "mouse") return;
+      const rect = canvas.getBoundingClientRect();
+      const sx = ev.clientX - rect.left;
+      const sy = ev.clientY - rect.top;
+      if ((pinDropMode || ev.shiftKey) && activeMapPointers.size === 0) {
+        const [bx, bz] = screenToWorld(sx, sy);
+        promptAndAddWaypoint(bx, bz);
+        return;
+      }
+      try { canvas.setPointerCapture(ev.pointerId); } catch (_) {}
+      activeMapPointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+
+      if (activeMapPointers.size === 1) {
+        isDraggingMap = true;
+        dragStartScreen = [ev.clientX, ev.clientY];
+        dragStartWorld = [camWorldX, camWorldZ];
+        canvas.classList.add("dragging");
+      } else if (activeMapPointers.size === 2) {
+        isDraggingMap = false;
+        const pts = Array.from(activeMapPointers.values());
+        pinchStartDist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        pinchStartZoom = mapZoom;
+        const midX = (pts[0].x + pts[1].x) * 0.5 - rect.left;
+        const midY = (pts[0].y + pts[1].y) * 0.5 - rect.top;
+        pinchStartCenterWorld = [
+          camWorldX + (midX - rect.width / 2) / mapZoom,
+          camWorldZ + (midY - rect.height / 2) / mapZoom,
+        ];
+      }
+    });
+
+    canvas.addEventListener("pointermove", (ev) => {
+      const rect = canvas.getBoundingClientRect();
+      if (activeMapPointers.has(ev.pointerId)) {
+        activeMapPointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      }
+
+      if (activeMapPointers.size >= 2) {
+        const pts = Array.from(activeMapPointers.values()).slice(0, 2);
+        const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        const nextZoom = snapZoomLevel(pinchStartZoom * (dist / Math.max(10, pinchStartDist)));
+        const midX = (pts[0].x + pts[1].x) * 0.5 - rect.left;
+        const midY = (pts[0].y + pts[1].y) * 0.5 - rect.top;
+        followPlayer = false;
+        document.getElementById("btnFollow").classList.remove("active");
+        mapZoom = nextZoom;
+        camWorldX = pinchStartCenterWorld[0] - (midX - rect.width / 2) / mapZoom;
+        camWorldZ = pinchStartCenterWorld[1] - (midY - rect.height / 2) / mapZoom;
+        syncZoomButtons();
+        scheduleDrawRadar();
+        return;
+      }
+
+      if (isDraggingMap && activeMapPointers.size === 1) {
+        const dx = ev.clientX - dragStartScreen[0];
+        const dy = ev.clientY - dragStartScreen[1];
+        if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
+          followPlayer = false;
+          document.getElementById("btnFollow").classList.remove("active");
+          camWorldX = dragStartWorld[0] - dx / mapZoom;
+          camWorldZ = dragStartWorld[1] - dy / mapZoom;
+          scheduleDrawRadar();
+        }
+      }
+
+      if (ev.pointerType === "mouse" || (!isDraggingMap && activeMapPointers.size <= 1)) {
+        const [bx, bz] = screenToWorld(ev.clientX - rect.left, ev.clientY - rect.top);
+        hoverWorld = { bx, bz };
+        updateHoverReadout(bx, bz);
+        scheduleDrawRadar();
+      }
+    });
+
+    function releaseMapPointer(ev) {
+      if (ev.pointerType !== "mouse" && activeMapPointers.size === 1) {
+        const dx = ev.clientX - dragStartScreen[0];
+        const dy = ev.clientY - dragStartScreen[1];
+        if (Math.hypot(dx, dy) <= 6) {
+          const rect = canvas.getBoundingClientRect();
+          const [bx, bz] = screenToWorld(ev.clientX - rect.left, ev.clientY - rect.top);
+          hoverWorld = { bx, bz };
+          updateHoverReadout(bx, bz);
+          scheduleDrawRadar();
+        }
+      }
+      activeMapPointers.delete(ev.pointerId);
+      if (activeMapPointers.size === 1) {
+        const remaining = Array.from(activeMapPointers.values())[0];
+        isDraggingMap = true;
+        dragStartScreen = [remaining.x, remaining.y];
+        dragStartWorld = [camWorldX, camWorldZ];
+      } else if (activeMapPointers.size === 0) {
+        isDraggingMap = false;
+        canvas.classList.remove("dragging");
+      }
+    }
+    canvas.addEventListener("pointerup", releaseMapPointer);
+    canvas.addEventListener("pointercancel", releaseMapPointer);
+    canvas.addEventListener("pointerleave", (ev) => {
+      if (ev.pointerType === "mouse" && hoverWorld) {
+        hoverWorld = null;
+        scheduleDrawRadar();
+      }
+    });
+
+    canvas.addEventListener("wheel", (ev) => {
+      ev.preventDefault();
+      const levels = [0.5, 1, 2, 4];
+      let idx = levels.reduce((best, val, i) => (Math.abs(val - mapZoom) < Math.abs(levels[best] - mapZoom) ? i : best), 2);
+      if (ev.deltaY < 0 && idx < levels.length - 1) idx++;
+      else if (ev.deltaY > 0 && idx > 0) idx--;
+      setMapZoom(levels[idx]);
+    }, { passive: false });
+
+    function syncZoomButtons() {
+      document.querySelectorAll("[data-zoom]").forEach((btn) => {
+        btn.classList.toggle("active", Math.abs(Number(btn.dataset.zoom) - mapZoom) < 0.05);
+      });
+    }
+    function setMapZoom(z) {
+      mapZoom = z;
+      syncZoomButtons();
+      scheduleDrawRadar();
+    }
+
+    document.querySelectorAll("[data-zoom]").forEach((btn) => {
+      btn.onclick = () => setMapZoom(Number(btn.dataset.zoom));
+    });
+
+    document.getElementById("btnFollow").onclick = () => {
+      followPlayer = true;
+      document.getElementById("btnFollow").classList.add("active");
+      scheduleDrawRadar();
+    };
+
+    document.getElementById("btnPinMode").onclick = () => {
+      pinDropMode = !pinDropMode;
+      document.getElementById("btnPinMode").classList.toggle("active", pinDropMode);
+      canvas.classList.toggle("pin-mode", pinDropMode);
+    };
+
+    function syncFogAnimBtn() {
+      const btn = document.getElementById("btnFogAnim");
+      if (!btn) return;
+      const on = MauveUI.isFogAnimated();
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", String(on));
+      btn.title = on ? "Fog drift animation ON — click to pause" : "Fog drift animation OFF — click to enable";
+    }
+    document.getElementById("btnFogAnim").onclick = () => {
+      MauveUI.toggleFogAnimated();
+      syncFogAnimBtn();
+      scheduleDrawRadar();
+    };
+    syncFogAnimBtn();
+
+    function renderPinStrip() {
+      const strip = document.getElementById("pinStrip");
+      const ref = playerPos || worldSpawnPos;
+      const chips = [];
+
+      if (activeDim === 0) {
+        const spDist = Math.round(Math.hypot(worldSpawnPos[0] - ref[0], worldSpawnPos[2] - ref[2]));
+        chips.push(
+          `<span class="pin-chip" tabindex="0" role="button" data-pan="${worldSpawnPos[0]},${worldSpawnPos[2]}" title="Click to center map on World Spawn">` +
+          `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#fbbf24;"></span> Spawn <span style="color:var(--muted)">(${Math.round(worldSpawnPos[0])}, ${Math.round(worldSpawnPos[2])} · ${spDist}m)</span></span>`
+        );
+      }
+
+      if (playerState && Array.isArray(playerState.bed_spawn) && dimMatchesActive(playerState.bed_spawn_dim ?? 0)) {
+        const [bx, by, bz] = playerState.bed_spawn;
+        const d = Math.round(Math.hypot(bx - ref[0], bz - ref[2]));
+        chips.push(
+          `<span class="pin-chip" tabindex="0" role="button" data-pan="${bx},${bz}" style="border-color:rgba(96,165,250,0.4);">` +
+          `Bed <span style="color:var(--muted)">(${bx}, ${by}, ${bz} · ${d}m)</span></span>`
+        );
+      }
+
+      if (playerState && playerState.last_death && dimMatchesActive(playerState.last_death.dim)) {
+        const ld = playerState.last_death;
+        const d = Math.round(Math.hypot(ld.x - ref[0], ld.z - ref[2]));
+        chips.push(
+          `<span class="pin-chip" tabindex="0" role="button" data-pan="${ld.x},${ld.z}" style="border-color:var(--red-border);color:var(--red);">` +
+          `Last Death <span style="color:var(--muted);">(${ld.x}, ${ld.y}, ${ld.z} · ${d}m ${bearingArrow(ld.x - ref[0], ld.z - ref[2])})</span></span>`
+        );
+      }
+
+      for (const wp of customWaypoints) {
+        if (!dimMatchesActive(wp.dim ?? 0)) continue;
+        const d = Math.round(Math.hypot(wp.x - ref[0], wp.z - ref[2]));
+        chips.push(
+          `<span class="pin-chip" tabindex="0" role="button" data-pan="${wp.x},${wp.z}">` +
+          `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${escapeHtml(wp.color)};"></span> ${escapeHtml(wp.name)} ` +
+          `<span style="color:var(--muted)">(${wp.x}, ${wp.z} · ${d}m)</span>` +
+          `<span class="del" tabindex="0" role="button" aria-label="Delete waypoint ${escapeHtml(wp.name)}" data-del-wp="${escapeHtml(wp.id)}" title="Delete waypoint">&times;</span></span>`
+        );
+      }
+
+      strip.innerHTML = chips.join("");
+      strip.querySelectorAll("[data-pan]").forEach((el) => {
+        const activate = (e) => {
+          const delId = e.target && e.target.getAttribute && e.target.getAttribute("data-del-wp");
+          if (delId) {
+            e.stopPropagation();
+            customWaypoints = customWaypoints.filter((w) => w.id !== delId);
+            saveWaypoints();
+            scheduleDrawRadar();
+            return;
+          }
+          const [wx, wz] = el.getAttribute("data-pan").split(",").map(Number);
+          panMapTo(wx, wz);
+        };
+        el.onclick = activate;
+        el.onkeydown = (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            activate(e);
+          }
+        };
+      });
+    }
+
+    // =========================================================================
+    // Live Held-Item, Hotbar & Interactive 26.3 Recipe Inspector
+    // =========================================================================
+    const itemDocCache = new Map(); // `"minecraft:diamond_pickaxe"` -> static doc
+    let inspectMode = "live";       // `"live"` | `"offhand"` | `"browse"`
+    let browsedStackWrap = null;    // `{ count, item, sourceLabel }`
+    const browseHistory = [];       // stack of previous item IDs
+    let currentRecipeIdx = 0;
+    let lastRenderedItemKey = "";
+
+    // 100% original procedural pixel-art SVG icon generator (zero Mojang PNG redistribution, zero broken images)
+    const ORIGINAL_ICON_CACHE = new Map();
+    function iconUrl(slug) {
+      const key = String(slug || "air").toLowerCase().replace(/^minecraft:/, "");
+      if (ORIGINAL_ICON_CACHE.has(key)) return ORIGINAL_ICON_CACHE.get(key);
+      let primary = "#64748b", accent = "#cbd5e1", bg = "#111827", shape = "block";
+      if (key.includes("diamond")) { primary = "#22d3ee"; accent = "#a5f3fc"; }
+      else if (key.includes("netherite")) { primary = "#57534e"; accent = "#a8a29e"; }
+      else if (key.includes("gold") || key.includes("blaze") || key.includes("bell") || key.includes("honey")) { primary = "#f59e0b"; accent = "#fde68a"; }
+      else if (key.includes("emerald") || key.includes("slime") || key.includes("cactus") || key.includes("bamboo") || key.includes("moss") || key.includes("grass") || key.includes("leaves")) { primary = "#10b981"; accent = "#6ee7b7"; }
+      else if (key.includes("redstone") || key.includes("apple") || key.includes("berry") || key.includes("tnt") || key.includes("crimson") || key.includes("rose") || key.includes("poppy")) { primary = "#ef4444"; accent = "#fca5a5"; }
+      else if (key.includes("lapis") || key.includes("water") || key.includes("prismarine") || key.includes("ice") || key.includes("soul")) { primary = "#3b82f6"; accent = "#93c5fd"; }
+      else if (key.includes("amethyst") || key.includes("enchant") || key.includes("potion") || key.includes("ender") || key.includes("shulker") || key.includes("chorus")) { primary = "#a855f7"; accent = "#d8b4fe"; }
+      else if (key.includes("cherry") || key.includes("pink") || key.includes("axolotl")) { primary = "#f472b6"; accent = "#fbcfe8"; }
+      else if (key.includes("iron") || key.includes("quartz") || key.includes("snow") || key.includes("bone") || key.includes("sugar") || key.includes("wool")) { primary = "#cbd5e1"; accent = "#f8fafc"; }
+      else if (key.includes("copper") || key.includes("pumpkin") || key.includes("carrot") || key.includes("lava") || key.includes("torch") || key.includes("lantern")) { primary = "#f97316"; accent = "#fdba74"; }
+      else if (key.includes("oak") || key.includes("spruce") || key.includes("birch") || key.includes("wood") || key.includes("plank") || key.includes("log") || key.includes("stick") || key.includes("chest") || key.includes("barrel") || key.includes("craft") || key.includes("bread") || key.includes("dirt")) { primary = "#b45309"; accent = "#d97706"; }
+      else if (key.includes("coal") || key.includes("obsidian") || key.includes("deepslate") || key.includes("basalt") || key.includes("blackstone")) { primary = "#334155"; accent = "#64748b"; }
+      else if (key.includes("sand") || key.includes("wheat") || key.includes("hay") || key.includes("sponge") || key.includes("glowstone")) { primary = "#eab308"; accent = "#fef08a"; }
+
+      if (key.endsWith("_sword")) shape = "sword";
+      else if (key.endsWith("_pickaxe")) shape = "pickaxe";
+      else if (key.endsWith("_axe")) shape = "axe";
+      else if (key.endsWith("_shovel") || key.endsWith("_hoe")) shape = "shovel";
+      else if (key === "mace") shape = "mace";
+      else if (key.includes("helmet") || key.includes("chestplate") || key.includes("leggings") || key.includes("boots") || key === "elytra") shape = "armor";
+      else if (key === "shield") shape = "shield";
+      else if (key.includes("apple") || key.includes("bread") || key.includes("steak") || key.includes("pork") || key.includes("beef") || key.includes("cake") || key.includes("pie") || key.includes("stew") || key.includes("carrot") || key.includes("potato") || key.includes("melon") || key.includes("berry") || key.includes("fish") || key.includes("cod") || key.includes("salmon")) shape = "food";
+      else if (key.includes("potion") || key.includes("bottle")) shape = "potion";
+      else if (key.includes("ingot") || key.includes("gem") || key === "diamond" || key === "emerald" || key === "coal" || key === "quartz" || key === "amethyst_shard") shape = "gem";
+      else if (key.includes("book")) shape = "book";
+      else if (key.includes("key") || key.includes("spyglass") || key.includes("compass") || key.includes("clock")) shape = "relic";
+
+      let bodySvg = "";
+      if (shape === "sword") {
+        bodySvg = `<rect x="11" y="2" width="3" height="3" fill="${accent}"/><rect x="9" y="4" width="3" height="3" fill="${primary}"/><rect x="7" y="6" width="3" height="3" fill="${primary}"/><rect x="5" y="8" width="3" height="3" fill="${primary}"/><rect x="3" y="8" width="6" height="2" fill="#92400e"/><rect x="3" y="10" width="2" height="3" fill="#78350f"/>`;
+      } else if (shape === "pickaxe") {
+        bodySvg = `<rect x="3" y="2" width="8" height="2" fill="${primary}"/><rect x="10" y="3" width="3" height="7" fill="${primary}"/><rect x="5" y="2" width="5" height="1" fill="${accent}"/><rect x="8" y="6" width="2" height="2" fill="#92400e"/><rect x="6" y="8" width="2" height="2" fill="#92400e"/><rect x="4" y="10" width="2" height="2" fill="#78350f"/><rect x="2" y="12" width="2" height="2" fill="#78350f"/>`;
+      } else if (shape === "axe") {
+        bodySvg = `<rect x="7" y="2" width="6" height="6" fill="${primary}"/><rect x="8" y="3" width="4" height="2" fill="${accent}"/><rect x="6" y="7" width="2" height="2" fill="#92400e"/><rect x="4" y="9" width="2" height="2" fill="#92400e"/><rect x="2" y="11" width="2" height="3" fill="#78350f"/>`;
+      } else if (shape === "shovel") {
+        bodySvg = `<rect x="9" y="2" width="5" height="5" fill="${primary}"/><rect x="10" y="3" width="3" height="2" fill="${accent}"/><rect x="7" y="7" width="2" height="2" fill="#92400e"/><rect x="5" y="9" width="2" height="2" fill="#92400e"/><rect x="3" y="11" width="2" height="3" fill="#78350f"/>`;
+      } else if (shape === "mace") {
+        bodySvg = `<rect x="7" y="2" width="7" height="6" fill="${primary}"/><rect x="8" y="3" width="5" height="2" fill="${accent}"/><rect x="6" y="8" width="2" height="2" fill="#94a3b8"/><rect x="4" y="10" width="2" height="2" fill="#94a3b8"/><rect x="2" y="12" width="2" height="2" fill="#64748b"/>`;
+      } else if (shape === "shield") {
+        bodySvg = `<rect x="3" y="2" width="10" height="10" fill="#92400e"/><rect x="4" y="3" width="8" height="8" fill="${primary}"/><rect x="5" y="4" width="6" height="2" fill="${accent}"/><rect x="5" y="12" width="6" height="2" fill="#92400e"/>`;
+      } else if (shape === "armor") {
+        bodySvg = `<rect x="3" y="3" width="10" height="4" fill="${primary}"/><rect x="5" y="7" width="6" height="6" fill="${primary}"/><rect x="5" y="4" width="6" height="2" fill="${accent}"/>`;
+      } else if (shape === "food") {
+        bodySvg = `<rect x="7" y="2" width="2" height="2" fill="#22c55e"/><rect x="4" y="4" width="8" height="8" fill="${primary}"/><rect x="5" y="5" width="3" height="3" fill="${accent}"/><rect x="5" y="12" width="6" height="1" fill="${primary}"/>`;
+      } else if (shape === "potion") {
+        bodySvg = `<rect x="6" y="2" width="4" height="2" fill="#cbd5e1"/><rect x="7" y="4" width="2" height="2" fill="#94a3b8"/><rect x="4" y="6" width="8" height="7" fill="${primary}"/><rect x="5" y="7" width="3" height="3" fill="${accent}"/>`;
+      } else if (shape === "gem") {
+        bodySvg = `<rect x="6" y="3" width="4" height="10" fill="${primary}"/><rect x="4" y="5" width="8" height="6" fill="${primary}"/><rect x="6" y="5" width="3" height="3" fill="${accent}"/>`;
+      } else if (shape === "book") {
+        bodySvg = `<rect x="3" y="3" width="10" height="10" fill="${primary}"/><rect x="4" y="4" width="8" height="8" fill="${accent}"/><rect x="5" y="5" width="6" height="6" fill="#fef3c7"/><rect x="3" y="3" width="2" height="10" fill="#78350f"/>`;
+      } else if (shape === "relic") {
+        bodySvg = `<rect x="4" y="4" width="8" height="8" fill="${primary}"/><rect x="6" y="6" width="4" height="4" fill="${accent}"/><rect x="7" y="2" width="2" height="2" fill="${accent}"/>`;
+      } else {
+        bodySvg = `<rect x="2" y="2" width="12" height="12" fill="${primary}"/><rect x="2" y="2" width="12" height="4" fill="${accent}"/><rect x="4" y="8" width="3" height="2" fill="${bg}" opacity="0.28"/><rect x="9" y="10" width="3" height="2" fill="${bg}" opacity="0.28"/>`;
+      }
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect width="16" height="16" rx="2" fill="${bg}"/>${bodySvg}</svg>`;
+      const uri = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+      ORIGINAL_ICON_CACHE.set(key, uri);
+      return uri;
+    }
+
+    async function fetchStaticItemDoc(itemId) {
+      const norm = itemId.includes(":") ? itemId : `minecraft:${itemId}`;
+      if (itemDocCache.has(norm)) return itemDocCache.get(norm);
+      try {
+        const resp = await fetch(`/api/item-info?id=${encodeURIComponent(norm)}`);
+        if (!resp.ok) return null;
+        const json = await resp.json();
+        if (json && json.ok && json.item) {
+          itemDocCache.set(norm, json.item);
+          return json.item;
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    async function inspectItemById(itemId, sourceLabel, pushHist = true) {
+      const doc = await fetchStaticItemDoc(itemId);
+      if (!doc) return;
+      if (pushHist && inspectMode === "browse" && browsedStackWrap && browsedStackWrap.item.id !== doc.id) {
+        browseHistory.push({ wrap: browsedStackWrap });
+      }
+      inspectMode = "browse";
+      browsedStackWrap = {
+        count: 1,
+        custom_name: null,
+        durability: doc.max_damage > 0 ? {
+          left: doc.max_damage,
+          max: doc.max_damage,
+          damage: 0,
+          pct: 100.0,
+          effective_uses_est: doc.max_damage,
+        } : null,
+        enchantments: [],
+        live_boosts: null,
+        item: doc,
+        sourceLabel: sourceLabel || "Recipe Browser",
+      };
+      currentRecipeIdx = 0;
+      renderHeldInspector(true);
+    }
+
+    document.getElementById("btnLiveHand").onclick = () => {
+      inspectMode = "live";
+      browsedStackWrap = null;
+      browseHistory.length = 0;
+      currentRecipeIdx = 0;
+      renderHeldInspector(true);
+    };
+
+    document.getElementById("btnBackInspect").onclick = () => {
+      const prev = browseHistory.pop();
+      if (prev) {
+        browsedStackWrap = prev.wrap;
+        currentRecipeIdx = 0;
+        renderHeldInspector(true);
+      } else {
+        document.getElementById("btnLiveHand").click();
+      }
+    };
+
+    function durBarColor(pct) {
+      if (pct <= 15) return "#ef4444";
+      if (pct <= 42) return "#f59e0b";
+      return "#10b981";
+    }
+
+    function renderHotbar() {
+      const strip = document.getElementById("hotbarStrip");
+      const slots = (playerState && Array.isArray(playerState.hotbar) && playerState.hotbar.length === 9)
+        ? playerState.hotbar
+        : Array.from({ length: 9 }, (_, i) => ({ slot: i, selected: i === 0, empty: true }));
+
+      let html = "";
+      for (const s of slots) {
+        const classes = ["hb-slot"];
+        if (s.selected && inspectMode === "live") classes.push("selected");
+        if (s.enchanted) classes.push("enchanted");
+        const title = s.empty ? `Hotbar Slot ${s.slot + 1} (Empty)` : `${s.name} ×${s.count} (Click to inspect)`;
+        html += `<div class="${classes.join(" ")}" tabindex="0" role="button" aria-label="${escapeHtml(title)}" data-hb-slot="${s.slot}" title="${escapeHtml(title)}">`;
+        html += `<span class="hb-key">${s.slot + 1}</span>`;
+        if (!s.empty) {
+          html += `<img class="pixel-icon" src="${iconUrl(s.slug)}" alt="" onerror="this.style.display='none'" />`;
+          if (s.count > 1) html += `<span class="hb-cnt">${s.count}</span>`;
+          if (typeof s.dur_pct === "number" && s.dur_pct < 100) {
+            html += `<div class="hb-dur"><div style="width:${s.dur_pct}%;height:100%;background:${durBarColor(s.dur_pct)}"></div></div>`;
+          }
+        }
+        html += `</div>`;
+      }
+
+      // Offhand slot `[F]`
+      const off = playerState && playerState.offhand_item;
+      const offClasses = ["hb-slot"];
+      if (inspectMode === "offhand") offClasses.push("inspecting");
+      if (off && Array.isArray(off.enchantments) && off.enchantments.length > 0) offClasses.push("enchanted");
+      const offTitle = off ? `${off.item.name} (Offhand — Click to inspect)` : "Offhand Slot [F] (Empty)";
+      html += `<div class="hb-sep"></div>`;
+      html += `<div class="${offClasses.join(" ")}" tabindex="0" role="button" aria-label="${escapeHtml(offTitle)}" id="hbOffhandSlot" title="${escapeHtml(offTitle)}">`;
+      html += `<span class="hb-key" style="color:var(--cyan);">F</span>`;
+      if (off && off.item) {
+        html += `<img class="pixel-icon" src="${iconUrl(off.item.slug)}" alt="" onerror="this.style.display='none'" />`;
+        if (off.count > 1) html += `<span class="hb-cnt">${off.count}</span>`;
+        if (off.durability && off.durability.pct < 100) {
+          html += `<div class="hb-dur"><div style="width:${off.durability.pct}%;height:100%;background:${durBarColor(off.durability.pct)}"></div></div>`;
+        }
+      }
+      html += `</div>`;
+
+      strip.innerHTML = html;
+
+      strip.querySelectorAll("[data-hb-slot]").forEach((el) => {
+        const activateSlot = () => {
+          const idx = Number(el.getAttribute("data-hb-slot"));
+          const s = slots[idx];
+          if (!s || s.empty) return;
+          if (s.selected && playerState && playerState.held_item) {
+            inspectMode = "live";
+            browsedStackWrap = null;
+            browseHistory.length = 0;
+            currentRecipeIdx = 0;
+            renderHeldInspector(true);
+          } else {
+            inspectItemById(s.id, `Hotbar Slot #${idx + 1}`, false);
+          }
+        };
+        el.onclick = activateSlot;
+        el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activateSlot(); } };
+      });
+
+      const offEl = document.getElementById("hbOffhandSlot");
+      if (offEl) {
+        const activateOff = () => {
+          if (off && off.item) {
+            inspectMode = "offhand";
+            currentRecipeIdx = 0;
+            renderHeldInspector(true);
+          }
+        };
+        offEl.onclick = activateOff;
+        offEl.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activateOff(); } };
+      }
+    }
+
+    function renderRecipeSlotCell(ing) {
+      if (!ing || !ing.id || ing.id === "minecraft:air") {
+        return `<div class="craft-cell"></div>`;
+      }
+      const altNote = ing.alt_count > 1 ? ` (or ${ing.alt_count - 1} tag variants)` : "";
+      const title = `${ing.name}${altNote} — Click to inspect`;
+      return (
+        `<div class="craft-cell clickable" tabindex="0" role="button" aria-label="${escapeHtml(title)}" data-inspect-id="${escapeHtml(ing.id)}" title="${escapeHtml(title)}">` +
+        `<img class="pixel-icon" src="${iconUrl(ing.slug)}" alt="${escapeHtml(ing.name)}" onerror="this.style.display='none'" />` +
+        `</div>`
+      );
+    }
+
+    function renderRecipeBox(itemDoc) {
+      const recipes = Array.isArray(itemDoc.recipes_for) ? itemDoc.recipes_for : [];
+      if (recipes.length === 0) {
+        return (
+          `<div class="recipe-panel" style="font-size:12px;color:var(--muted);">` +
+          `<strong>How to Obtain:</strong> Found in world generation, mob/block drops, loot chests, or villager trading (no crafting/station recipe).` +
+          `</div>`
+        );
+      }
+      if (currentRecipeIdx >= recipes.length) currentRecipeIdx = 0;
+      const r = recipes[currentRecipeIdx];
+
+      let navHtml = "";
+      if (recipes.length > 1) {
+        navHtml = (
+          `<div style="display:flex;align-items:center;gap:5px;">` +
+          `<button class="btn-sm" id="btnPrevRecipe" style="padding:2px 7px;">&lsaquo;</button>` +
+          `<span style="font-size:11px;color:var(--muted);">${currentRecipeIdx + 1} / ${recipes.length}</span>` +
+          `<button class="btn-sm" id="btnNextRecipe" style="padding:2px 7px;">&rsaquo;</button>` +
+          `</div>`
+        );
+      }
+
+      let body = "";
+      const outBox = (
+        `<div style="display:inline-flex;align-items:center;" aria-hidden="true">${MauveUI.doodleSvg("arrow", "doodle-sm")}</div>` +
+        `<div class="craft-out" title="${escapeHtml(itemDoc.name)} ×${r.result_count || 1}">` +
+        `<img class="pixel-icon" src="${iconUrl(itemDoc.slug)}" alt="" onerror="this.style.display='none'" />` +
+        ((r.result_count || 1) > 1 ? `<span class="hb-cnt">${r.result_count}</span>` : "") +
+        `</div>`
+      );
+
+      if (r.kind === "shaped" && Array.isArray(r.grid)) {
+        body = `<div class="craft-layout"><div class="craft-grid-3x3">` +
+          r.grid.map(renderRecipeSlotCell).join("") +
+          `</div>${outBox}</div>`;
+      } else if (r.kind === "shapeless" && Array.isArray(r.inputs)) {
+        const padded = Array.from({ length: 9 }, (_, i) => r.inputs[i] || null);
+        body = `<div class="craft-layout"><div class="craft-grid-3x3">` +
+          padded.map(renderRecipeSlotCell).join("") +
+          `</div>${outBox}</div>`;
+      } else if (r.kind === "cooking") {
+        body = (
+          `<div class="craft-layout">` +
+          renderRecipeSlotCell(r.input) +
+          `<div style="font-size:11.5px;color:var(--amber);text-align:center;">${r.cook_sec}s<br/><span style="color:var(--muted)">+${r.xp} XP</span></div>` +
+          outBox +
+          `</div>`
+        );
+      } else if (r.kind === "stonecutting") {
+        body = (
+          `<div class="craft-layout">` +
+          renderRecipeSlotCell(r.input) +
+          `<div style="font-size:12px;color:var(--muted);">Cut</div>` +
+          outBox +
+          `</div>`
+        );
+      } else if (r.kind === "smithing") {
+        body = (
+          `<div class="craft-layout">` +
+          renderRecipeSlotCell(r.template) +
+          `<span style="color:var(--muted)">+</span>` +
+          renderRecipeSlotCell(r.base) +
+          `<span style="color:var(--muted)">+</span>` +
+          renderRecipeSlotCell(r.addition) +
+          outBox +
+          `</div>`
+        );
+      }
+
+      return (
+        `<div class="recipe-panel">` +
+        `<div class="row">` +
+        `<strong style="font-size:12px;color:var(--fg);">${escapeHtml(r.station || "Crafting")}</strong>` +
+        navHtml +
+        `</div>` +
+        body +
+        `</div>`
+      );
+    }
+
+    function renderHeldInspector(force = false) {
+      // Update vitals first
+      if (playerState) {
+        const maxHp = Number(playerState.max_health) > 0 ? Number(playerState.max_health) : 20;
+        const maxHpFmt = Number.isInteger(maxHp) ? String(maxHp) : maxHp.toFixed(1);
+        document.getElementById("vitalHearts").innerHTML =
+          `HP <strong>${Number(playerState.health ?? 20).toFixed(1)}</strong> / ${maxHpFmt}`;
+        document.getElementById("vitalFood").innerHTML =
+          `Food <strong>${playerState.food ?? 20}</strong> <span style="color:var(--muted);">(sat ${Number(playerState.saturation ?? 5).toFixed(1)})</span>`;
+        document.getElementById("vitalXp").innerHTML =
+          `XP <strong>Lv ${playerState.xp_level ?? 0}</strong>`;
+        document.getElementById("vitalHeading").textContent =
+          `Facing ${cardinalFromYaw(playerYaw)}`;
+      }
+
+      renderHotbar();
+
+      const modeBadge = document.getElementById("inspectModeBadge");
+      const btnLive = document.getElementById("btnLiveHand");
+      const btnBack = document.getElementById("btnBackInspect");
+
+      let activeWrap = null;
+      if (inspectMode === "browse" && browsedStackWrap) {
+        activeWrap = browsedStackWrap;
+        modeBadge.className = "pill st-warn";
+        modeBadge.style.background = "";
+        modeBadge.style.color = "";
+        modeBadge.textContent = `${browsedStackWrap.sourceLabel || "Browsing"}`;
+        btnLive.style.display = "inline-block";
+        btnBack.style.display = browseHistory.length > 0 ? "inline-block" : "none";
+      } else if (inspectMode === "offhand" && playerState && playerState.offhand_item) {
+        activeWrap = playerState.offhand_item;
+        modeBadge.className = "pill st-info";
+        modeBadge.style.background = "";
+        modeBadge.style.color = "";
+        modeBadge.textContent = "Offhand [F]";
+        btnLive.style.display = "inline-block";
+        btnBack.style.display = "none";
+      } else {
+        inspectMode = "live";
+        activeWrap = playerState ? playerState.held_item : null;
+        modeBadge.className = "pill st-live";
+        modeBadge.style.background = "";
+        modeBadge.style.color = "";
+        modeBadge.textContent = "Live Hand";
+        btnLive.style.display = "none";
+        btnBack.style.display = "none";
+      }
+
+      const renderSig = JSON.stringify([inspectMode, currentRecipeIdx, activeWrap]);
+      if (!force && renderSig === lastRenderedItemKey) return;
+      lastRenderedItemKey = renderSig;
+
+      const body = document.getElementById("inspectorBody");
+
+      if (!activeWrap || !activeWrap.item) {
+        const is121Plus = (() => {
+          const p = String(currentMcVersion || "26.3").split(".").map(Number);
+          return p[0] >= 26 || (p[0] === 1 && p[1] >= 21);
+        })();
+        const starterItems = [
+          ["minecraft:diamond_pickaxe", "diamond_pickaxe", "Diamond Pickaxe"],
+          ...(is121Plus ? [["minecraft:mace", "mace", "Mace"]] : [["minecraft:diamond_sword", "diamond_sword", "Diamond Sword"]]),
+          ["minecraft:netherite_sword", "netherite_sword", "Netherite Sword"],
+          ["minecraft:golden_apple", "golden_apple", "Golden Apple"],
+          ["minecraft:shield", "shield", "Shield"],
+          ["minecraft:spyglass", "spyglass", "Spyglass"],
+          ...(is121Plus ? [["minecraft:trial_key", "trial_key", "Trial Key"]] : [["minecraft:ender_eye", "ender_eye", "Eye of Ender"]]),
+          ["minecraft:crafting_table", "crafting_table", "Crafting Table"],
+        ];
+        body.innerHTML = `
+          <div style="padding:14px;background:var(--content);border:1px dashed var(--border-strong);border-radius:6px;text-align:center;margin-bottom:10px;">
+            <div style="font-size:13px;font-weight:600;">${playerPos ? "Main hand empty (Fist — 1.0 HP / 4.0 DPS)" : `Waiting for paired player in Minecraft ${escapeHtml(currentMcVersion)}`}</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:4px;">
+              Select any item on your hotbar in-game to inspect durability, enchantments, Anvil repair cost, DPS, and crafting recipes — or browse items below:
+            </div>
+          </div>
+          <div style="font-size:11.5px;color:var(--muted);font-weight:500;margin-bottom:6px;">Quick-inspect Vanilla ${escapeHtml(currentMcVersion)} items &amp; recipes:</div>
+          <div class="uses-list" style="max-height:none;">
+            ${starterItems.map(([id, slug, label]) => `
+              <span class="use-chip" tabindex="0" role="button" data-inspect-id="${id}">
+                <img class="pixel-icon" src="${iconUrl(slug)}" alt="" onerror="this.style.display='none'" />
+                ${label}
+              </span>
+            `).join("")}
+          </div>
+        `;
+        wireInspectorClicks(body);
+        return;
+      }
+
+      const it = activeWrap.item;
+      if (it && it.id) itemDocCache.set(it.id, it);
+      const enchants = Array.isArray(activeWrap.enchantments) ? activeWrap.enchantments : [];
+      const boosts = activeWrap.live_boosts || {};
+      const dur = activeWrap.durability;
+      const hasGlint = enchants.length > 0;
+      const monogram = it.name.split(" ").map((w) => w[0] || "").join("").slice(0, 3).toUpperCase();
+
+      let badgesHtml = (it.categories || [])
+        .map((c) => `<span class="tag-badge">${escapeHtml(c)}</span>`)
+        .join("");
+      if (it.max_stack > 1) {
+        badgesHtml += `<span class="tag-badge">Stack ${it.max_stack}</span>`;
+      }
+      if (it.fire_resistant) {
+        badgesHtml += `<span class="tag-badge" style="color:var(--amber);border-color:rgba(245,158,11,0.35);">Lava-Proof</span>`;
+      }
+      if (activeWrap.potion) {
+        badgesHtml += `<span class="tag-badge" style="color:var(--purple);">${escapeHtml(activeWrap.potion)}</span>`;
+      }
+      if (activeWrap.trim) {
+        badgesHtml += `<span class="tag-badge" style="color:var(--cyan);">Trim: ${escapeHtml(activeWrap.trim)}</span>`;
+      }
+      if (activeWrap.container_items > 0) {
+        badgesHtml += `<span class="tag-badge" style="color:var(--amber);">${activeWrap.container_items} stacks inside</span>`;
+      }
+
+      // Durability section
+      let durHtml = "";
+      if (dur && dur.max > 0) {
+        const col = durBarColor(dur.pct);
+        const lowWarn = dur.pct <= 12
+          ? `<span style="color:var(--red);font-weight:600;">Low Durability</span>`
+          : `<span style="color:var(--muted)">${dur.pct}% intact</span>`;
+        const unbNote = dur.effective_uses_est > dur.left
+          ? `<div style="margin-top:4px;font-size:11px;color:var(--accent-fg);">Unbreaking Est.: <strong>~${dur.effective_uses_est.toLocaleString()}</strong> effective uses remaining</div>`
+          : "";
+        durHtml = `
+          <div class="dur-box">
+            <div class="row">
+              <span><strong>Durability:</strong> ${dur.left.toLocaleString()} / ${dur.max.toLocaleString()} uses</span>
+              ${lowWarn}
+            </div>
+            <div class="dur-track">
+              <div class="dur-fill" style="width:${Math.max(1, dur.pct)}%;background:${col};"></div>
+            </div>
+            ${unbNote}
+          </div>
+        `;
+      }
+
+      // Enchantments + Anvil Repair Penalty
+      let enchHtml = "";
+      if (enchants.length > 0 || (boosts.anvil_penalty_levels && boosts.anvil_penalty_levels > 0)) {
+        const pills = enchants.map((e) => `<span class="ench-chip">${escapeHtml(e.label)}</span>`).join("");
+        let anvilLine = "";
+        if (boosts.anvil_penalty_levels > 0) {
+          const warn = boosts.anvil_too_expensive_soon
+            ? ` · <strong style="color:var(--red);">Near 39-Lv Cap</strong>`
+            : "";
+          anvilLine = `<div style="font-size:11px;color:var(--muted);margin-top:6px;">Anvil Prior-Work Penalty: <strong>+${boosts.anvil_penalty_levels} XP levels</strong> (${boosts.anvil_prior_works} combines)${warn}</div>`;
+        }
+        enchHtml = `
+          <div class="dur-box" style="border-color:rgba(192,132,252,0.3);">
+            ${pills ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${pills}</div>` : ""}
+            ${anvilLine}
+          </div>
+        `;
+      }
+
+      // Dynamic Stats Cards (Combat, Mining, Food, Equipment, Utility)
+      const statCards = [];
+      if (it.combat) {
+        const c = it.combat;
+        const sharpBonus = Number(boosts.sharpness_bonus_hp || 0);
+        const effHp = +(c.attack_hp + sharpBonus).toFixed(1);
+        const effDps = +(effHp * c.attack_speed).toFixed(1);
+        if (c.blocks_attacks) {
+          statCards.push(`<div class="mini-stat"><div class="k">Shield Defense</div><div class="v" style="color:var(--cyan);">Blocks 100% Melee / Proj</div></div>`);
+        }
+        if (c.attack_hp > 1.0 || sharpBonus > 0) {
+          statCards.push(
+            `<div class="mini-stat"><div class="k">Attack Damage${sharpBonus > 0 ? " (+Sharpness)" : ""}</div>` +
+            `<div class="v" style="color:var(--red);">${effHp} HP <span style="font-size:11.5px;color:var(--muted);">(${(effHp / 2).toFixed(1)} hearts)</span></div></div>`
+          );
+          statCards.push(
+            `<div class="mini-stat"><div class="k">Sustained DPS &middot; Swing Speed</div>` +
+            `<div class="v" style="color:var(--amber);">${effDps} DPS <span style="font-size:11.5px;color:var(--muted);">(${c.attack_speed}/s &middot; ${c.cooldown_sec}s)</span></div></div>`
+          );
+        }
+        if (c.disable_shield_sec > 0) {
+          statCards.push(`<div class="mini-stat"><div class="k">Shield Break</div><div class="v">Disables Shield ${c.disable_shield_sec}s</div></div>`);
+        }
+      }
+
+      if (it.mining) {
+        const m = it.mining;
+        const effSpd = Number(boosts.efficiency_bonus_speed || 0);
+        const totalSpd = +(m.speed_mult + effSpd).toFixed(1);
+        statCards.push(
+          `<div class="mini-stat"><div class="k">Mining Speed${effSpd > 0 ? " (+Efficiency)" : ""}</div>` +
+          `<div class="v" style="color:var(--cyan);">${totalSpd}×${effSpd > 0 ? ` <span style="font-size:11px;color:var(--muted);">(base ${m.speed_mult}×)</span>` : ""}</div></div>`
+        );
+        if (m.tier) {
+          statCards.push(`<div class="mini-stat"><div class="k">Harvest Tier</div><div class="v" style="font-size:12px;">${escapeHtml(m.tier)}</div></div>`);
+        }
+      }
+
+      if (it.food) {
+        const f = it.food;
+        statCards.push(
+          `<div class="mini-stat"><div class="k">Hunger Restored</div>` +
+          `<div class="v" style="color:var(--green);">+${f.nutrition} <span style="font-size:11.5px;color:var(--muted);">(${f.shanks} shanks)</span></div></div>`
+        );
+        statCards.push(
+          `<div class="mini-stat"><div class="k">Saturation &middot; Eat Time</div>` +
+          `<div class="v" style="color:var(--amber);">+${f.saturation} <span style="font-size:11.5px;color:var(--muted);">(${f.eat_sec}s${f.can_always_eat ? " · Always Edible" : ""})</span></div></div>`
+        );
+        if (Array.isArray(f.effects) && f.effects.length > 0) {
+          const effTxt = f.effects
+            .map((e) => `${e.label}${e.seconds > 0 ? ` (${e.seconds}s)` : ""}${e.chance_pct < 100 ? ` ${e.chance_pct}%` : ""}`)
+            .join(" · ");
+          statCards.push(`<div class="mini-stat" style="grid-column:1 / -1;"><div class="k">On-Consume Status Effects</div><div class="v" style="font-size:12px;color:var(--purple);">${escapeHtml(effTxt)}</div></div>`);
+        }
+      }
+
+      if (it.equipment) {
+        const eq = it.equipment;
+        if (eq.armor > 0 || eq.toughness > 0) {
+          statCards.push(
+            `<div class="mini-stat"><div class="k">Armor Defense (${escapeHtml(eq.slot || "Equip")})</div>` +
+            `<div class="v" style="color:var(--cyan);">+${eq.armor} Armor${eq.toughness > 0 ? ` · +${eq.toughness} Tough` : ""}</div></div>`
+          );
+        }
+        if (eq.knockback_resistance_pct > 0) {
+          statCards.push(`<div class="mini-stat"><div class="k">Knockback Resistance</div><div class="v">+${eq.knockback_resistance_pct}%</div></div>`);
+        }
+        if (eq.glider) {
+          statCards.push(`<div class="mini-stat"><div class="k">Flight Mobility</div><div class="v" style="color:var(--cyan);">Chest Glider (Firework Boost)</div></div>`);
+        }
+      }
+
+      if (it.utility) {
+        const u = it.utility;
+        const utilFlags = [];
+        if (u.is_fuel) utilFlags.push("Furnace Fuel");
+        if (u.is_brewing_fuel) utilFlags.push("Brewing Fuel");
+        if (u.is_compostable) utilFlags.push("Compostable");
+        if (u.villager_food) utilFlags.push("Villager Food");
+        if (u.jukebox_song) utilFlags.push(`Disc: ${u.jukebox_song}`);
+        if (utilFlags.length > 0) {
+          statCards.push(`<div class="mini-stat" style="grid-column:1 / -1;"><div class="k">Utility &amp; Station Traits</div><div class="v" style="font-size:12px;">${escapeHtml(utilFlags.join(" · "))}</div></div>`);
+        }
+      }
+
+      // Used-In Chips
+      const usedIn = Array.isArray(it.used_in) ? it.used_in : [];
+      let usesHtml = "";
+      if (usedIn.length > 0) {
+        usesHtml = `
+          <div>
+            <div style="font-size:11.5px;color:var(--muted);font-weight:600;">Used to Craft / Smelt (${usedIn.length}${usedIn.length >= 18 ? "+" : ""}):</div>
+            <div class="uses-list">
+              ${usedIn.map((u) => `
+                <span class="use-chip" tabindex="0" role="button" data-inspect-id="${escapeHtml(u.id)}" title="${escapeHtml(u.station + ' -> ' + u.name)}">
+                  <img class="pixel-icon" src="${iconUrl(u.slug)}" alt="" onerror="this.style.display='none'" />
+                  ${escapeHtml(u.name)}${u.count > 1 ? ` ×${u.count}` : ""}
+                </span>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      }
+
+      const titleHtml = activeWrap.custom_name
+        ? `<span style="color:var(--cyan);font-style:italic;">"${escapeHtml(activeWrap.custom_name)}"</span> <span style="color:var(--muted);font-size:12.5px;font-weight:500;">(${escapeHtml(it.name)})</span>`
+        : escapeHtml(it.name);
+
+      body.innerHTML = `
+        <div class="item-hero">
+          <div class="item-icon-box ${hasGlint ? "enchanted" : ""}">
+            <img class="pixel-icon" src="${iconUrl(it.slug)}" alt="${escapeHtml(it.name)}"
+              onerror="this.style.display='none';this.nextElementSibling.style.display='block';" />
+            <span class="item-fallback-glyph" style="display:none;">${escapeHtml(monogram)}</span>
+          </div>
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:15.5px;font-weight:700;display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;">
+              <span>${titleHtml}</span>
+              ${activeWrap.count > 1 ? `<span style="font-size:12.5px;color:var(--accent-fg);">×${activeWrap.count}</span>` : ""}
+            </div>
+            <div style="font-size:11px;color:var(--muted);font-family:var(--mono);margin-top:1px;">${escapeHtml(it.id)}</div>
+            <div class="badge-row">${badgesHtml}</div>
+          </div>
+        </div>
+        ${durHtml}
+        ${enchHtml}
+        ${statCards.length > 0 ? `<div class="item-stats-grid">${statCards.join("")}</div>` : ""}
+        ${renderRecipeBox(it)}
+        ${usesHtml}
+      `;
+
+      wireInspectorClicks(body, it);
+    }
+
+    function wireInspectorClicks(container, currentItemDoc) {
+      container.querySelectorAll("[data-inspect-id]").forEach((el) => {
+        const go = () => {
+          const targetId = el.getAttribute("data-inspect-id");
+          if (targetId) inspectItemById(targetId, "Recipe Lookup", true);
+        };
+        el.onclick = go;
+        el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
+      });
+      const prevBtn = document.getElementById("btnPrevRecipe");
+      const nextBtn = document.getElementById("btnNextRecipe");
+      if (prevBtn && currentItemDoc) {
+        prevBtn.onclick = () => {
+          const n = currentItemDoc.recipes_for.length;
+          currentRecipeIdx = (currentRecipeIdx - 1 + n) % n;
+          renderHeldInspector(true);
+        };
+      }
+      if (nextBtn && currentItemDoc) {
+        nextBtn.onclick = () => {
+          const n = currentItemDoc.recipes_for.length;
+          currentRecipeIdx = (currentRecipeIdx + 1) % n;
+          renderHeldInspector(true);
+        };
+      }
+    }
+
+    // =========================================================================
+    // Live Chest & Container Search + Java Packet-Only Glowing Outlines
+    // =========================================================================
+    let activeRightTab = "chests"; // "chests" | "inspector"
+    let chestSearchQuery = "";
+    let chestSearchCategory = "all";
+    let chestSameDimOnly = false;
+    let chestSearchSeq = 0;
+    let chestSearchDebounce = null;
+    let chestSearchResults = [];
+    let chestSearchMeta = null;
+    let chestExpandedKeys = new Set();
+    let chestGlowColor = (() => {
+      try {
+        const saved = localStorage.getItem("mauve_chest_glow_color");
+        if (saved && /^#[0-9a-f]{6}$/i.test(saved)) return saved;
+      } catch (_) {}
+      return "#22d3ee";
+    })();
+    let activeChestHighlights = [];
+    let activeHighlightColor = chestGlowColor;
+    let activeHighlightStartMs = 0;
+    let activeHighlightDurationMs = 15000;
+    let activeHighlightExpiresMs = 0;
+    let activeHighlightMessage = "";
+    let chestHighlightError = "";
+    let highlightCountdownTimer = null;
+    let lastPlayerOnlineForChestScan = false;
+
+    function setChestErrorBanner(msg) {
+      chestHighlightError = String(msg || "").trim();
+      const banner = document.getElementById("chestErrorBanner");
+      const txt = document.getElementById("chestErrorText");
+      if (!banner || !txt) return;
+      if (chestHighlightError) {
+        txt.textContent = chestHighlightError;
+        banner.classList.add("visible");
+      } else {
+        txt.textContent = "";
+        banner.classList.remove("visible");
+      }
+    }
+    const dismissChestErrBtn = document.getElementById("btnChestDismissErr");
+    if (dismissChestErrBtn) dismissChestErrBtn.onclick = () => setChestErrorBanner("");
+
+    function switchRightTab(tab) {
+      activeRightTab = tab;
+      const isChests = tab === "chests";
+      document.getElementById("tabBtnChests").classList.toggle("active", isChests);
+      document.getElementById("tabBtnInspector").classList.toggle("active", !isChests);
+      document.getElementById("paneChestSearch").style.display = isChests ? "block" : "none";
+      document.getElementById("paneItemInspector").style.display = isChests ? "none" : "block";
+    }
+    document.getElementById("tabBtnChests").onclick = () => switchRightTab("chests");
+    document.getElementById("tabBtnInspector").onclick = () => switchRightTab("inspector");
+
+    function setChestGlowColor(hex) {
+      chestGlowColor = hex;
+      try { localStorage.setItem("mauve_chest_glow_color", hex); } catch (_) {}
+      document.querySelectorAll("[data-glow-color]").forEach((btn) => {
+        btn.classList.toggle("active", btn.getAttribute("data-glow-color").toLowerCase() === hex.toLowerCase());
+      });
+    }
+    document.querySelectorAll("[data-glow-color]").forEach((btn) => {
+      btn.onclick = () => {
+        setChestGlowColor(btn.getAttribute("data-glow-color"));
+        // If a chest is already highlighted, live-recolor it immediately!
+        if (activeChestHighlights.length > 0) {
+          requestHighlightChests(activeChestHighlights);
+        }
+      };
+    });
+    setChestGlowColor(chestGlowColor);
+
+    function requestChestSearch(immediate = false) {
+      if (chestSearchDebounce) {
+        clearTimeout(chestSearchDebounce);
+        chestSearchDebounce = null;
+      }
+      const sendNow = () => {
+        chestSearchSeq++;
+        supervisor.postMessage({
+          type: "CHEST_SEARCH",
+          req_id: chestSearchSeq,
+          query: chestSearchQuery,
+          category: chestSearchCategory,
+          same_dim_only: chestSameDimOnly,
+          limit: 60,
+        });
+      };
+      if (immediate) sendNow();
+      else chestSearchDebounce = setTimeout(sendNow, 135);
+    }
+
+    function requestHighlightChests(chests) {
+      if (!Array.isArray(chests) || chests.length === 0) return;
+      const payloadChests = chests.slice(0, 8).map((c) => ({
+        dim: c.dim | 0,
+        x: c.x | 0,
+        y: c.y | 0,
+        z: c.z | 0,
+        label: c.highlight_label || c.label || "Chest",
+      }));
+      supervisor.postMessage({
+        type: "CHEST_HIGHLIGHT",
+        chests: payloadChests,
+        query: chestSearchQuery,
+        color: chestGlowColor,
+        duration_sec: 15,
+      });
+      // Pan minimap to primary chest if in current dimension and far from current view
+      const first = chests[0];
+      if (first && (first.dim | 0) === activeDim) {
+        const cx = first.is_double ? (first.x + first.x2) * 0.5 : first.x;
+        const cz = first.is_double ? (first.z + first.z2) * 0.5 : first.z;
+        const distFromCam = Math.hypot(cx - camWorldX, cz - camWorldZ);
+        if (distFromCam > 48) {
+          panMapTo(cx, cz);
+        }
+      }
+    }
+
+    function requestClearChestHighlight() {
+      supervisor.postMessage({ type: "CHEST_CLEAR_HIGHLIGHT" });
+    }
+
+    function containerEmoji(c) {
+      if (!c) return MauveUI.iconSvg("box", "ico-sm");
+      if (c.type === "furnace" || c.type === "blast_furnace" || c.type === "smoker") return MauveUI.iconSvg("flame", "ico-sm");
+      if (c.type === "hopper" || c.type === "crafter" || c.type === "dispenser" || c.type === "dropper") return MauveUI.iconSvg("settings", "ico-sm");
+      if (c.category === "shulker") return MauveUI.iconSvg("package", "ico-sm");
+      return MauveUI.iconSvg("box", "ico-sm");
+    }
+
+    function renderChestItemChip(it, isMatch) {
+      const displayName = it.custom_name
+        ? `<span style="color:var(--cyan);font-style:italic;">"${escapeHtml(it.custom_name)}"</span> <span style="color:var(--muted);font-size:10.5px;">(${escapeHtml(it.name)})</span>`
+        : escapeHtml(it.name);
+      const enchStr = Array.isArray(it.enchants) && it.enchants.length > 0
+        ? ` <span class="chest-item-ench">${escapeHtml(it.enchants.slice(0, 2).join(", "))}${it.enchants.length > 2 ? ` +${it.enchants.length - 2}` : ""}</span>`
+        : "";
+      const potStr = it.potion
+        ? ` <span class="chest-item-ench">${escapeHtml(it.potion)}</span>`
+        : "";
+      const boxStr = it.inside_box
+        ? ` <span class="chest-item-box">&crarr; ${escapeHtml(it.inside_box)}</span>`
+        : "";
+      return (
+        `<span class="chest-item-chip ${isMatch ? "match" : ""}" title="${escapeHtml(it.id)}">` +
+        `<span class="chest-item-cnt">${it.count}×</span>` +
+        `<span>${displayName}</span>${enchStr}${potStr}${boxStr}` +
+        `</span>`
+      );
+    }
+
+    function updateHighlightBanner() {
+      const banner = document.getElementById("chestHighlightBanner");
+      const titleEl = document.getElementById("chestHlTitle");
+      const subEl = document.getElementById("chestHlSub");
+      const fillEl = document.getElementById("chestHlProgressFill");
+
+      if (!activeChestHighlights || activeChestHighlights.length === 0 || Date.now() >= activeHighlightExpiresMs) {
+        banner.classList.remove("visible");
+        if (highlightCountdownTimer) {
+          clearInterval(highlightCountdownTimer);
+          highlightCountdownTimer = null;
+        }
+        return;
+      }
+
+      const remMs = Math.max(0, activeHighlightExpiresMs - Date.now());
+      const remSec = Math.ceil(remMs / 1000);
+      const pct = Math.max(0, Math.min(100, (remMs / Math.max(1000, activeHighlightDurationMs)) * 100));
+      const col = activeHighlightColor || "#22d3ee";
+
+      banner.style.borderColor = col;
+      banner.style.background = `${col}1f`;
+      fillEl.style.background = col;
+      fillEl.style.width = `${pct.toFixed(1)}%`;
+      titleEl.textContent = activeHighlightMessage || `Highlighting ${activeChestHighlights.length} chest(s) in-game`;
+      subEl.textContent = `Java BlockDisplay outline + floating label · ${remSec}s left · auto-clears when opened`;
+      banner.classList.add("visible");
+    }
+
+    function handleChestHighlightState(d) {
+      if (!d) return;
+      if (d.active && Array.isArray(d.chests) && d.chests.length > 0) {
+        setChestErrorBanner("");
+        activeChestHighlights = d.chests;
+        activeHighlightColor = d.color || chestGlowColor;
+        activeHighlightDurationMs = Number(d.expires_in_ms) || 15000;
+        activeHighlightStartMs = Date.now();
+        activeHighlightExpiresMs = activeHighlightStartMs + activeHighlightDurationMs;
+        activeHighlightMessage = d.message || "";
+        updateHighlightBanner();
+        if (highlightCountdownTimer) clearInterval(highlightCountdownTimer);
+        highlightCountdownTimer = setInterval(() => {
+          if (Date.now() >= activeHighlightExpiresMs) {
+            activeChestHighlights = [];
+            updateHighlightBanner();
+            renderChestResults();
+            scheduleDrawRadar();
+          } else {
+            updateHighlightBanner();
+          }
+        }, 250);
+        addLog(activeHighlightColor, "GLOW", activeHighlightMessage || "Highlighted chest in Minecraft Java client.");
+      } else {
+        const hadActive = activeChestHighlights.length > 0;
+        activeChestHighlights = [];
+        activeHighlightExpiresMs = 0;
+        updateHighlightBanner();
+        if (d.reason === "opened") {
+          setChestErrorBanner("");
+          addLog("#10b981", "GLOW", "Opened highlighted chest -> cleared packet outline automatically.");
+        } else if (d.ok === false && d.message) {
+          addLog("#f59e0b", "GLOW", d.message);
+          setChestErrorBanner(d.message);
+        } else {
+          setChestErrorBanner("");
+          if (hadActive && d.reason === "expired") {
+            addLog("#94a3b8", "GLOW", "Chest highlight timed out.");
+          }
+        }
+      }
+      renderChestResults();
+      scheduleDrawRadar();
+    }
+
+    function handleChestSearchResult(d) {
+      if (!d) return;
+      if (typeof d.req_id === "number" && d.req_id < chestSearchSeq) return;
+      chestSearchMeta = d;
+      chestSearchResults = Array.isArray(d.results) ? d.results : [];
+      document.getElementById("chestCountBadge").textContent = String(d.total_indexed ?? 0);
+
+      const javaBadge = document.getElementById("chestJavaBadge");
+      javaBadge.style.background = "";
+      javaBadge.style.color = "";
+      if (d.is_bedrock) {
+        javaBadge.className = "pill st-warn";
+        javaBadge.textContent = "Map Only (Bedrock)";
+      } else if (d.player_online) {
+        javaBadge.className = "pill st-live";
+        javaBadge.textContent = "Java Glow Ready";
+      } else {
+        javaBadge.className = "pill";
+        javaBadge.textContent = "Java Glow (Join MC)";
+      }
+
+      renderChestResults();
+      scheduleDrawRadar();
+    }
+
+    function renderChestResults() {
+      const listEl = document.getElementById("chestResultsList");
+      const summaryEl = document.getElementById("chestSummaryText");
+      const glowAllBtn = document.getElementById("btnChestGlowAll");
+      const d = chestSearchMeta;
+      if (!d) return;
+
+      const hlKeys = new Set((activeChestHighlights || []).map((h) => h.key));
+      const sameDimMatches = chestSearchResults.filter((c) => c.same_dim);
+
+      if (chestSearchQuery) {
+        summaryEl.textContent =
+          `Found ${Number(d.total_item_count || 0).toLocaleString()}× across ${d.total_matches || 0} container${d.total_matches === 1 ? "" : "s"} · ${d.total_indexed || 0} indexed (${d.scan_ms ?? 0} ms)`;
+      } else {
+        summaryEl.textContent =
+          `${d.total_indexed || 0} indexed container${d.total_indexed === 1 ? "" : "s"} in ${d.world_id || worldId} (${d.scan_ms ?? 0} ms) · Click any chest to glow it in-game`;
+      }
+
+      if (chestSearchQuery && sameDimMatches.length >= 2 && d.player_online && !d.is_bedrock) {
+        const topN = Math.min(8, sameDimMatches.length);
+        glowAllBtn.style.display = "inline-block";
+        glowAllBtn.textContent = `Glow Top ${topN}`;
+        glowAllBtn.onclick = () => requestHighlightChests(sameDimMatches.slice(0, topN));
+      } else {
+        glowAllBtn.style.display = "none";
+      }
+
+      if (chestSearchResults.length === 0) {
+        if ((d.total_indexed || 0) === 0) {
+          listEl.innerHTML = `
+            <div class="chest-empty-state">
+              <strong style="color:var(--fg);">No player containers found yet</strong><br/>
+              Place or open a Chest, Barrel, or Shulker Box in-game, then click <strong>Scan</strong>.<br/>
+              <span style="font-size:11px;color:var(--subtle);">(Unopened natural dungeon and village loot chests are excluded.)</span>
+            </div>`;
+        } else {
+          listEl.innerHTML = `
+            <div class="chest-empty-state">
+              No containers matched <strong>"${escapeHtml(chestSearchQuery)}"</strong> across ${d.total_indexed} indexed container(s).
+            </div>`;
+        }
+        return;
+      }
+
+      let html = "";
+      for (let idx = 0; idx < chestSearchResults.length; idx++) {
+        const c = chestSearchResults[idx];
+        const isGlowing = hlKeys.has(c.key);
+        const expanded = chestExpandedKeys.has(c.key);
+        const title = c.custom_name
+          ? `<span style="color:var(--cyan);">"${escapeHtml(c.custom_name)}"</span> <span style="color:var(--muted);font-weight:500;font-size:11.5px;">(${escapeHtml(c.label)})</span>`
+          : escapeHtml(c.label);
+
+        const distText = c.same_dim
+          ? `${Math.round(c.distance)}m ${escapeHtml(c.bearing || "")}`
+          : escapeHtml(c.dim_name || "Other Dim");
+        const dimPill = !c.same_dim
+          ? `<span class="tag-badge" style="color:var(--amber);border-color:rgba(245,158,11,0.35);">${c.dim === 1 ? "Nether" : (c.dim === 2 ? "End" : "Overworld")}</span>`
+          : "";
+        const cachedPill = !c.loaded
+          ? `<span class="tag-badge" style="font-size:9.5px;color:var(--muted);" title="Chunk currently unloaded on server; cached from last visit">Cached</span>`
+          : "";
+
+        const matchedItems = Array.isArray(c.matched_items) ? c.matched_items : [];
+        const otherItems = Array.isArray(c.other_items) ? c.other_items : [];
+        const shownPrimary = matchedItems.slice(0, expanded ? 24 : 6);
+        let itemsHtml = shownPrimary.map((it) => renderChestItemChip(it, Boolean(chestSearchQuery))).join("");
+
+        if (matchedItems.length === 0 && otherItems.length === 0) {
+          itemsHtml = `<span style="font-size:11px;color:var(--subtle);font-style:italic;">Empty container (0 / ${c.total_slots} slots)</span>`;
+        } else if (expanded && otherItems.length > 0) {
+          itemsHtml += otherItems.map((it) => renderChestItemChip(it, false)).join("");
+        }
+
+        const hiddenCount = (matchedItems.length - shownPrimary.length) + (expanded ? 0 : otherItems.length);
+        const expandToggle = (hiddenCount > 0 || (expanded && (matchedItems.length > 6 || otherItems.length > 0)))
+          ? `<span data-chest-expand="${escapeHtml(c.key)}" tabindex="0" role="button" style="font-size:10.5px;color:var(--accent-fg);cursor:pointer;padding:2px 5px;user-select:none;">` +
+            `${expanded ? "Less" : `+${hiddenCount} more`}</span>`
+          : "";
+
+        const glowBtnCls = isGlowing ? "btn-sm st-live" : "btn-sm st-info";
+        const glowBtnText = isGlowing ? "Glowing" : "Glow";
+        const cardStyle = isGlowing && activeHighlightColor
+          ? `style="border-color:${escapeHtml(activeHighlightColor)};"`
+          : "";
+
+        html += `
+          <div class="chest-card ${isGlowing ? "glowing" : ""}" tabindex="0" role="button" data-chest-idx="${idx}" ${cardStyle}>
+            <div class="chest-card-head">
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span style="display:inline-flex;align-items:center;gap:5px;">${containerEmoji(c)} ${title}</span>
+                  ${dimPill}${cachedPill}
+                </div>
+                <div class="chest-meta">
+                  <span style="color:var(--green);font-weight:600;">${distText}</span>
+                  <span>·</span>
+                  <span>X:${c.x} Y:${c.y} Z:${c.z}</span>
+                  <span>·</span>
+                  <span>${c.used_slots}/${c.total_slots} slots</span>
+                </div>
+              </div>
+              <div class="chest-card-actions">
+                <button type="button" class="${glowBtnCls}" data-chest-glow="${idx}" title="Glow this chest through walls in Minecraft Java Edition">${glowBtnText}</button>
+                <button type="button" class="btn-sm" data-chest-pan="${idx}" title="Center minimap on this chest">${MauveUI.iconSvg("map", "ico-sm")}</button>
+              </div>
+            </div>
+            <div class="chest-items-wrap">
+              ${itemsHtml}${expandToggle}
+            </div>
+          </div>`;
+      }
+
+      listEl.innerHTML = html;
+
+      listEl.querySelectorAll("[data-chest-expand]").forEach((el) => {
+        const toggleExpand = (e) => {
+          e.stopPropagation();
+          const k = el.getAttribute("data-chest-expand");
+          if (chestExpandedKeys.has(k)) chestExpandedKeys.delete(k);
+          else chestExpandedKeys.add(k);
+          renderChestResults();
+        };
+        el.onclick = toggleExpand;
+        el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleExpand(e); } };
+      });
+
+      listEl.querySelectorAll("[data-chest-pan]").forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const c = chestSearchResults[Number(btn.getAttribute("data-chest-pan"))];
+          if (!c) return;
+          const cx = c.is_double ? (c.x + c.x2) * 0.5 : c.x;
+          const cz = c.is_double ? (c.z + c.z2) * 0.5 : c.z;
+          panMapTo(cx, cz);
+        };
+      });
+
+      listEl.querySelectorAll("[data-chest-glow]").forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const c = chestSearchResults[Number(btn.getAttribute("data-chest-glow"))];
+          if (c) requestHighlightChests([c]);
+        };
+      });
+
+      listEl.querySelectorAll("[data-chest-idx]").forEach((card) => {
+        const triggerGlow = () => {
+          const c = chestSearchResults[Number(card.getAttribute("data-chest-idx"))];
+          if (c) requestHighlightChests([c]);
+        };
+        card.onclick = triggerGlow;
+        card.onkeydown = (e) => {
+          if (e.target === card && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            triggerGlow();
+          }
+        };
+      });
+    }
+
+    const chestInputEl = document.getElementById("chestSearchInput");
+    const chestClearXEl = document.getElementById("btnChestClearQuery");
+    chestInputEl.addEventListener("input", () => {
+      chestSearchQuery = chestInputEl.value.trim();
+      chestClearXEl.style.display = chestSearchQuery ? "block" : "none";
+      requestChestSearch(false);
+    });
+    chestInputEl.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        chestSearchQuery = chestInputEl.value.trim();
+        requestChestSearch(true);
+      } else if (ev.key === "Escape") {
+        chestInputEl.value = "";
+        chestSearchQuery = "";
+        chestClearXEl.style.display = "none";
+        requestChestSearch(true);
+      }
+    });
+    chestClearXEl.onclick = () => {
+      chestInputEl.value = "";
+      chestSearchQuery = "";
+      chestClearXEl.style.display = "none";
+      chestInputEl.focus();
+      requestChestSearch(true);
+    };
+    document.getElementById("btnChestRescan").onclick = () => requestChestSearch(true);
+    document.getElementById("btnChestClearHl").onclick = () => requestClearChestHighlight();
+    document.querySelectorAll("[data-chest-cat]").forEach((btn) => {
+      btn.onclick = () => {
+        chestSearchCategory = btn.getAttribute("data-chest-cat") || "all";
+        document.querySelectorAll("[data-chest-cat]").forEach((b) => {
+          b.classList.toggle("active", b === btn);
+        });
+        requestChestSearch(true);
+      };
+    });
+    document.getElementById("btnChestSameDim").onclick = (ev) => {
+      chestSameDimOnly = !chestSameDimOnly;
+      ev.currentTarget.classList.toggle("active", chestSameDimOnly);
+      requestChestSearch(true);
+    };
+    window.addEventListener("keydown", (ev) => {
+      if (ev.key === "/" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        const tag = document.activeElement && document.activeElement.tagName;
+        if (tag !== "INPUT" && tag !== "TEXTAREA") {
+          ev.preventDefault();
+          switchRightTab("chests");
+          chestInputEl.focus();
+          chestInputEl.select();
+        }
+      }
+    });
+
+    // =========================================================================
+    // Multi-Core WASM Pool Visualizer & Supervisor Bridge
+    // =========================================================================
+    function renderThreadPool(threads, queueDepth) {
+      document.getElementById("queueLabel").textContent =
+        `Priority Queue: ${queueDepth} pending · Shared WebAssembly.Module (0% Server Encode CPU)`;
+      const grid = document.getElementById("threadGrid");
+      if (grid.children.length !== threads.length) {
+        grid.innerHTML = "";
+        for (const t of threads) {
+          const chip = document.createElement("div");
+          chip.className = "thread-chip";
+          chip.id = `tchip-${t.id}`;
+          grid.appendChild(chip);
+        }
+      }
+      for (const t of threads) {
+        const chip = document.getElementById(`tchip-${t.id}`);
+        if (!chip) continue;
+        chip.className = t.busy ? "thread-chip busy" : "thread-chip";
+        const statusDot = t.busy ? "BUSY" : "IDLE";
+        const statusColor = t.busy ? "var(--accent-fg)" : "var(--green)";
+        const detail = t.busy
+          ? `Building (${t.chunk})`
+          : `${t.chunksDone} built · ${t.lastMs ? t.lastMs + " ms" : "ready"}`;
+        chip.innerHTML = `
+          <div style="display:flex;justify-content:space-between;font-weight:600;margin-bottom:3px;">
+            <span>Core #${t.id}</span>
+            <span class="mono" style="color:${statusColor}">${statusDot}</span>
+          </div>
+          <div style="color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(detail)}</div>
+        `;
+      }
+    }
+
+    function applyCompanionPlayerSnapshot(p, isFull = false) {
+      if (!p) return;
+      if (isFull && Array.isArray(p.hotbar)) {
+        playerState = { ...p };
+      } else {
+        playerState = playerState ? { ...playerState, ...p } : { ...p };
+      }
+      if (typeof p.dim === "number" && (p.dim | 0) !== activeDim) {
+        activeDim = p.dim | 0;
+        followPlayer = true;
+        updateDimensionLabel();
+      }
+      if (Array.isArray(p.pos)) {
+        playerPos = p.pos;
+        const dimTag = activeDim === 1 ? "[Nether] " : (activeDim === 2 ? "[End] " : "");
+        document.getElementById("kpiPos").textContent =
+          `${dimTag}X:${p.pos[0]} Y:${p.pos[1]} Z:${p.pos[2]}`;
+      }
+      if (typeof p.yaw === "number") playerYaw = p.yaw;
+      if (typeof p.pitch === "number") playerPitch = p.pitch;
+      renderHeldInspector(false);
+      renderPinStrip();
+      scheduleDrawRadar();
+    }
+
+    const supervisor = new Worker("/worker.js");
+    supervisor.onerror = (err) => {
+      const msg = err?.message || "Failed to start WASM chunk worker";
+      addLog("#ef4444", "WORKER", msg);
+      const badge = document.getElementById("pairBadge");
+      if (badge) {
+        badge.className = "pill st-danger";
+        badge.textContent = "Worker Boot Failed";
+      }
+      const banner = document.getElementById("pairAuthBanner");
+      const txt = document.getElementById("pairAuthText");
+      if (txt) { txt.dataset.customError = "1"; txt.textContent = `Chunk worker failed to start: ${msg}. Try refreshing or using a modern Chromium/Firefox/Safari browser.`; }
+      if (banner) banner.classList.add("visible");
+    };
+    supervisor.onmessage = (ev) => {
+      const m = ev.data;
+      if (m.type === "WASM_READY") {
+        const sizeTxt = m.wasmBytes > 0 ? `${(m.wasmBytes / 1024).toFixed(1)} KB` : "ready";
+        document.getElementById("kpiWasmSize").textContent =
+          `Vanilla ${currentMcVersion} WASM: ${sizeTxt} · ${m.poolSize} Threads`;
+        document.getElementById("poolHeader").textContent =
+          `Parallel Rust-WASM Web Worker Pool (${m.poolSize} Dedicated Compute Threads on ${m.hwThreads}-Core CPU)`;
+        addLog(
+          "#10b981",
+          "POOL",
+          `Compiled ${currentMcVersion} Overworld WASM (${sizeTxt}) once & spawned ${m.poolSize} parallel worker threads.`
+        );
+        scheduleDrawRadar();
+      } else if (m.type === "POOL_STATE") {
+        renderThreadPool(m.threads, m.queueDepth);
+      } else if (m.type === "WELCOME_TAB") {
+        pairAuthPending = false;
+        const pt = document.getElementById("pairAuthText");
+        if (pt) pt.dataset.customError = "0";
+        document.getElementById("pairAuthBanner")?.classList.remove("visible");
+        if (m.data.mc_version) updateMcVersionUi(m.data.mc_version, m.data.protocol_version);
+        if (typeof m.data.spawn_x === "number" && typeof m.data.spawn_z === "number") {
+          worldSpawnPos = [m.data.spawn_x, 72, m.data.spawn_z];
+          if (!playerPos && followPlayer) {
+            camWorldX = m.data.spawn_x;
+            camWorldZ = m.data.spawn_z;
+          }
+        }
+        if (m.data.player_name && m.data.player_name !== "Unassigned") {
+          pairedPlayer = m.data.player_name;
+          syncPairedPlayerChip();
+        }
+        if (m.data.pair_code) {
+          const liveCode = formatPairCodeDisplay(m.data.pair_code);
+          if (liveCode) {
+            pairCode = liveCode;
+            savePairCodeForWorld(worldId, pairCode);
+            const inp = document.getElementById("pairCodeInput");
+            if (inp && document.activeElement !== inp) inp.value = pairCode;
+            const phoneBox = document.getElementById("phoneSecondScreenBox");
+            if (phoneBox && phoneBox.style.display !== "none") renderPhoneQrSheet();
+          }
+        }
+        if (typeof m.data.day_time === "number") {
+          updateClockBadge(m.data.day_time);
+        }
+        if (Array.isArray(m.data.chunk_radar)) {
+          for (const e of m.data.chunk_radar) {
+            const edim = typeof e.dim === "number" ? (e.dim | 0) : 0;
+            builtChunks.set(`${edim}:${e.cx},${e.cz}`, {
+              avgY: e.avg_y,
+              maxY: e.max_y,
+              hasStruct: !!e.has_struct,
+            });
+          }
+        }
+        updateBadge(m.data.mc_online, false, m.poolSize);
+        initViewRangeControl(m.data.sim_distance, m.data.outer_view ?? m.data.default_view_range, m.data.max_outer_view);
+        addLog(
+          "#06b6d4",
+          "PAIRED",
+          `Connected tab=${m.data.tab_id} (${m.poolSize} threads) for player="${m.data.player_name}" (MC ${currentMcVersion}, seed_lo=${m.data.seed_lo}).`
+        );
+        if (isActiveOwnerTab && !tabPaused) {
+          ensureBackgroundAntiThrottle();
+          requestScreenWakeLock();
+        }
+        renderPinStrip();
+        renderHeldInspector(false);
+        scheduleDrawRadar();
+        // Auto-populate chest index immediately on connect
+        requestChestSearch(true);
+      } else if (m.type === "CHUNK_BUILT") {
+        localChunkCount++;
+        if (m.chunksPerSec > peakChunksPerSec) peakChunksPerSec = m.chunksPerSec;
+        const cdim = typeof m.dim === "number" ? (m.dim | 0) : activeDim;
+        const ckey = `${cdim}:${m.cx},${m.cz}`;
+        const prev = builtChunks.get(ckey);
+        builtChunks.set(ckey, {
+          avgY: m.avgY,
+          maxY: m.maxY,
+          hasStruct: prev ? prev.hasStruct : false,
+        });
+        if (m.tileBuf) ingestTileBuffer(m.cx, m.cz, m.tileBuf, cdim);
+        document.getElementById("kpiChunks").textContent = String(localChunkCount);
+        document.getElementById("kpiLatency").textContent = `${m.genMs} ms`;
+        document.getElementById("kpiThroughput").textContent =
+          `Pool Rate: ${m.chunksPerSec} ch/s (Peak ${peakChunksPerSec}) · Server: 0%`;
+        addLog(
+          "#38bdf8",
+          `T#${m.workerId}`,
+          `Chunk (${m.cx}, ${m.cz}) [dim=${cdim}, avgY=${m.avgY}, maxY=${m.maxY}, ${(m.bytes / 1024).toFixed(1)} KB] in ${m.genMs} ms`
+        );
+        scheduleDrawRadar();
+      } else if (m.type === "WORKER_ERROR") {
+        addLog("#f59e0b", `T#${m.workerId ?? "?"}`, `Worker error (${m.error || "crash"}) — respawning compute thread...`);
+      } else if (m.type === "WASM_ERROR") {
+        addLog("#ef4444", "WASM", `WASM init error: ${m.error}`);
+        const badge = document.getElementById("pairBadge");
+        badge.className = "pill st-danger";
+        badge.style.background = "";
+        badge.style.color = "";
+        badge.textContent = `WASM Error: ${m.error}`;
+        const banner = document.getElementById("pairAuthBanner");
+        const txt = document.getElementById("pairAuthText");
+        if (txt) {
+          txt.dataset.customError = "1";
+          txt.textContent = `Browser WASM Error: ${m.error} — Use an up-to-date Chrome, Edge, Firefox, or Safari 16.4+ browser with WebAssembly SIMD enabled.`;
+        }
+        if (banner) banner.classList.add("visible");
+      } else if (m.type === "STATUS") {
+        if (m.state === "reconnecting" && !pairAuthPending && !tabPaused) {
+          updateBadge(false, true, undefined, undefined, "Reconnecting...");
+        } else if (m.state === "loading" && !pairAuthPending) {
+          const badge = document.getElementById("pairBadge");
+          if (badge) {
+            badge.className = "pill st-info";
+            badge.textContent = m.text || "Loading WASM...";
+          }
+        }
+      } else if (m.type === "PLAYER_POS") {
+        const d = m.data;
+        if (d && typeof d.x === "number" && typeof d.z === "number") {
+          playerPos = [Math.round(d.x), Math.round(d.y || 64), Math.round(d.z)];
+          if (typeof d.dim === "number" && d.dim !== activeMapDim && followPlayer) {
+            setMapDim(d.dim);
+          }
+          if (followPlayer) {
+            camWorldX = d.x;
+            camWorldZ = d.z;
+          }
+          updateBadge(true, false, undefined, true);
+          const kpiPosEl = document.getElementById("kpiPos");
+          if (kpiPosEl) kpiPosEl.textContent = `X:${Math.round(d.x)} Y:${Math.round(d.y || 64)} Z:${Math.round(d.z)}`;
+          scheduleDrawRadar();
+        }
+      } else if (m.type === "PLAYER_FAST_SYNC") {
+        updateBadge(!!m.data.mc_online, false, undefined, m.data.unlocked);
+        if (m.data.player) applyCompanionPlayerSnapshot(m.data.player, false);
+        const nowOnline = !!(m.data.mc_online && m.data.unlocked);
+        if (nowOnline && !lastPlayerOnlineForChestScan) {
+          lastPlayerOnlineForChestScan = true;
+          requestChestSearch(true);
+        } else if (!nowOnline) {
+          lastPlayerOnlineForChestScan = false;
+        }
+      } else if (m.type === "CHEST_SEARCH_RESULT") {
+        handleChestSearchResult(m.data);
+      } else if (m.type === "CHEST_HIGHLIGHT_STATE") {
+        handleChestHighlightState(m.data);
+      } else if (m.type === "TAB_TELEMETRY") {
+        const d = m.data;
+        playerPos = d.player_pos;
+        onlinePlayers = Array.isArray(d.online_players) ? d.online_players : [];
+        if (typeof d.day_time === "number") updateClockBadge(d.day_time);
+        updateBadge(d.mc_online, false, undefined, d.unlocked);
+        document.getElementById("kpiPos").textContent = d.player_pos
+          ? `X:${d.player_pos[0]} Y:${d.player_pos[1]} Z:${d.player_pos[2]}`
+          : (pairedPlayer ? `Waiting for ${pairedPlayer} on ${window.location.host}...` : "Enter your Pair Code above!");
+        document.getElementById("kpiRoomPlayers").textContent =
+          `Online Vanilla: ${onlinePlayers.length} · Open Tabs: ${d.open_tabs}`;
+        document.getElementById("kpiEdits").textContent = String(d.persisted_edits);
+        document.getElementById("kpiChecks").textContent = `Seed Spot-Checks OK: ${d.spot_checks}`;
+        if (d.player) {
+          applyCompanionPlayerSnapshot(d.player, true);
+        } else {
+          playerState = null;
+          renderHeldInspector(false);
+          renderPinStrip();
+          scheduleDrawRadar();
+        }
+      } else if (m.type === "PAIR_AUTH_REQUIRED") {
+        pairAuthPending = true;
+        releaseBackgroundAntiThrottle();
+        const rawErr = String(m.error || "").trim();
+        if (rawErr === "invalid_player_token" || rawErr === "missing_token") {
+          clearSavedPairCode(worldId);
+          pairToken = "";
+          const prevCode = pairCode;
+          pairCode = "";
+          clearCodeFromUrlBar();
+          const inp = document.getElementById("pairCodeInput");
+          if (inp && prevCode && formatPairCodeDisplay(inp.value) === prevCode) {
+            inp.value = "";
+          }
+        }
+        const friendlyErr = formatPairAuthError(rawErr);
+        const banner = document.getElementById("pairAuthBanner");
+        const txt = document.getElementById("pairAuthText");
+        if (txt) {
+          txt.dataset.customError = (rawErr && rawErr !== "missing_token") ? "1" : "0";
+          txt.textContent = friendlyErr;
+        }
+        if (banner) banner.classList.add("visible");
+        const badge = document.getElementById("pairBadge");
+        if (badge) {
+          badge.className = "pill st-warn";
+          badge.style.background = "";
+          badge.style.color = "";
+          badge.textContent = rawErr === "invalid_player_token" ? "Pair Link Expired" : "Pair Code Required";
+        }
+        addLog("#f59e0b", "AUTH", friendlyErr);
+      } else if (m.type === "TAB_REPLACED") {
+        isActiveOwnerTab = false;
+        tabPaused = true;
+        if (tabHbTimer) {
+          clearInterval(tabHbTimer);
+          tabHbTimer = null;
+        }
+        clearTabHeartbeatIfMine();
+        releaseBackgroundAntiThrottle();
+        const pauseBtn = document.getElementById("btnSimulateClose");
+        if (pauseBtn) pauseBtn.textContent = "Resume";
+        updateBadge(false, true);
+        addLog("#f59e0b", "LIMIT", m.reason || "Replaced by a newer companion tab.");
+        if (typeof showDuplicateTabWarning === "function") {
+          showDuplicateTabWarning(
+            "Companion Tab Replaced",
+            (m.reason || "A newer companion tab connected for your player.") +
+              " Only one companion tab is allowed at a time. Close this tab or click below to take over here."
+          );
+        }
+        scheduleDrawRadar();
+      } else if (m.type === "WS_CLOSED") {
+        if (!pairAuthPending) {
+          updateBadge(false, true, undefined, undefined, m.manual ? "Paused · Resting" : "Disconnected · Reconnecting...");
+        }
+        const closeDetail = m.code ? ` (code ${m.code}${m.reason ? ": " + m.reason : ""})` : "";
+        addLog(
+          "#ef4444",
+          "CLOSED",
+          pairAuthPending
+            ? "Waiting for unique Pair Code to connect companion tab."
+            : (m.manual
+                ? "Tab paused manually -> Vanilla client is now held at Tab-Gate!"
+                : `WebSocket disconnected${closeDetail}; reconnecting...`)
+        );
+        scheduleDrawRadar();
+      }
+    };
+
+    let knownPoolSize = navigator.hardwareConcurrency ? Math.max(2, navigator.hardwareConcurrency) : 4;
+    let mcPlayerCurrentlyOnline = false;
+    function updateBadge(mcOnline, disconnected, poolSz, unlocked, disconnectLabel) {
+      mcPlayerCurrentlyOnline = !!mcOnline && !disconnected;
+      if (poolSz) knownPoolSize = poolSz;
+      const badge = document.getElementById("pairBadge");
+      badge.style.background = "";
+      badge.style.color = "";
+      if (disconnected) {
+        badge.className = disconnectLabel && disconnectLabel.startsWith("Reconnecting") ? "pill st-warn" : "pill st-danger";
+        badge.textContent = disconnectLabel || "Paused · Resting";
+      } else if (mcOnline && unlocked === false) {
+        badge.className = "pill st-warn";
+        badge.textContent = pairedPlayer ? `Warming up · ${pairedPlayer}` : "Warming up...";
+      } else if (mcOnline) {
+        badge.className = "pill st-live";
+        badge.textContent = pairedPlayer ? `${pairedPlayer} · sketching nearby` : "Sketching nearby";
+      } else {
+        badge.className = "pill st-info";
+        badge.textContent = pairedPlayer
+          ? `Ready · ${pairedPlayer}`
+          : "Ready to sketch";
+      }
+    }
+
+    // =========================================================================
+    // Silent Companion Watch-Time Telemetry (Reported to Server for /stats Only)
+    // =========================================================================
+    (function initSilentWatchTelemetry() {
+      const SESS_KEY = "mauve_watch_sid_v1";
+      let sessionId = "";
+      try {
+        sessionId = sessionStorage.getItem(SESS_KEY) || "";
+        if (!sessionId) {
+          const rnd = new Uint8Array(8);
+          if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(rnd);
+          else for (let i = 0; i < rnd.length; i++) rnd[i] = Math.floor(Math.random() * 256);
+          sessionId = "s_" + Array.from(rnd, (b) => b.toString(16).padStart(2, "0")).join("");
+          sessionStorage.setItem(SESS_KEY, sessionId);
+        }
+      } catch (_) {
+        sessionId = "s_" + Math.random().toString(36).slice(2, 12);
+      }
+
+      function detectCoarseRegion() {
+        try {
+          const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+          if (tz.startsWith("America/")) return "US";
+          if (tz.startsWith("Europe/")) return "EU";
+        } catch (_) {}
+        return "OTHER";
+      }
+      const region = detectCoarseRegion();
+
+      let pendingOpen = 0;
+      let pendingVisible = 0;
+      let pendingPaired = 0;
+      let lastTickPerf = performance.now();
+
+      function sampleDelta() {
+        const now = performance.now();
+        const dt = Math.max(0, Math.min(2.5, (now - lastTickPerf) / 1000));
+        lastTickPerf = now;
+        if (!tabPaused && dt > 0) {
+          pendingOpen += dt;
+          if (document.visibilityState === "visible") {
+            pendingVisible += dt;
+            if (mcPlayerCurrentlyOnline) {
+              pendingPaired += dt;
+            }
+          }
+        }
+      }
+
+      function flushWatchBeacon(useBeacon) {
+        sampleDelta();
+        if (pendingOpen < 1.0 && pendingVisible < 1.0) return;
+        const payload = JSON.stringify({
+          session_id: sessionId,
+          world_id: (worldId || "world").trim() || "world",
+          region,
+          open_sec: Math.round(pendingOpen * 10) / 10,
+          visible_sec: Math.round(pendingVisible * 10) / 10,
+          paired_visible_sec: Math.round(pendingPaired * 10) / 10,
+        });
+        pendingOpen = 0;
+        pendingVisible = 0;
+        pendingPaired = 0;
+        try {
+          if (useBeacon && navigator.sendBeacon) {
+            const blob = new Blob([payload], { type: "application/json" });
+            if (navigator.sendBeacon("/api/telemetry/watch", blob)) return;
+          }
+          fetch("/api/telemetry/watch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: payload,
+            keepalive: true,
+          }).catch(() => {});
+        } catch (_) {}
+      }
+
+      setInterval(sampleDelta, 1000);
+      setInterval(() => flushWatchBeacon(false), 30000);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") flushWatchBeacon(true);
+        else lastTickPerf = performance.now();
+      });
+      window.addEventListener("pagehide", () => flushWatchBeacon(true));
+      window.addEventListener("beforeunload", () => flushWatchBeacon(true));
+    })();
+    window.addEventListener("mauve:themechange", scheduleDrawRadar);
+    window.addEventListener("mauve:foganimchange", () => { syncFogAnimBtn(); scheduleDrawRadar(); });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && MauveUI.isFogAnimated()) scheduleDrawRadar();
+    });
+
+    function buildSafePhoneUrl() {
+      const u = new URL(window.location.origin + "/");
+      if (worldId && worldId !== "world") u.searchParams.set("world", worldId);
+      if (pairCode) u.searchParams.set("code", pairCode);
+      return u.toString();
+    }
+
+    function renderPhoneQrSheet() {
+      const safeUrl = buildSafePhoneUrl();
+      const shortEl = document.getElementById("phoneShortUrl");
+      if (shortEl) shortEl.textContent = safeUrl;
+      const qrSlot = document.getElementById("phoneQrSlot");
+      if (qrSlot) {
+        const svg = MauveUI.makeQrSvg(safeUrl, 136);
+        qrSlot.innerHTML = svg || `<div class="muted" style="padding:16px;font-size:11px;">QR unavailable</div>`;
+      }
+      const codeBadge = document.getElementById("phonePairCodeBadge");
+      if (codeBadge) {
+        if (pairCode) {
+          codeBadge.textContent = `Code: ${pairCode}`;
+          codeBadge.style.display = "inline-flex";
+        } else {
+          codeBadge.style.display = "none";
+        }
+      }
+    }
+
+    function togglePhoneSheet() {
+      const box = document.getElementById("phoneSecondScreenBox");
+      const show = box.style.display === "none";
+      if (show) renderPhoneQrSheet();
+      box.style.display = show ? "block" : "none";
+    }
+
+    function copyPhoneLink(btn) {
+      MauveUI.copyToClipboard(buildSafePhoneUrl(), () => {
+        const orig = btn.textContent;
+        btn.textContent = "Copied";
+        setTimeout(() => { btn.textContent = orig; }, 1400);
+      }, () => {
+        const orig = btn.textContent;
+        btn.textContent = "Copy blocked";
+        setTimeout(() => { btn.textContent = orig; }, 1800);
+      });
+    }
+
+    function resetWorldClientState() {
+      builtChunks.clear();
+      tileCache.clear();
+      chestSearchResults = [];
+      chestSearchMeta = null;
+      chestExpandedKeys.clear();
+      activeChestHighlights = [];
+      activeHighlightExpiresMs = 0;
+      setChestErrorBanner("");
+      updateHighlightBanner();
+      playerState = null;
+      playerPos = null;
+      onlinePlayers = [];
+      lastRenderedItemKey = "";
+      activeDim = 0;
+      followPlayer = true;
+      document.getElementById("btnFollow")?.classList.add("active");
+      updateDimensionLabel();
+      customWaypoints = loadWaypoints();
+      document.getElementById("chestCountBadge").textContent = "0";
+      document.getElementById("chestResultsList").innerHTML = `
+        <div class="chest-empty-state">
+          <strong style="color:var(--fg);">Switching world...</strong><br/>
+          Loading containers and terrain for ${escapeHtml(worldId)}.
+        </div>`;
+      renderHeldInspector(true);
+      renderPinStrip();
+      scheduleDrawRadar();
+    }
+
+    async function redeemHudPairCode() {
+      const code = formatPairCodeDisplay(document.getElementById("pairCodeInput").value);
+      if (!code) return;
+      try {
+        const res = await fetch("/api/pair-code", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code }),
+        });
+        const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+        if (!res.ok || !data.ok) {
+          addLog("#ef4444", "CODE", data.error || "Invalid or expired pairing code");
+          alert(data.error || "Invalid or expired pairing code");
+          return;
+        }
+        const prevWorld = worldId;
+        pairAuthPending = false;
+        pairedPlayer = data.player_name || "";
+        worldId = (data.world_id || worldId || "world").trim();
+        pairCode = formatPairCodeDisplay(data.code || code);
+        savePairCodeForWorld(worldId, pairCode);
+        pairToken = "";
+        workerToken = "";
+        wsUrl = buildWsUrl(worldId);
+        syncPairedPlayerChip();
+        const pt = document.getElementById("pairAuthText");
+        if (pt) pt.dataset.customError = "0";
+        document.getElementById("pairAuthBanner")?.classList.remove("visible");
+
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.delete("player");
+        nextUrl.searchParams.delete("token");
+        nextUrl.searchParams.delete("worker_token");
+        if (worldId && worldId !== "world") nextUrl.searchParams.set("world", worldId);
+        else nextUrl.searchParams.delete("world");
+        nextUrl.searchParams.set("code", pairCode);
+        nextUrl.hash = "";
+        window.history.replaceState({}, "", nextUrl);
+        document.getElementById("pairCodeInput").value = pairCode;
+
+        resetWorldClientState();
+        pollPublicStatusForAddresses();
+        const phoneBox = document.getElementById("phoneSecondScreenBox");
+        if (phoneBox && phoneBox.style.display !== "none") renderPhoneQrSheet();
+
+        tabPaused = false;
+        const pauseBtn = document.getElementById("btnSimulateClose");
+        if (pauseBtn) pauseBtn.textContent = "Pause";
+        supervisor.postMessage({ type: "RECONNECT", wsUrl, playerName: pairedPlayer, pairCode, threads: selectedThreads });
+        addLog("#10b981", "CODE", `Paired via unique code ${pairCode} -> player="${pairedPlayer}" on world="${worldId}"${prevWorld !== worldId ? " (switched world)" : ""}.`);
+      } catch (e) {
+        alert("Failed looking up pair code");
+      }
+    }
+    const pairCodeEl = document.getElementById("pairCodeInput");
+    pairCodeEl.addEventListener("input", () => {
+      pairCodeEl.value = formatPairCodeDisplay(pairCodeEl.value);
+    });
+    pairCodeEl.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        redeemHudPairCode();
+      }
+    });
+
+    const VIEW_RANGE_STORAGE_KEY = "mauve_view_range";
+    let knownSimDist = 6;
+    let knownMaxOuterView = 64;
+    let viewRangeInitialized = false;
+
+    function updateViewRangeLabel(chunks) {
+      document.getElementById("viewRangeVal").textContent = `${chunks} chunks`;
+      const fnSum = document.getElementById("footnoteViewSummary");
+      if (fnSum) fnSum.textContent = `${chunks}ch`;
+      document.getElementById("simRangeNote").textContent =
+        `Sim range stays ${knownSimDist} chunks (0 extra server RAM · Pass-Through WASM)`;
+    }
+
+    function applyViewRange(chunks, persistAndSend) {
+      const clamped = Math.max(4, Math.min(knownMaxOuterView, Number(chunks) | 0));
+      const slider = document.getElementById("viewRangeSlider");
+      slider.value = String(clamped);
+      updateViewRangeLabel(clamped);
+      if (persistAndSend) {
+        try {
+          localStorage.setItem(VIEW_RANGE_STORAGE_KEY, String(clamped));
+        } catch (_) {}
+        supervisor.postMessage({ type: "SET_VIEW_RANGE", chunks: clamped });
+      }
+    }
+
+    function initViewRangeControl(simDist, defaultRange, maxRange) {
+      if (typeof simDist === "number" && simDist >= 2) knownSimDist = simDist;
+      if (typeof maxRange === "number" && maxRange >= 4) knownMaxOuterView = Math.min(64, maxRange | 0);
+      const slider = document.getElementById("viewRangeSlider");
+      slider.min = String(Math.max(4, knownSimDist));
+      slider.max = String(knownMaxOuterView);
+      let saved = null;
+      try {
+        const raw = localStorage.getItem(VIEW_RANGE_STORAGE_KEY);
+        if (raw !== null) {
+          const n = parseInt(raw, 10);
+          if (Number.isFinite(n) && n >= 4 && n <= knownMaxOuterView) saved = n;
+        }
+      } catch (_) {}
+      const initial = saved !== null ? saved : (typeof defaultRange === "number" && defaultRange >= 4 ? defaultRange : 10);
+      if (!viewRangeInitialized) {
+        viewRangeInitialized = true;
+        applyViewRange(initial, saved !== null);
+      } else {
+        updateViewRangeLabel(Number(slider.value) | 0);
+      }
+    }
+
+    document.getElementById("viewRangeSlider").addEventListener("input", (ev) => {
+      updateViewRangeLabel(Number(ev.target.value) | 0);
+    });
+    document.getElementById("viewRangeSlider").addEventListener("change", (ev) => {
+      const c = Number(ev.target.value) | 0;
+      applyViewRange(c, true);
+      addLog("#06b6d4", "VIEW", `Requested Chunk Generation Range: ${c} chunks (Sim stays ${knownSimDist}).`);
+    });
+
+    function copyTextWithFeedback(text, btn, defaultLabel) {
+      if (!text) return;
+      MauveUI.copyToClipboard(text, () => {
+        if (!btn) return;
+        btn.textContent = "Copied";
+        setTimeout(() => { btn.textContent = defaultLabel; }, 1600);
+      }, () => {
+        if (btn) {
+          btn.textContent = "Select & Copy";
+          setTimeout(() => { btn.textContent = defaultLabel; }, 1800);
+        }
+        addLog("#f59e0b", "CLIP", `Clipboard blocked by browser (plain HTTP). Copy manually: ${text}`);
+      });
+    }
+    function copyServerAddress() {
+      copyTextWithFeedback(currentMcAddr || window.location.host, document.getElementById("btnCopyIp"), "Copy IP");
+    }
+    function copyLanAddress() {
+      copyTextWithFeedback(currentLanAddr, document.getElementById("btnCopyLan"), "Copy LAN");
+    }
+    document.getElementById("btnCopyIp").onclick = copyServerAddress;
+    const serverAddrEl = document.getElementById("serverAddrCode");
+    serverAddrEl.onclick = copyServerAddress;
+    serverAddrEl.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); copyServerAddress(); } };
+    document.getElementById("btnCopyLan").onclick = copyLanAddress;
+    const lanAddrEl = document.getElementById("lanAddrCode");
+    lanAddrEl.onclick = copyLanAddress;
+    lanAddrEl.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); copyLanAddress(); } };
+
+    if (threadsSliderEl) {
+      threadsSliderEl.addEventListener("input", () => {
+        selectedThreads = Number(threadsSliderEl.value) | 0;
+        if (threadsSliderValEl) threadsSliderValEl.textContent = String(selectedThreads);
+        supervisor.postMessage({ type: "SET_THREADS", threads: selectedThreads });
+      });
+    }
+
+    document.getElementById("btnSimulateClose").onclick = (ev) => {
+      if (pairAuthPending) {
+        document.getElementById("pairCodeInput")?.focus();
+        addLog("#f59e0b", "AUTH", "Enter your 12-char Pair Code before resuming the worker connection.");
+        return;
+      }
+      tabPaused = !tabPaused;
+      ev.currentTarget.textContent = tabPaused ? "Resume" : "Pause";
+      if (tabPaused) {
+        releaseBackgroundAntiThrottle();
+      } else if (isActiveOwnerTab) {
+        ensureBackgroundAntiThrottle();
+        requestScreenWakeLock();
+      }
+      supervisor.postMessage({ type: "SET_OFFLINE", offline: tabPaused, wsUrl });
+      scheduleDrawRadar();
+    };
+
+    window.addEventListener("resize", scheduleDrawRadar);
+
+    // Keep phone screen awake & prevent browser background-tab throttling when Alt-Tabbed into Minecraft
+    // Acquired lazily ONLY once this tab is the active paired owner tab!
+    let wakeLockSentinel = null;
+    let audioKeepAliveCtx = null;
+    let webLockHeld = false;
+    let webLockRelease = null;
+
+    function ensureBackgroundAntiThrottle() {
+      if (!isActiveOwnerTab || tabPaused || pairAuthPending) return;
+      if (!webLockHeld && navigator.locks && typeof navigator.locks.request === "function") {
+        webLockHeld = true;
+        navigator.locks.request("mauve-wasm-keepalive", () => new Promise((resolve) => {
+          webLockRelease = resolve;
+        })).catch(() => {
+          webLockHeld = false;
+          webLockRelease = null;
+        });
+      }
+      if (!audioKeepAliveCtx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          try {
+            const ctx = new AudioCtx();
+            const src = ctx.createConstantSource();
+            src.offset.value = 0;
+            const gain = ctx.createGain();
+            gain.gain.value = 0.00001;
+            src.connect(gain);
+            gain.connect(ctx.destination);
+            src.start();
+            audioKeepAliveCtx = ctx;
+          } catch (_) {}
+        }
+      } else if (audioKeepAliveCtx.state === "suspended") {
+        audioKeepAliveCtx.resume().catch(() => {});
+      }
+    }
+
+    function releaseBackgroundAntiThrottle() {
+      if (webLockRelease) {
+        try { webLockRelease(); } catch (_) {}
+        webLockRelease = null;
+      }
+      webLockHeld = false;
+      if (audioKeepAliveCtx) {
+        try { audioKeepAliveCtx.close(); } catch (_) {}
+        audioKeepAliveCtx = null;
+      }
+      if (wakeLockSentinel) {
+        try { wakeLockSentinel.release(); } catch (_) {}
+        wakeLockSentinel = null;
+        const b = document.getElementById("wakeLockBadge");
+        if (b) b.style.display = "none";
+      }
+    }
+
+    async function requestScreenWakeLock() {
+      if (!isActiveOwnerTab || tabPaused || pairAuthPending || document.visibilityState !== "visible") return;
+      if (!("wakeLock" in navigator) || wakeLockSentinel) return;
+      try {
+        wakeLockSentinel = await navigator.wakeLock.request("screen");
+        const wb = document.getElementById("wakeLockBadge");
+        if (wb) wb.style.display = "inline-block";
+        wakeLockSentinel.addEventListener("release", () => {
+          wakeLockSentinel = null;
+          const b = document.getElementById("wakeLockBadge");
+          if (b) b.style.display = "none";
+        });
+      } catch (_) {}
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        if (isActiveOwnerTab && !tabPaused && !pairAuthPending) {
+          requestScreenWakeLock();
+          ensureBackgroundAntiThrottle();
+          supervisor.postMessage({ type: "NUDGE_RECONNECT" });
+        }
+      }
+    });
+    window.addEventListener("online", () => {
+      if (isActiveOwnerTab && !tabPaused && !pairAuthPending) {
+        supervisor.postMessage({ type: "NUDGE_RECONNECT" });
+      }
+    });
+    ["pointerdown", "touchstart", "keydown"].forEach((evt) => {
+      window.addEventListener(evt, () => {
+        if (isActiveOwnerTab && !tabPaused && !pairAuthPending) {
+          requestScreenWakeLock();
+          ensureBackgroundAntiThrottle();
+        }
+      }, { passive: true });
+    });
+
+    // Single-Tab Guard: allow only 1 active Mauve companion tab so CPU/RAM isn't doubled.
+    const MY_TAB_ID = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const TAB_HB_KEY = "mauve_active_tab_hb_v1";
+    const tabChan = typeof BroadcastChannel === "function" ? new BroadcastChannel("mauve_single_tab_v1") : null;
+    let isActiveOwnerTab = false;
+    let tabHbTimer = null;
+    let dupOverlayEl = null;
+
+    function showDuplicateTabWarning(titleText, bodyText) {
+      if (!dupOverlayEl) {
+        dupOverlayEl = document.createElement("div");
+        dupOverlayEl.id = "dupTabModal";
+        dupOverlayEl.setAttribute("role", "dialog");
+        dupOverlayEl.setAttribute("aria-modal", "true");
+        dupOverlayEl.setAttribute("aria-labelledby", "dupTabTitle");
+        dupOverlayEl.style.cssText =
+          "position:fixed;inset:0;z-index:9999;background:rgba(15,15,17,0.88);backdrop-filter:blur(4px);" +
+          "display:flex;align-items:center;justify-content:center;padding:24px;";
+        dupOverlayEl.innerHTML = `
+          <div style="max-width:440px;width:100%;background:var(--surface);border:1px solid var(--border-strong);border-radius:10px;padding:22px 24px;box-shadow:0 16px 48px rgba(0,0,0,0.5);text-align:center;">
+            <div id="dupTabTitle" style="font-size:16px;font-weight:600;color:var(--fg);margin-bottom:8px;"></div>
+            <div id="dupTabBody" style="font-size:13px;line-height:1.55;color:var(--muted);margin-bottom:18px;"></div>
+            <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+              <button id="btnTakeOverTab" type="button" class="primary" style="padding:8px 16px;">Take Over Here</button>
+              <a href="/admin" class="mc-btn-secondary" style="padding:8px 14px;">Admin</a>
+            </div>
+          </div>`;
+        document.body.appendChild(dupOverlayEl);
+        document.getElementById("btnTakeOverTab").onclick = () => {
+          if (tabChan) tabChan.postMessage({ type: "TAKEOVER", from: MY_TAB_ID });
+          hideDuplicateTabWarning();
+          activateThisTab();
+        };
+      }
+      document.getElementById("dupTabTitle").textContent = titleText;
+      document.getElementById("dupTabBody").textContent = bodyText;
+      dupOverlayEl.style.display = "flex";
+      document.getElementById("btnTakeOverTab")?.focus();
+    }
+
+    function hideDuplicateTabWarning() {
+      if (dupOverlayEl) dupOverlayEl.style.display = "none";
+    }
+
+    function writeTabHeartbeat() {
+      if (!isActiveOwnerTab) return;
+      try {
+        localStorage.setItem(TAB_HB_KEY, JSON.stringify({ id: MY_TAB_ID, ts: Date.now() }));
+      } catch (_) {}
+    }
+
+    function clearTabHeartbeatIfMine() {
+      try {
+        const raw = localStorage.getItem(TAB_HB_KEY);
+        if (raw && JSON.parse(raw).id === MY_TAB_ID) {
+          localStorage.removeItem(TAB_HB_KEY);
+        }
+      } catch (_) {}
+    }
+
+    async function activateThisTab() {
+      isActiveOwnerTab = true;
+      tabPaused = false;
+      const pauseBtn = document.getElementById("btnSimulateClose");
+      if (pauseBtn) pauseBtn.textContent = "Pause";
+      writeTabHeartbeat();
+      if (!tabHbTimer) tabHbTimer = setInterval(writeTabHeartbeat, 1000);
+      let expiredUrlCode = false;
+      if (pairCode) {
+        try {
+          const res = await fetch("/api/pair-code", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code: pairCode }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.ok) {
+              const prevWorld = worldId;
+              pairedPlayer = data.player_name || pairedPlayer;
+              worldId = (data.world_id || worldId || "world").trim();
+              pairCode = formatPairCodeDisplay(data.code || pairCode);
+              savePairCodeForWorld(worldId, pairCode);
+              syncPairedPlayerChip();
+              const nextUrl = new URL(window.location.href);
+              nextUrl.searchParams.delete("player");
+              nextUrl.searchParams.delete("token");
+              nextUrl.searchParams.delete("worker_token");
+              if (worldId && worldId !== "world") nextUrl.searchParams.set("world", worldId);
+              else nextUrl.searchParams.delete("world");
+              nextUrl.searchParams.set("code", pairCode);
+              window.history.replaceState({}, "", nextUrl);
+              if (prevWorld !== worldId) {
+                customWaypoints = loadWaypoints();
+                pollPublicStatusForAddresses();
+                renderPinStrip();
+              }
+            }
+          } else if (res.status === 404) {
+            // Stale/expired pair code (e.g. world slept or restarted) — clear it cleanly instead of failing WS auth
+            const stale = pairCode;
+            clearSavedPairCode(worldId);
+            pairCode = "";
+            clearCodeFromUrlBar();
+            const inp = document.getElementById("pairCodeInput");
+            if (inp && formatPairCodeDisplay(inp.value) === stale) inp.value = "";
+            if (pairCodeFromUrl && !pairToken && !workerToken) {
+              expiredUrlCode = true;
+            }
+          }
+        } catch (_) {}
+        wsUrl = buildWsUrl(worldId);
+      }
+      if (!pairCode && !pairToken && !workerToken) {
+        pairAuthPending = true;
+        const txt = document.getElementById("pairAuthText");
+        if (txt) {
+          txt.dataset.customError = expiredUrlCode ? "1" : "0";
+          txt.textContent = formatPairAuthError(expiredUrlCode ? "invalid_player_token" : "missing_token");
+        }
+        document.getElementById("pairAuthBanner")?.classList.add("visible");
+        const badge = document.getElementById("pairBadge");
+        if (badge) {
+          badge.className = "pill st-warn";
+          badge.style.background = "";
+          badge.style.color = "";
+          badge.textContent = expiredUrlCode ? "Pair Link Expired" : "Pair Code Required";
+        }
+        document.getElementById("pairCodeInput")?.focus();
+        scheduleDrawRadar();
+        return;
+      }
+      ensureBackgroundAntiThrottle();
+      requestScreenWakeLock();
+      supervisor.postMessage({
+        type: "START",
+        wsUrl,
+        playerName: pairedPlayer,
+        token: pairToken,
+        pairCode,
+        workerToken,
+        threads: selectedThreads,
+      });
+      scheduleDrawRadar();
+    }
+
+    function deactivateThisTab(reason) {
+      isActiveOwnerTab = false;
+      tabPaused = true;
+      if (tabHbTimer) {
+        clearInterval(tabHbTimer);
+        tabHbTimer = null;
+      }
+      clearTabHeartbeatIfMine();
+      releaseBackgroundAntiThrottle();
+      const pauseBtn = document.getElementById("btnSimulateClose");
+      if (pauseBtn) pauseBtn.textContent = "Resume";
+      supervisor.postMessage({ type: "SET_OFFLINE", offline: true, reason: "takeover", wsUrl });
+      updateBadge(false, true);
+      showDuplicateTabWarning("Companion Tab Taken Over", reason);
+    }
+
+    let anotherTabResponded = false;
+    if (tabChan) {
+      tabChan.onmessage = (ev) => {
+        const msg = ev.data || {};
+        if (msg.from === MY_TAB_ID) return;
+        if (msg.type === "PING" && isActiveOwnerTab) {
+          tabChan.postMessage({ type: "PONG", from: MY_TAB_ID });
+        } else if (msg.type === "PONG" && !isActiveOwnerTab) {
+          anotherTabResponded = true;
+        } else if (msg.type === "TAKEOVER" && isActiveOwnerTab) {
+          deactivateThisTab(
+            "Another Mauve companion tab took over. Only one companion tab is allowed at a time. You can close this tab or take over again."
+          );
+        }
+      };
+    }
+
+    function handleTabUnload() {
+      clearTabHeartbeatIfMine();
+      try {
+        supervisor.postMessage({ type: "TAB_CLOSING" });
+      } catch (_) {}
+    }
+    window.addEventListener("beforeunload", handleTabUnload);
+    window.addEventListener("pagehide", handleTabUnload);
+
+    renderPinStrip();
+    renderHeldInspector(true);
+    scheduleDrawRadar();
+
+    // Probe for an already-open companion tab before booting the WASM worker pool
+    let freshLocalHb = false;
+    try {
+      const raw = localStorage.getItem(TAB_HB_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.id !== MY_TAB_ID && Date.now() - Number(parsed.ts || 0) < 2500) {
+          freshLocalHb = true;
+        }
+      }
+    } catch (_) {}
+    if (tabChan) tabChan.postMessage({ type: "PING", from: MY_TAB_ID });
+
+    setTimeout(() => {
+      const hasOtherTab = tabChan ? anotherTabResponded : freshLocalHb;
+      if (hasOtherTab) {
+        showDuplicateTabWarning(
+          "Companion Tab Already Open",
+          "Only one Mauve companion tab is allowed at a time so your CPU and RAM aren't doubled. Switch back to your existing tab — or click Take Over to pause the other tab and use this one."
+        );
+        addLog("#f59e0b", "LIMIT", "Another companion tab is already open; paused startup.");
+      } else {
+        activateThisTab();
+      }
+    }, 180);
+  </script>
+</body>
+</html>

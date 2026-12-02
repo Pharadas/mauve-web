@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mauve — World Stats</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/mauve.css" />
+  <script src="/mauve-common.js"></script>
+  <style>
+    .topbar-inner, .stage-inner { max-width: 1420px; }
+
+    .auth-box { max-width: 410px; margin: 52px auto; padding: 22px 24px; }
+    input[type="text"], input[type="password"], select { width: 100%; }
+
+    /* 6 KPI Grid */
+    .kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 11px; margin-bottom: 14px; }
+    @media (max-width: 1220px) { .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 680px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 5px; }
+    .kpi-lbl { font-size: 11px; color: var(--subtle); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-val { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 19px; font-weight: 700; line-height: 1.15; }
+    .kpi-sub { font-size: 11px; color: var(--muted); font-family: var(--mono); font-variant-numeric: tabular-nums; line-height: 1.35; }
+
+    .bar-track { height: 7px; border-radius: 999px; background: var(--content); border: 1px solid var(--border); overflow: hidden; width: 100%; }
+    .bar-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.25s ease; }
+    .bar-fill.ok { background: var(--green); }
+    .bar-fill.warn { background: var(--amber); }
+    .bar-fill.bad { background: var(--red); }
+
+    .mem-stack { height: 14px; border-radius: 6px; background: var(--content); border: 1px solid var(--border); overflow: hidden; display: flex; width: 100%; }
+    .mem-seg-used { background: var(--accent); height: 100%; transition: width 0.25s ease; }
+    .mem-seg-comm { background: rgba(181, 131, 168, 0.28); height: 100%; transition: width 0.25s ease; }
+
+    .worlds-table-wrap { overflow-x: auto; }
+    .world-row { cursor: pointer; transition: background 0.12s ease; }
+    .world-row:hover { background: var(--sub); }
+    .world-row.selected { background: var(--accent-soft); }
+    .world-row.selected td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+
+    .player-chip {
+      display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-family: var(--mono);
+      background: var(--content); border: 1px solid var(--border); color: var(--fg); margin: 1px 3px 1px 0;
+    }
+
+    .detail-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+    @media (max-width: 1080px) { .detail-grid-3 { grid-template-columns: 1fr; } }
+
+    .two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 960px) { .two-col { grid-template-columns: 1fr; } }
+
+    .stat-list { display: flex; flex-direction: column; gap: 6px; }
+    .stat-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12.5px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+    .stat-row:last-child { border-bottom: 0; }
+    .stat-row .k { color: var(--muted); }
+    .stat-row .v { font-family: var(--mono); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    .spark { width: 100%; height: 42px; display: block; margin-top: 4px; background: var(--content); border: 1px solid var(--border); border-radius: 5px; }
+
+    .filter-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .filter-pill {
+      background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+      border-radius: 6px; padding: 5px 10px; font-size: 12px; font-weight: 500; cursor: pointer;
+    }
+    .filter-pill.active { background: var(--accent-soft); color: var(--accent-fg); border-color: var(--accent-border); font-weight: 600; }
+
+    .entity-pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+    @media (max-width: 560px) { .entity-pills { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .ent-box { background: var(--content); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; text-align: center; }
+    .ent-box .n { font-family: var(--mono); font-size: 16px; font-weight: 700; }
+    .ent-box .l { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-top: 2px; }
+
+    .empty { color: var(--muted); font-size: 12.5px; padding: 14px 4px; }
+
+    /* Admin-only Watch-Time & Est. Ad Revenue Panel */
+    .watch-controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .watch-controls select { width: auto; height: 28px; padding: 3px 8px; font-size: 11.5px; }
+    .watch-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    @media (max-width: 1040px) { .watch-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .watch-kpi-grid { grid-template-columns: 1fr; } }
+    .watch-tile { background: var(--content); border: 1px solid var(--border); border-radius: 7px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+    .watch-tile .wk { font-size: 11px; color: var(--subtle); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; display: flex; justify-content: space-between; gap: 6px; }
+    .watch-tile .wv { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 19px; font-weight: 700; line-height: 1.15; }
+    .watch-tile .ws { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 11px; color: var(--muted); line-height: 1.35; }
+    .watch-bars { width: 100%; height: 68px; display: block; background: var(--content); border: 1px solid var(--border); border-radius: 6px; }
+    .watch-foot { margin-top: 10px; font-size: 11px; color: var(--subtle); display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <a class="brand-link" href="/stats">
+          <span id="brandMarkSlot" class="brand-mark brand-bob" aria-hidden="true"></span>
+          <div>
+            <div class="brand-title">
+              <span class="hand-title" style="font-size:17px;">Mauve</span>
+              <span class="brand-kicker">WORLD STATS</span>
+            </div>
+            <div class="brand-sub">Live RAM, CPU, Players &amp; Fleet Monitor</div>
+          </div>
+        </a>
+      </div>
+
+      <div class="topbar-right">
+        <span id="testModePill" class="pill st-warn hidden" title="Server started with --test (chunk integrity checks disabled)">TEST MODE</span>
+        <span id="livePill" class="pill st-live hidden"><span id="livePillDot" class="pulse-dot"></span><span id="livePillTxt">Live</span></span>
+        <span id="whoamiBadge" class="pill st-info hidden"></span>
+        <button type="button" id="pausePollBtn" class="secondary btn-sm hidden">Live</button>
+        <a id="topFieldBookLink" class="mc-btn-secondary btn-sm" href="/companion">Field Book</a>
+        <a class="mc-btn-secondary btn-sm" href="/">Worlds</a>
+        <a class="mc-btn-secondary btn-sm" id="topAdminLink" href="/admin">Admin</a>
+        <button type="button" id="logoutBtn" class="secondary btn-sm hidden">Sign Out</button>
+        <button type="button" id="themeToggleBtn" class="secondary btn-sm" onclick="toggleColorTheme()">Night Paper</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="stage">
+    <div class="stage-inner">
+      <div id="globalMsg" class="alert hidden"></div>
+
+      <!-- Sign In Card (shown when not yet authenticated) -->
+      <div id="loginCard" class="card auth-box hidden">
+        <form id="loginForm">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+            <canvas id="authCube" width="16" height="16" class="pixelated brand-mark"></canvas>
+            <div>
+              <h2 style="margin:0;">Administrator Sign In</h2>
+              <div class="muted" style="font-size:12px;">Sign in to inspect live RAM, TPS, players &amp; all worlds</div>
+            </div>
+          </div>
+          <div class="field">
+            <label for="loginUser">Username</label>
+            <input id="loginUser" type="text" autocomplete="username" required />
+          </div>
+          <div class="field">
+            <label for="loginPass">Password</label>
+            <input id="loginPass" type="password" autocomplete="current-password" required />
+          </div>
+          <button type="submit" id="loginSubmit" class="primary" style="width:100%;">Sign In</button>
+          <div id="needSetupHint" class="muted hidden" style="font-size:12px;margin-top:12px;text-align:center;">
+            First time? <a href="/admin">Complete First-Run Owner Setup in /admin &rarr;</a>
+          </div>
+        </form>
+      </div>
+
+      <!-- Authenticated Stats Dashboard -->
+      <div id="statsDash" class="hidden">
+
+        <!-- 6 Host & Fleet KPI Cards -->
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-lbl">Mauve &amp; Host RAM</div>
+            <div class="kpi-val" id="kpiMauvePss">—</div>
+            <div class="bar-track"><div class="bar-fill" id="kpiHostRamBar" style="width:0%;"></div></div>
+            <div class="kpi-sub" id="kpiRamSub">Host: — · CoW: —</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-lbl">Worlds Fleet</div>
+            <div class="kpi-val" id="kpiWorlds">—</div>
+            <div class="kpi-sub" id="kpiWorldsSub">Active / Sleeping</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-lbl">Online Players</div>
+            <div class="kpi-val" id="kpiPlayers">—</div>
+            <div class="kpi-sub" id="kpiPlayersSub">WASM tabs · cores</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-lbl">Tick Health (Worst)</div>
+            <div class="kpi-val" id="kpiTick">—</div>
+            <div class="kpi-sub" id="kpiTickSub">CPU cores · Load</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-lbl">Chunks &amp; Mobs</div>
+            <div class="kpi-val" id="kpiChunks">—</div>
+            <div class="kpi-sub" id="kpiChunksSub">Resident chunks · mobs</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-lbl">Total World Disk</div>
+            <div class="kpi-val" id="kpiDisk">—</div>
+            <div class="kpi-sub" id="kpiDiskSub">Across all worlds</div>
+          </div>
+        </div>
+
+        <!-- All Worlds Table -->
+        <div class="card">
+          <div class="row" style="margin-bottom:12px;gap:10px;flex-wrap:wrap;">
+            <div>
+              <h2 style="margin:0;">All Worlds</h2>
+              <div class="muted" style="font-size:12px;">Click any world to inspect full RAM breakdown, live players, WASM workers, and tick charts — or jump straight into <code class="mono">/admin</code>.</div>
+            </div>
+            <div class="filter-bar">
+              <button type="button" class="filter-pill active" data-filter="all">All</button>
+              <button type="button" class="filter-pill" data-filter="live">Online</button>
+              <button type="button" class="filter-pill" data-filter="sleeping">Sleeping</button>
+              <input id="worldSearchInput" type="text" placeholder="Filter world or player..." style="width:200px;" />
+            </div>
+          </div>
+          <div class="worlds-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>World</th>
+                  <th>Status</th>
+                  <th>Players</th>
+                  <th>RAM (PSS / Heap)</th>
+                  <th>TPS / MSPT</th>
+                  <th>Sim / Chunks / Mobs</th>
+                  <th>Disk</th>
+                  <th style="text-align:right;">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="worldsTableBody">
+                <tr><td colspan="8" class="empty">Loading worlds...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Admin-Only Watch-Time & Est. Ad Revenue (Persisted Server-Side) -->
+        <div class="card" id="watchTelemetryCard">
+          <div class="row" style="margin-bottom:12px;gap:10px;flex-wrap:wrap;">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h2 style="margin:0;">Watch-Time &amp; Est. Ad Revenue</h2>
+                <span class="pill st-info" id="watchActivePill">0 tabs reporting</span>
+              </div>
+              <div class="muted" style="font-size:12px;margin-top:2px;">Silently collected from Field Book tabs &amp; saved server-side (invisible to players).</div>
+            </div>
+            <div class="watch-controls">
+              <div class="filter-bar" role="group" aria-label="Watch-time range">
+                <button type="button" class="filter-pill watch-range-pill" data-watch-range="today">Today</button>
+                <button type="button" class="filter-pill watch-range-pill" data-watch-range="last_7d">7d</button>
+                <button type="button" class="filter-pill watch-range-pill" data-watch-range="last_30d">30d</button>
+                <button type="button" class="filter-pill watch-range-pill active" data-watch-range="all_time">All-Time</button>
+              </div>
+              <select id="watchModelSelect" title="Ad network monetization model">
+                <option value="header_bid">Gaming Refresh (30s · NitroPay/Playwire)</option>
+                <option value="video_outstream">Banner + Outstream Video</option>
+                <option value="adsense_static">AdSense Static (No Refresh)</option>
+              </select>
+              <select id="watchSlotsSelect" title="Ad units on page">
+                <option value="1">1 ad unit</option>
+                <option value="2">2 ad units</option>
+              </select>
+              <select id="watchAdblockSelect" title="Estimated PC gamer ad-blocker rate">
+                <option value="0.30">Net (-30% adblock)</option>
+                <option value="0">Gross (0% adblock)</option>
+              </select>
+              <button type="button" id="watchResetBtn" class="danger btn-sm hidden" title="Reset saved server watch-time totals">Reset</button>
+            </div>
+          </div>
+
+          <div class="watch-kpi-grid">
+            <div class="watch-tile">
+              <div class="wk"><span>Active Watch Time</span><span id="watchViewPct" class="mono">0%</span></div>
+              <div class="wv" id="watchVisibleDur">0m</div>
+              <div class="ws" id="watchDurSub">Open 0m · Paired 0m</div>
+            </div>
+            <div class="watch-tile">
+              <div class="wk"><span>Est. Viewable Imps</span><span id="watchSessionsLbl" class="mono">0 sess</span></div>
+              <div class="wv" id="watchImps" style="color:var(--accent-fg);">0</div>
+              <div class="ws" id="watchGeoSub">Geo: —</div>
+            </div>
+            <div class="watch-tile">
+              <div class="wk"><span>Est. Revenue (Geo Mix)</span><span id="watchEcpmLbl" class="mono">$0.00 eCPM</span></div>
+              <div class="wv" id="watchRevGeo" style="color:var(--green);">$0.0000</div>
+              <div class="ws" id="watchRevCompare">US $0.0000 · EU $0.0000</div>
+            </div>
+            <div class="watch-tile">
+              <div class="wk"><span>VPS Coverage ($7/mo)</span><span id="watchVpsPct" class="mono">0%</span></div>
+              <div class="wv" id="watchRunRate">$0.00/mo</div>
+              <div class="bar-track"><div class="bar-fill ok" id="watchVpsBar" style="width:0%;"></div></div>
+              <div class="ws" id="watchVpsSub">Need ~0 active hrs/mo</div>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div>
+              <div class="row" style="margin-bottom:5px;font-size:11.5px;">
+                <span class="muted" style="font-weight:600;">Daily Viewable Watch Time (Last 30 UTC Days)</span>
+                <span class="mono muted" id="watchDailyPeak">Peak: 0m</span>
+              </div>
+              <svg id="watchDailyChart" class="watch-bars" viewBox="0 0 300 68" preserveAspectRatio="none"></svg>
+            </div>
+            <div>
+              <div class="row" style="margin-bottom:5px;font-size:11.5px;">
+                <span class="muted" style="font-weight:600;">Top Worlds by Watch Time</span>
+                <span class="mono muted" id="watchWorldsCount">0 worlds</span>
+              </div>
+              <div id="watchWorldsWrap" style="max-height:110px;overflow-y:auto;">
+                <div class="empty" style="padding:8px 2px;">Waiting for Field Book tab beacons...</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="watch-foot">
+            <span class="mono" id="watchStorePath">Storage: world-data/mauve-watch-telemetry.json</span>
+            <span id="watchLastUpdated">No watch-time beacons recorded yet</span>
+          </div>
+        </div>
+
+        <!-- Selected World Deep-Dive -->
+        <div id="detailSection" class="hidden">
+          <div class="card" style="margin-bottom:14px;">
+            <div class="row" style="gap:12px;flex-wrap:wrap;">
+              <div style="min-width:0;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <h2 id="detTitle" style="margin:0;">World</h2>
+                  <span id="detVersionPill" class="pill mono">MC 26.3</span>
+                  <span id="detStatusPill" class="pill st-live">ONLINE</span>
+                  <span id="detScopePill" class="pill">PRIMARY</span>
+                  <span id="detAccessPill" class="pill">OPEN</span>
+                </div>
+                <div class="muted mono" style="font-size:12px;margin-top:4px;" id="detSubtitle">—</div>
+              </div>
+              <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
+                <button type="button" id="detCopyIpBtn" class="secondary btn-sm">Copy IP</button>
+                <button type="button" id="detWakeBtn" class="ok btn-sm hidden">Start / Wake</button>
+                <button type="button" id="detRestartBtn" class="warn-btn btn-sm hidden">Restart</button>
+                <button type="button" id="detStopBtn" class="danger btn-sm hidden">Sleep / Stop</button>
+                <a id="detOpenAdminBtn" class="mc-btn btn-sm" href="/admin">Manage in Admin &rarr;</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="detail-grid-3">
+            <!-- Card 1: Memory & JVM RAM -->
+            <div class="card" style="margin-bottom:0;">
+              <h2>RAM &amp; JVM Memory</h2>
+              <div style="margin-bottom:10px;">
+                <div class="row" style="font-size:11.5px;margin-bottom:4px;">
+                  <span class="muted">JVM Heap (Used / Committed / Max)</span>
+                  <span class="mono" style="font-weight:700;" id="detHeapTop">—</span>
+                </div>
+                <div class="mem-stack">
+                  <div class="mem-seg-used" id="detHeapUsedBar" style="width:0%;"></div>
+                  <div class="mem-seg-comm" id="detHeapCommBar" style="width:0%;"></div>
+                </div>
+              </div>
+              <div class="stat-list">
+                <div class="stat-row"><span class="k">Physical PSS (true RAM)</span><span class="v" id="detPss">—</span></div>
+                <div class="stat-row"><span class="k">Resident RSS (Peak)</span><span class="v" id="detRss">—</span></div>
+                <div class="stat-row"><span class="k">Java 25 CoW Shared</span><span class="v" id="detCow">—</span></div>
+                <div class="stat-row"><span class="k">Old Gen Occupancy</span><span class="v" id="detOldGen">—</span></div>
+                <div class="stat-row"><span class="k">Process CPU / PID</span><span class="v" id="detCpuPid">—</span></div>
+              </div>
+            </div>
+
+            <!-- Card 2: Tick Health & WASM Compute -->
+            <div class="card" style="margin-bottom:0;">
+              <h2>Tick Health &amp; WASM Compute</h2>
+              <div class="stat-list">
+                <div class="stat-row"><span class="k">TPS / Avg MSPT</span><span class="v" id="detTpsMspt">—</span></div>
+                <div class="stat-row"><span class="k">Sim Distance / Outer View</span><span class="v" id="detSimOuter">—</span></div>
+                <div class="stat-row"><span class="k">Paired Tabs / Donated Cores</span><span class="v" id="detTabsCores">—</span></div>
+                <div class="stat-row"><span class="k">Browser Chunks / Avg Gen</span><span class="v" id="detWasmGen">—</span></div>
+                <div class="stat-row"><span class="k">Pending / Passthrough</span><span class="v" id="detPendPass">—</span></div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
+                <div>
+                  <div class="muted" style="font-size:10.5px;">MSPT (last 60s)</div>
+                  <svg id="detMsptSpark" class="spark" viewBox="0 0 180 42" preserveAspectRatio="none"></svg>
+                </div>
+                <div>
+                  <div class="muted" style="font-size:10.5px;">Chunks/sec (last 60s)</div>
+                  <svg id="detCpsSpark" class="spark" viewBox="0 0 180 42" preserveAspectRatio="none"></svg>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 3: World, Storage & Entities -->
+            <div class="card" style="margin-bottom:0;">
+              <h2>World, Storage &amp; Entities</h2>
+              <div class="stat-list">
+                <div class="stat-row"><span class="k">Uptime / Auto-Stop</span><span class="v" id="detUptime">—</span></div>
+                <div class="stat-row"><span class="k">Day &amp; Clock</span><span class="v" id="detClock">—</span></div>
+                <div class="stat-row"><span class="k">Seed</span><span class="v" id="detSeed" style="cursor:pointer;" title="Click to copy">—</span></div>
+                <div class="stat-row"><span class="k">Loaded Chunks</span><span class="v" id="detLoadedChunks">—</span></div>
+                <div class="stat-row"><span class="k">Disk Storage</span><span class="v" id="detDisk">—</span></div>
+              </div>
+              <div class="entity-pills">
+                <div class="ent-box"><div class="n" id="detHostile">0</div><div class="l">Hostile</div></div>
+                <div class="ent-box"><div class="n" id="detPassive">0</div><div class="l">Passive</div></div>
+                <div class="ent-box"><div class="n" id="detVillagers">0</div><div class="l">Villagers</div></div>
+                <div class="ent-box"><div class="n" id="detItems">0</div><div class="l">Items</div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Players & Connected WASM Tabs -->
+          <div class="two-col">
+            <div class="card">
+              <div class="row" style="margin-bottom:8px;">
+                <h2 style="margin:0;">Online Players (<span id="detPlayerCount">0</span>)</h2>
+              </div>
+              <div id="detPlayersWrap"></div>
+            </div>
+
+            <div class="card">
+              <div class="row" style="margin-bottom:8px;">
+                <h2 style="margin:0;">Connected WASM Workers (<span id="detTabCount">0</span>)</h2>
+              </div>
+              <div id="detTabsWrap"></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="site-footer">
+        Mauve World Stats &middot; Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. &middot;
+        <a href="/companion">Field Book</a> &middot; <a href="/">Worlds</a> &middot; <a href="/stats">Stats</a> &middot; <a href="/admin">Admin</a>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    MauveUI.initTheme();
+    const bm = document.getElementById("brandMarkSlot");
+    if (bm) bm.innerHTML = MauveUI.brandMarkSvg("doodle");
+    MauveUI.drawBrandCube("authCube");
+
+    const esc = MauveUI.escapeHtml;
+    let csrfToken = "";
+    let currentUser = "";
+    let currentRole = "";
+    let userPerms = new Set();
+    let pollPaused = false;
+    let pollInFlight = false;
+    let pollTimer = null;
+    let lastFleet = null;
+    let selectedWorldId = new URLSearchParams(window.location.search).get("world") || "";
+    let statusFilter = "all";
+
+    function setLivePillState(mode, label) {
+      const pill = document.getElementById("livePill");
+      const dot = document.getElementById("livePillDot");
+      const txt = document.getElementById("livePillTxt");
+      if (!pill || !txt) return;
+      if (mode === "live") {
+        pill.className = "pill st-live";
+        if (dot) dot.className = "pulse-dot";
+        txt.textContent = label || "Live";
+      } else if (mode === "paused") {
+        pill.className = "pill st-warn";
+        if (dot) dot.className = "pulse-dot standby";
+        txt.textContent = label || "Paused";
+      } else {
+        pill.className = "pill st-danger";
+        if (dot) dot.className = "pulse-dot offline";
+        txt.textContent = label || "Offline";
+      }
+    }
+
+    const globalMsg = document.getElementById("globalMsg");
+    let msgTimer = null;
+    function showMsg(text, ok = false) {
+      if (msgTimer) { clearTimeout(msgTimer); msgTimer = null; }
+      if (!text) { globalMsg.classList.add("hidden"); return; }
+      globalMsg.textContent = text;
+      globalMsg.className = "alert " + (ok ? "st-live" : "st-danger");
+      if (ok) msgTimer = setTimeout(() => globalMsg.classList.add("hidden"), 4200);
+    }
+
+    function hasPerm(p) { return currentRole === "owner" || userPerms.has(p); }
+
+    async function api(method, url, body) {
+      const headers = {};
+      if (body !== undefined) headers["Content-Type"] = "application/json";
+      if (method !== "GET" && csrfToken) headers["X-Mauve-CSRF"] = csrfToken;
+      const res = await fetch(url, {
+        method, headers, credentials: "same-origin",
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+      const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+      if (!res.ok || data.ok === false) {
+        const err = new Error(data.error || `Request failed (${res.status})`);
+        err.status = res.status;
+        throw err;
+      }
+      return data;
+    }
+
+    function fmtMb(mb) {
+      const n = Number(mb || 0);
+      if (n >= 1024) return `${(n / 1024).toFixed(2)} GB`;
+      return `${n.toFixed(n >= 100 ? 0 : 1)} MB`;
+    }
+
+    function fmtUptime(secs) {
+      const s = Math.max(0, Number(secs || 0) | 0);
+      if (s === 0) return "—";
+      const d = Math.floor(s / 86400);
+      const h = Math.floor((s % 86400) / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      if (d > 0) return `${d}d ${h}h`;
+      if (h > 0) return `${h}h ${m}m`;
+      return m > 0 ? `${m}m ${r}s` : `${r}s`;
+    }
+
+    function statusBadgeInfo(st) {
+      if (st === "live") return ["ONLINE", "st-live"];
+      if (st === "starting") return ["STARTING", "st-warn"];
+      if (st === "standby") return ["STANDBY", "st-warn"];
+      return ["SLEEPING", ""];
+    }
+
+    function drawSpark(svgId, values, color, floorMax) {
+      const svg = document.getElementById(svgId);
+      if (!svg) return;
+      const arr = Array.isArray(values) && values.length ? values.map(Number) : [0];
+      const max = Math.max(floorMax || 1, ...arr);
+      const w = 180, h = 42, pad = 3;
+      const pts = arr.map((v, i) => {
+        const x = arr.length === 1 ? w : (i / (arr.length - 1)) * w;
+        const y = h - pad - (Math.max(0, v) / max) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(" ");
+      svg.innerHTML = `<polyline fill="none" stroke="${color}" stroke-width="1.8" points="${pts}" />`;
+    }
+
+    function selectWorld(worldId) {
+      selectedWorldId = worldId;
+      try {
+        const u = new URL(window.location.href);
+        if (worldId) u.searchParams.set("world", worldId);
+        else u.searchParams.delete("world");
+        window.history.replaceState({}, "", u.toString());
+      } catch (_) {}
+      const topAdmin = document.getElementById("topAdminLink");
+      if (topAdmin) topAdmin.href = worldId ? `/admin?world=${encodeURIComponent(worldId)}` : "/admin";
+      const topFb = document.getElementById("topFieldBookLink");
+      if (topFb) topFb.href = worldId && worldId !== "world" ? `/companion?world=${encodeURIComponent(worldId)}` : "/companion";
+      if (lastFleet) renderFleet(lastFleet);
+    }
+
+    async function worldPowerAction(worldId, isPrimary, action) {
+      if (action === "stop" && !confirm(`Stop / sleep world '${worldId}' now?`)) return;
+      if (action === "restart" && !confirm(`Restart world '${worldId}' now?`)) return;
+      try {
+        const q = isPrimary ? "" : `?world=${encodeURIComponent(worldId)}`;
+        await api("POST", `/api/admin/power${q}`, { action });
+        showMsg(`Sent '${action}' to '${worldId}'.`, true);
+        setTimeout(pollStats, 800);
+      } catch (e) {
+        showMsg(e.message);
+      }
+    }
+
+    async function kickPlayerFromStats(worldId, isPrimary, playerName) {
+      const reason = prompt(`Kick reason for ${playerName}:`, "Kicked by administrator");
+      if (reason === null) return;
+      try {
+        const q = isPrimary ? "" : `?world=${encodeURIComponent(worldId)}`;
+        await api("POST", `/api/admin/kick${q}`, { player_name: playerName, reason });
+        showMsg(`Kicked ${playerName} from '${worldId}'.`, true);
+        setTimeout(pollStats, 400);
+      } catch (e) {
+        showMsg(e.message);
+      }
+    }
+
+    // Delegated click & keyboard handlers (zero interpolated onclick XSS)
+    document.getElementById("worldsTableBody").addEventListener("click", (ev) => {
+      const pwrBtn = ev.target.closest("button[data-power-action]");
+      if (pwrBtn) {
+        ev.stopPropagation();
+        worldPowerAction(pwrBtn.dataset.worldId, pwrBtn.dataset.isPrimary === "true", pwrBtn.dataset.powerAction);
+        return;
+      }
+      if (ev.target.closest("a")) return;
+      const row = ev.target.closest("tr.world-row[data-world-id]");
+      if (row) selectWorld(row.dataset.worldId);
+    });
+    document.getElementById("worldsTableBody").addEventListener("keydown", (ev) => {
+      const row = ev.target.closest("tr.world-row[data-world-id]");
+      if (row && ev.target === row && (ev.key === "Enter" || ev.key === " ")) {
+        ev.preventDefault();
+        selectWorld(row.dataset.worldId);
+      }
+    });
+    document.getElementById("detPlayersWrap").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-kick-player]");
+      if (!btn) return;
+      kickPlayerFromStats(btn.dataset.worldId, btn.dataset.isPrimary === "true", btn.dataset.kickPlayer);
+    });
+
+    function renderFleet(data) {
+      lastFleet = data;
+      const tmPill = document.getElementById("testModePill");
+      if (tmPill) tmPill.classList.toggle("hidden", !data.test_mode);
+      const host = data.host || {};
+      const worlds = Array.isArray(data.worlds) ? data.worlds : [];
+
+      // Default selection: URL param if valid, else first live world with players, else first live, else primary
+      if (!selectedWorldId || !worlds.some((w) => w.id === selectedWorldId)) {
+        const pick = worlds.find((w) => w.online_players > 0)
+          || worlds.find((w) => w.status === "live")
+          || worlds[0];
+        selectedWorldId = pick ? pick.id : "";
+      }
+      const topAdmin = document.getElementById("topAdminLink");
+      if (topAdmin) topAdmin.href = selectedWorldId ? `/admin?world=${encodeURIComponent(selectedWorldId)}` : "/admin";
+
+      // 1. Host & Fleet KPIs
+      document.getElementById("kpiMauvePss").textContent = fmtMb(host.total_mauve_pss_mb || 0);
+      const hostTot = Number(host.ram_total_mb || 0);
+      const hostUsed = Number(host.ram_used_mb || 0);
+      const hostPct = hostTot > 0 ? Math.min(100, Math.round((hostUsed / hostTot) * 100)) : 0;
+      const bar = document.getElementById("kpiHostRamBar");
+      bar.style.width = `${hostPct}%`;
+      bar.className = "bar-fill " + (hostPct >= 88 ? "bad" : (hostPct >= 72 ? "warn" : "ok"));
+      const poolMb = Number(host.fleet_budget_mb || 0);
+      const elasticTag = host.elastic_enabled
+        ? ` · Pool ${fmtMb(poolMb)} (${host.elastic_pressure || "normal"})`
+        : "";
+      document.getElementById("kpiRamSub").textContent =
+        `Host ${fmtMb(hostUsed)}/${fmtMb(hostTot)} (${hostPct}%) · CoW ${fmtMb(host.total_mauve_shared_cow_mb || 0)}${elasticTag}`;
+
+      document.getElementById("kpiWorlds").textContent = `${host.active_worlds ?? 0} / ${host.total_worlds ?? 0}`;
+      const queueTag = Number(host.wake_queue_size || 0) > 0 ? ` · ${host.wake_queue_size} queued` : "";
+      const routeTag = host.routing_mode === "hostname"
+        ? (host.wildcard_domain ? ` · *.${host.wildcard_domain}` : " · single-port")
+        : "";
+      document.getElementById("kpiWorldsSub").textContent =
+        `${host.sleeping_worlds ?? 0} sleeping (0 MB) · ${host.elastic_auto_cap ? "elastic cap" : "cap"} ${host.max_active_worlds ?? 4}${queueTag}${routeTag}`;
+
+      document.getElementById("kpiPlayers").textContent = String(host.total_players ?? 0);
+      document.getElementById("kpiPlayersSub").textContent =
+        `${host.total_paired_tabs ?? 0} WASM tabs · ${host.total_donated_cores ?? 0} donated cores`;
+
+      const worstMspt = Number(host.worst_mspt || 0);
+      const minTps = Number(host.min_tps ?? 20);
+      const tickEl = document.getElementById("kpiTick");
+      tickEl.textContent = `${minTps.toFixed(1)} TPS · ${worstMspt.toFixed(1)}ms`;
+      tickEl.style.color = worstMspt >= 45 ? "var(--red)" : (worstMspt >= 32 ? "var(--amber)" : "var(--green)");
+      const loadStr = Number(host.load_avg_1m) >= 0 ? `Load ${Number(host.load_avg_1m).toFixed(2)}` : "Load —";
+      const isoTag = host.isolation_cgroup ? ` · cgroup v2 (${host.child_cpu_quota_pct || 200}%)` : "";
+      const edgeTag = host.edge_mode ? " · Edge Control Plane" : "";
+      document.getElementById("kpiTickSub").textContent = `${host.cpu_cores || "?"} host threads · ${loadStr}${isoTag}${edgeTag}`;
+
+      document.getElementById("kpiChunks").textContent = Number(host.total_chunks || 0).toLocaleString();
+      document.getElementById("kpiChunksSub").textContent = `${Number(host.total_mobs || 0).toLocaleString()} living mobs`;
+
+      document.getElementById("kpiDisk").textContent = fmtMb(host.total_disk_mb || 0);
+      const storeTag = host.portal_store === "sqlite-wal" ? "SQLite WAL" : "JSON";
+      const quotaTag = Number(host.child_disk_quota_mb || 0) > 0 ? ` · ${host.child_disk_quota_mb} MB/world cap` : "";
+      document.getElementById("kpiDiskSub").textContent = `Across ${host.total_worlds ?? 0} world(s) · ${storeTag}${quotaTag}`;
+
+      // 2. Filtered Worlds Table
+      const q = (document.getElementById("worldSearchInput").value || "").trim().toLowerCase();
+      const filtered = worlds.filter((w) => {
+        if (statusFilter === "live" && w.status !== "live" && w.status !== "starting") return false;
+        if (statusFilter === "sleeping" && w.status !== "sleeping" && w.status !== "standby") return false;
+        if (q) {
+          const hay = [
+            w.id, w.display_name, w.slug, w.join_ip,
+            ...(w.players || []).map((p) => p.name),
+          ].join(" ").toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const tbody = document.getElementById("worldsTableBody");
+      const canPower = hasPerm("power");
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="empty">No worlds match the current filter.</td></tr>`;
+      } else {
+        tbody.innerHTML = filtered.map((w) => {
+          const [stLbl, stCls] = statusBadgeInfo(w.status);
+          const srv = w.server || {};
+          const stor = w.storage || {};
+          const players = Array.isArray(w.players) ? w.players : [];
+          const isSel = w.id === selectedWorldId;
+          const isLive = w.status === "live" || w.status === "starting";
+          const pss = Number(srv.pss_mb || 0);
+          const heapU = Number(srv.heap_used_mb || 0);
+          const heapM = Number(srv.heap_max_mb || 0);
+          const heapSoft = Number(srv.soft_max_heap_mb || 0);
+          const heapBudget = (isLive && heapSoft > 0 && heapSoft < heapM) ? heapSoft : heapM;
+          const heapPct = heapBudget > 0 ? Math.min(100, Math.round((heapU / heapBudget) * 100)) : 0;
+          const barCls = heapPct >= 85 ? "bad" : (heapPct >= 68 ? "warn" : "ok");
+          const mspt = Number(srv.mspt || 0);
+          const tps = Number(srv.tps || 0);
+          const msptColor = !isLive ? "var(--muted)" : (mspt >= 45 ? "var(--red)" : (mspt >= 32 ? "var(--amber)" : "var(--green)"));
+          const playerChips = players.slice(0, 4).map((p) => `<span class="player-chip">${esc(p.name)}</span>`).join("")
+            + (players.length > 4 ? `<span class="muted" style="font-size:11px;">+${players.length - 4}</span>` : "");
+          const adminHref = w.is_primary ? "/admin" : `/admin?world=${encodeURIComponent(w.id)}`;
+          const mcVer = w.mc_version || "26.3";
+          return `
+            <tr class="world-row ${isSel ? "selected" : ""}" tabindex="0" aria-selected="${isSel}" data-world-id="${esc(w.id)}">
+              <td>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <strong>${esc(w.display_name || w.id)}</strong>
+                  <span class="pill mono" style="font-size:10px;padding:1px 6px;">MC ${esc(mcVer)}</span>
+                  ${w.is_primary ? `<span class="pill st-info" style="font-size:10px;padding:1px 6px;">PRIMARY</span>` : `<span class="pill" style="font-size:10px;padding:1px 6px;">${w.public_listed ? "PUBLIC" : "PRIVATE"}</span>`}
+                </div>
+                <div class="muted mono" style="font-size:11px;margin-top:2px;">${esc(w.join_ip || `:${w.port}`)} &middot; ${esc(w.gamemode || "survival")}</div>
+              </td>
+              <td><span class="pill ${stCls}">${stLbl}</span></td>
+              <td>
+                <div class="mono" style="font-weight:700;">${players.length} / ${w.max_players || 20}</div>
+                <div style="margin-top:2px;">${playerChips || `<span class="muted" style="font-size:11px;">Empty</span>`}</div>
+              </td>
+              <td style="min-width:190px;">
+                <div class="mono" style="font-size:12px;">
+                  <strong>${isLive ? fmtMb(pss) : "0 MB"}</strong>
+                  <span class="muted"> · Heap ${heapU}/${heapBudget}M${isLive && heapSoft > 0 && heapSoft < heapM ? ` (max ${heapM}M)` : ""}</span>
+                </div>
+                <div class="bar-track" style="margin-top:4px;max-width:190px;"><div class="bar-fill ${barCls}" style="width:${isLive ? heapPct : 0}%;"></div></div>
+              </td>
+              <td class="mono" style="color:${msptColor};font-weight:700;">
+                ${isLive ? `${tps.toFixed(1)} TPS<div class="muted" style="font-size:11px;font-weight:500;">${mspt.toFixed(1)} ms · ${Number(srv.cpu_pct || 0).toFixed(0)}% CPU</div>` : `<span class="muted">—</span>`}
+              </td>
+              <td class="mono" style="font-size:12px;">
+                ${isLive ? `Sim ${srv.sim_distance ?? 6}/${srv.outer_view ?? 10}<div class="muted" style="font-size:11px;">${Number(srv.resident_chunks || 0).toLocaleString()} ch · ${srv.living_mobs ?? 0} mobs</div>` : `<span class="muted">0 ch · 0 mobs</span>`}
+              </td>
+              <td class="mono" style="font-size:12px;">
+                ${fmtMb(stor.total_mb || 0)}
+                <div class="muted" style="font-size:11px;">${stor.region_files ?? 0} rgn</div>
+              </td>
+              <td style="text-align:right;white-space:nowrap;">
+                <div style="display:inline-flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;">
+                  ${canPower ? (isLive
+                    ? `<button type="button" class="secondary btn-sm" data-power-action="stop" data-world-id="${esc(w.id)}" data-is-primary="${Boolean(w.is_primary)}">Sleep</button>`
+                    : `<button type="button" class="ok btn-sm" data-power-action="wake" data-world-id="${esc(w.id)}" data-is-primary="${Boolean(w.is_primary)}">Wake</button>`) : ""}
+                  <a class="mc-btn-secondary btn-sm" href="${adminHref}">Admin</a>
+                </div>
+              </td>
+            </tr>`;
+        }).join("");
+      }
+
+      // 3. Selected World Deep-Dive
+      const sel = worlds.find((w) => w.id === selectedWorldId);
+      const detSec = document.getElementById("detailSection");
+      if (!sel) {
+        detSec.classList.add("hidden");
+        return;
+      }
+      detSec.classList.remove("hidden");
+
+      const srv = sel.server || {};
+      const comp = sel.compute || {};
+      const stor = sel.storage || {};
+      const wm = sel.world || {};
+      const isLive = sel.status === "live" || sel.status === "starting";
+      const [stLbl, stCls] = statusBadgeInfo(sel.status);
+
+      document.getElementById("detTitle").textContent = sel.display_name || sel.id;
+      const verPill = document.getElementById("detVersionPill");
+      if (verPill) verPill.textContent = `MC ${sel.mc_version || "26.3"}`;
+      const stPill = document.getElementById("detStatusPill");
+      stPill.textContent = stLbl;
+      stPill.className = "pill " + stCls;
+      document.getElementById("detScopePill").textContent = sel.is_primary ? "PRIMARY WORLD" : (sel.public_listed ? "PORTAL · PUBLIC" : "PORTAL · PRIVATE");
+      document.getElementById("detAccessPill").textContent = (sel.access_mode || "open").toUpperCase();
+      document.getElementById("detSubtitle").textContent =
+        `ID: ${sel.id} · Address: ${sel.join_ip || `:${sel.port}`} · Direct: ${sel.direct_ip || `:${sel.port}`} · Mode: ${sel.hardcore ? "Hardcore" : sel.gamemode} (${sel.difficulty})`;
+
+      document.getElementById("detCopyIpBtn").onclick = (ev) => {
+        MauveUI.copyToClipboard(sel.join_ip || sel.direct_ip || "", () => {
+          ev.target.textContent = "Copied";
+          setTimeout(() => { ev.target.textContent = "Copy IP"; }, 1400);
+        }, () => showMsg("Clipboard blocked by browser (plain HTTP). Copy manually.", false));
+      };
+      document.getElementById("detOpenAdminBtn").href = sel.is_primary ? "/admin" : `/admin?world=${encodeURIComponent(sel.id)}`;
+
+      const wakeBtn = document.getElementById("detWakeBtn");
+      const restartBtn = document.getElementById("detRestartBtn");
+      const stopBtn = document.getElementById("detStopBtn");
+      wakeBtn.classList.toggle("hidden", !canPower || isLive);
+      restartBtn.classList.toggle("hidden", !canPower || !isLive);
+      stopBtn.classList.toggle("hidden", !canPower || !isLive);
+      wakeBtn.onclick = () => worldPowerAction(sel.id, sel.is_primary, "wake");
+      restartBtn.onclick = () => worldPowerAction(sel.id, sel.is_primary, "restart");
+      stopBtn.onclick = () => worldPowerAction(sel.id, sel.is_primary, "stop");
+
+      // Memory Breakdown
+      const hUsed = Number(srv.heap_used_mb || 0);
+      const hComm = Number(srv.heap_committed_mb || 0);
+      const hSoft = Number(srv.soft_max_heap_mb || 0);
+      const hMax = Math.max(1, Number(srv.heap_max_mb || 1));
+      const hScale = (isLive && hSoft > 0 && hSoft < hMax) ? Math.max(hSoft, hComm) : hMax;
+      const usedPct = Math.min(100, (hUsed / hScale) * 100);
+      const commExtraPct = Math.max(0, Math.min(100 - usedPct, ((hComm - hUsed) / hScale) * 100));
+      document.getElementById("detHeapTop").textContent = (isLive && hSoft > 0 && hSoft < hMax)
+        ? `${hUsed} / ${hComm} MB · Elastic ${hSoft}M (max ${srv.heap_max_mb ?? 0}M)`
+        : `${hUsed} / ${hComm} / ${srv.heap_max_mb ?? 0} MB`;
+      document.getElementById("detHeapUsedBar").style.width = `${usedPct.toFixed(1)}%`;
+      document.getElementById("detHeapCommBar").style.width = `${commExtraPct.toFixed(1)}%`;
+      document.getElementById("detPss").textContent = isLive ? fmtMb(srv.pss_mb || 0) : "0 MB (Sleeping)";
+      document.getElementById("detRss").textContent = isLive ? `${fmtMb(srv.rss_mb || 0)} (Peak ${fmtMb(srv.peak_rss_mb || 0)})` : "0 MB";
+      document.getElementById("detCow").textContent = isLive ? fmtMb(srv.shared_cow_mb || 0) : "0 MB";
+      document.getElementById("detOldGen").textContent = isLive ? `${Number(srv.old_gen_pct || 0).toFixed(1)}%` : "—";
+      document.getElementById("detCpuPid").textContent = isLive ? `${Number(srv.cpu_pct || 0).toFixed(1)}% · PID ${srv.pid || "—"}` : "—";
+
+      // Tick Health & Compute
+      document.getElementById("detTpsMspt").textContent = isLive
+        ? `${Number(srv.tps || 0).toFixed(2)} TPS · ${Number(srv.mspt || 0).toFixed(2)} ms`
+        : "Sleeping";
+      document.getElementById("detSimOuter").textContent =
+        `Sim ${srv.sim_distance ?? 6} (base ${srv.base_sim_distance ?? 6}) · Outer ${srv.outer_view ?? 10}`;
+      document.getElementById("detTabsCores").textContent =
+        `${comp.open_tabs ?? 0} tabs · ${comp.donated_cores ?? 0} cores`;
+      document.getElementById("detWasmGen").textContent =
+        `${Number(comp.browser_chunks || 0).toLocaleString()} ch · ${Number(comp.avg_gen_ms || 0).toFixed(1)} ms`;
+      document.getElementById("detPendPass").textContent =
+        `${comp.pending_chunks ?? 0} pend · ${Number(comp.passthrough_chunks || 0).toLocaleString()} outer`;
+      drawSpark("detMsptSpark", srv.mspt_history, "#f59e0b", 50);
+      drawSpark("detCpsSpark", comp.chunks_per_sec_history, "#10b981", 10);
+
+      // World, Storage & Entities
+      const autoStop = typeof sel.idle_stop_remaining_secs === "number" && sel.idle_stop_remaining_secs >= 0
+        ? `Sleep in ${Math.floor(sel.idle_stop_remaining_secs / 60)}:${String(sel.idle_stop_remaining_secs % 60).padStart(2, "0")}`
+        : "—";
+      document.getElementById("detUptime").textContent = `${fmtUptime(sel.uptime_secs)} · ${autoStop}`;
+      document.getElementById("detClock").textContent = isLive ? `Day ${Math.floor(Number(wm.day_number ?? 0)) + 1} · ${wm.clock_hhmm || "06:00"}` : "—";
+      const seedEl = document.getElementById("detSeed");
+      seedEl.textContent = wm.seed || "Random";
+      seedEl.onclick = () => { if (wm.seed) { MauveUI.copyToClipboard(String(wm.seed), () => showMsg(`Copied seed: ${wm.seed}`, true), () => showMsg("Clipboard blocked by browser (plain HTTP).", false)); } };
+      document.getElementById("detLoadedChunks").textContent = Number(srv.resident_chunks || 0).toLocaleString();
+      document.getElementById("detDisk").textContent = `${fmtMb(stor.total_mb || 0)} (${stor.region_files ?? 0} rgn · ${stor.entity_files ?? 0} ent)`;
+      document.getElementById("detHostile").textContent = String(srv.mobs_hostile ?? 0);
+      document.getElementById("detPassive").textContent = String(srv.mobs_passive ?? 0);
+      document.getElementById("detVillagers").textContent = String(srv.mobs_villager ?? 0);
+      document.getElementById("detItems").textContent = String(srv.items ?? 0);
+
+      // Players table
+      const players = Array.isArray(sel.players) ? sel.players : [];
+      const tabs = Array.isArray(sel.tabs) ? sel.tabs : [];
+      const hasTrustedSidecar = tabs.some((t) => t.trusted);
+      document.getElementById("detPlayerCount").textContent = String(players.length);
+      const canKick = hasPerm("players");
+      const dimLabel = (d) => d === 1 ? "Nether" : (d === 2 ? "End" : "Overworld");
+      document.getElementById("detPlayersWrap").innerHTML = !players.length
+        ? `<div class="empty">No players currently online in this world.</div>`
+        : `<div style="overflow-x:auto;"><table>
+            <thead><tr><th>Player</th><th>Location</th><th>Tab Status</th><th>Chunks</th><th style="text-align:right;">Action</th></tr></thead>
+            <tbody>${players.map((p) => {
+              const pos = Array.isArray(p.pos) ? `${p.pos[0]}, ${p.pos[1]}, ${p.pos[2]}` : "—";
+              const stPillHtml = p.in_playground
+                ? `<span class="pill st-warn">Playground</span>`
+                : (p.paired
+                    ? `<span class="pill st-live">Paired</span>`
+                    : (hasTrustedSidecar
+                        ? `<span class="pill st-info">Sidecar</span>`
+                        : `<span class="pill st-danger">Unpaired</span>`));
+              return `<tr>
+                <td><strong>${esc(p.name)}</strong><div class="muted mono" style="font-size:10.5px;">${esc(p.gamemode || "survival")}${p.flying ? " · flying" : ""}</div></td>
+                <td class="mono" style="font-size:11.5px;">${esc(pos)}<div class="muted">${dimLabel(p.dim)}</div></td>
+                <td>${stPillHtml}${p.pair_code ? `<div class="muted mono" style="font-size:10.5px;margin-top:2px;">${esc(p.pair_code)}</div>` : ""}</td>
+                <td class="mono">${Number(p.uploads || 0).toLocaleString()}</td>
+                <td style="text-align:right;">${canKick ? `<button type="button" class="danger btn-sm" data-kick-player="${esc(p.name)}" data-world-id="${esc(sel.id)}" data-is-primary="${Boolean(sel.is_primary)}">Kick</button>` : "—"}</td>
+              </tr>`;
+            }).join("")}</tbody>
+          </table></div>`;
+
+      // Connected WASM Workers table
+      document.getElementById("detTabCount").textContent = String(tabs.length);
+      document.getElementById("detTabsWrap").innerHTML = !tabs.length
+        ? `<div class="empty">No active WASM chunk worker tabs connected to this world.</div>`
+        : `<div style="overflow-x:auto;"><table>
+            <thead><tr><th>Worker / Player</th><th>Threads</th><th>Generated</th><th>Avg ms</th><th>Inflight</th></tr></thead>
+            <tbody>${tabs.map((t) => `<tr>
+              <td><strong>${esc(t.player || t.tab_id)}</strong>${t.trusted ? ` <span class="pill st-info" style="font-size:10px;padding:1px 5px;">SIDECAR</span>` : ""}<div class="muted mono" style="font-size:10.5px;">${esc(t.remote_ip || "")}</div></td>
+              <td class="mono">${t.threads ?? 0}</td>
+              <td class="mono">${Number(t.chunks_generated || 0).toLocaleString()}</td>
+              <td class="mono">${Number(t.avg_gen_ms || 0).toFixed(1)} ms</td>
+              <td class="mono">${t.inflight ?? 0}</td>
+            </tr>`).join("")}</tbody>
+          </table></div>`;
+    }
+
+    // =========================================================================
+    // Admin-Only Watch-Time & Est. Ad Revenue Dashboard (/api/admin/watch-telemetry)
+    // =========================================================================
+    const WATCH_PREF_KEY = "mauve_admin_watch_prefs_v1";
+    const WATCH_VPS_USD = 7.0;
+    const WATCH_MODELS = {
+      header_bid:      { label: "Gaming Refresh (30s)",     refreshSec: 30, usEcpm: 2.60, euEcpm: 1.50, otherEcpm: 0.75, staticSession: false },
+      video_outstream: { label: "Banner + Outstream Video", refreshSec: 30, usEcpm: 5.20, euEcpm: 3.05, otherEcpm: 1.50, staticSession: false },
+      adsense_static:  { label: "AdSense Static",           refreshSec: 0,  usEcpm: 4.50, euEcpm: 2.60, otherEcpm: 1.20, staticSession: true  },
+    };
+    let watchPrefs = { range: "all_time", model: "header_bid", slots: 1, adblock: 0.30 };
+    try {
+      const sp = JSON.parse(localStorage.getItem(WATCH_PREF_KEY) || "null");
+      if (sp && typeof sp === "object") {
+        if (["today", "last_7d", "last_30d", "all_time"].includes(sp.range)) watchPrefs.range = sp.range;
+        if (WATCH_MODELS[sp.model]) watchPrefs.model = sp.model;
+        if (sp.slots === 1 || sp.slots === 2) watchPrefs.slots = sp.slots;
+        if (sp.adblock === 0 || sp.adblock === 0.30) watchPrefs.adblock = sp.adblock;
+      }
+    } catch (_) {}
+    let lastWatchData = null;
+    let lastWatchPollMs = 0;
+
+    function saveWatchPrefs() {
+      try { localStorage.setItem(WATCH_PREF_KEY, JSON.stringify(watchPrefs)); } catch (_) {}
+    }
+
+    function fmtWatchDur(totalSec) {
+      const s = Math.max(0, Math.round(Number(totalSec || 0)));
+      if (s < 60) return `${s}s`;
+      const hrs = Math.floor(s / 3600);
+      const mins = Math.floor((s % 3600) / 60);
+      const rem = s % 60;
+      if (hrs >= 100) return `${hrs.toLocaleString()}h`;
+      if (hrs > 0) return `${hrs}h ${mins}m`;
+      return `${mins}m ${rem}s`;
+    }
+
+    function fmtUsd(val) {
+      const n = Number(val || 0);
+      if (n >= 10) return `$${n.toFixed(2)}`;
+      if (n >= 1) return `$${n.toFixed(2)}`;
+      if (n >= 0.01) return `$${n.toFixed(3)}`;
+      return `$${n.toFixed(4)}`;
+    }
+
+    function computeWatchRevenue(bucket) {
+      const cfg = WATCH_MODELS[watchPrefs.model] || WATCH_MODELS.header_bid;
+      const slots = watchPrefs.slots === 2 ? 2 : 1;
+      const netMult = Math.max(0, 1 - Number(watchPrefs.adblock || 0));
+      const vis = Math.max(0, Number(bucket?.visible_sec || 0));
+      const sess = Math.max(0, Number(bucket?.sessions || 0));
+      const usVis = Math.max(0, Number(bucket?.us_visible_sec || 0));
+      const euVis = Math.max(0, Number(bucket?.eu_visible_sec || 0));
+      const othVis = Math.max(0, Number(bucket?.other_visible_sec || 0));
+
+      const usShare = vis > 0 ? Math.min(1, usVis / vis) : 0.5;
+      const euShare = vis > 0 ? Math.min(1 - usShare, euVis / vis) : 0.5;
+      const othShare = Math.max(0, 1 - usShare - euShare);
+
+      const effUs = cfg.usEcpm * netMult;
+      const effEu = cfg.euEcpm * netMult;
+      const effOth = cfg.otherEcpm * netMult;
+      const blendedEcpm = usShare * effUs + euShare * effEu + othShare * effOth;
+
+      let imps, geoUsd, usUsd, euUsd, perHrUsd;
+      if (cfg.staticSession) {
+        imps = Math.round(sess * slots);
+        geoUsd = (imps / 1000) * blendedEcpm;
+        usUsd = (imps / 1000) * effUs;
+        euUsd = (imps / 1000) * effEu;
+        perHrUsd = (2 * slots / 1000) * blendedEcpm;
+      } else {
+        const refreshSec = cfg.refreshSec || 30;
+        const rawImps = (vis / refreshSec) * slots;
+        imps = Math.round(rawImps);
+        geoUsd = (rawImps / 1000) * blendedEcpm;
+        usUsd = (rawImps / 1000) * effUs;
+        euUsd = (rawImps / 1000) * effEu;
+        perHrUsd = ((3600 / refreshSec) * slots / 1000) * blendedEcpm;
+      }
+      return { imps, geoUsd, usUsd, euUsd, perHrUsd, blendedEcpm, usShare, euShare, othShare };
+    }
+
+    function syncWatchControls() {
+      const mEl = document.getElementById("watchModelSelect");
+      const sEl = document.getElementById("watchSlotsSelect");
+      const aEl = document.getElementById("watchAdblockSelect");
+      if (mEl) mEl.value = watchPrefs.model;
+      if (sEl) sEl.value = String(watchPrefs.slots);
+      if (aEl) aEl.value = String(watchPrefs.adblock);
+      document.querySelectorAll(".watch-range-pill").forEach((b) => {
+        b.classList.toggle("active", b.dataset.watchRange === watchPrefs.range);
+      });
+      const rBtn = document.getElementById("watchResetBtn");
+      if (rBtn) rBtn.classList.toggle("hidden", currentRole !== "owner");
+    }
+
+    function renderWatchTelemetry(data) {
+      if (!data) return;
+      lastWatchData = data;
+      syncWatchControls();
+
+      const activeNow = Number(data.active_tabs_now || 0);
+      const pill = document.getElementById("watchActivePill");
+      if (pill) {
+        pill.textContent = `${activeNow} tab${activeNow === 1 ? "" : "s"} reporting`;
+        pill.className = "pill " + (activeNow > 0 ? "st-live" : "st-info");
+      }
+
+      const ranges = data.ranges || {};
+      const bucket = ranges[watchPrefs.range] || ranges.all_time || {};
+      const b30 = ranges.last_30d || bucket;
+      const rev = computeWatchRevenue(bucket);
+      const rev30 = computeWatchRevenue(b30);
+
+      document.getElementById("watchViewPct").textContent = `${Number(bucket.viewability_pct || 0).toFixed(0)}% viewable`;
+      document.getElementById("watchVisibleDur").textContent = fmtWatchDur(bucket.visible_sec);
+      document.getElementById("watchDurSub").textContent =
+        `Open ${fmtWatchDur(bucket.open_sec)} · Paired ${fmtWatchDur(bucket.paired_visible_sec)}`;
+
+      document.getElementById("watchSessionsLbl").textContent = `${Number(bucket.sessions || 0).toLocaleString()} sess`;
+      document.getElementById("watchImps").textContent = rev.imps.toLocaleString();
+      const visTotal = Number(bucket.visible_sec || 0);
+      document.getElementById("watchGeoSub").textContent = visTotal > 0
+        ? `US ${Math.round(rev.usShare * 100)}% · EU ${Math.round(rev.euShare * 100)}% · Other ${Math.round(rev.othShare * 100)}%`
+        : "No watch time recorded in this window";
+
+      document.getElementById("watchEcpmLbl").textContent = `$${rev.blendedEcpm.toFixed(2)} eCPM`;
+      document.getElementById("watchRevGeo").textContent = fmtUsd(rev.geoUsd);
+      document.getElementById("watchRevCompare").textContent =
+        `100% US ${fmtUsd(rev.usUsd)} · EU ${fmtUsd(rev.euUsd)} · ${fmtUsd(rev.perHrUsd)}/hr`;
+
+      // Monthly run-rate based on active observed span (or 30d bucket)
+      const daily = Array.isArray(data.daily) ? data.daily : [];
+      const activeDays30 = Math.max(1, daily.filter((d) => Number(d.visible_sec || 0) > 0).length);
+      const projMonthlyUsd = (b30.visible_sec > 0 || b30.sessions > 0)
+        ? (rev30.geoUsd / activeDays30) * 30
+        : 0;
+      const vpsPct = Math.min(999, Math.round((projMonthlyUsd / WATCH_VPS_USD) * 100));
+      const hrsNeeded = rev.perHrUsd > 0 ? Math.ceil(WATCH_VPS_USD / rev.perHrUsd) : 0;
+      document.getElementById("watchVpsPct").textContent = `${vpsPct}%`;
+      document.getElementById("watchRunRate").textContent = `${fmtUsd(projMonthlyUsd)}/mo`;
+      const vpsBar = document.getElementById("watchVpsBar");
+      if (vpsBar) {
+        vpsBar.style.width = `${Math.min(100, vpsPct)}%`;
+        vpsBar.className = "bar-fill " + (vpsPct >= 100 ? "ok" : (vpsPct >= 35 ? "warn" : ""));
+      }
+      document.getElementById("watchVpsSub").textContent =
+        `Based on ${activeDays30} active day${activeDays30 === 1 ? "" : "s"} · need ~${hrsNeeded.toLocaleString()}h/mo (${(hrsNeeded / 30).toFixed(1)}h/d)`;
+
+      // Daily 30-day SVG bar chart
+      const svg = document.getElementById("watchDailyChart");
+      const maxVis = Math.max(60, ...daily.map((d) => Number(d.visible_sec || 0)));
+      const peakSec = daily.reduce((m, d) => Math.max(m, Number(d.visible_sec || 0)), 0);
+      document.getElementById("watchDailyPeak").textContent = `Peak: ${fmtWatchDur(peakSec)}/day`;
+      if (svg) {
+        const w = 300, h = 68, pad = 4;
+        const barW = daily.length ? (w - pad * 2) / daily.length : 8;
+        svg.innerHTML = daily.map((d, i) => {
+          const v = Number(d.visible_sec || 0);
+          const bh = v > 0 ? Math.max(2, (v / maxVis) * (h - pad * 2)) : 1;
+          const x = pad + i * barW + 1;
+          const y = h - pad - bh;
+          const fill = v > 0 ? "var(--accent)" : "var(--border)";
+          return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(2, barW - 2).toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${fill}"><title>${esc(d.date)}: ${fmtWatchDur(v)} visible (${d.sessions || 0} sess)</title></rect>`;
+        }).join("");
+      }
+
+      // Top worlds breakdown
+      const worlds = Array.isArray(data.worlds) ? data.worlds : [];
+      document.getElementById("watchWorldsCount").textContent = `${worlds.length} world${worlds.length === 1 ? "" : "s"}`;
+      const wWrap = document.getElementById("watchWorldsWrap");
+      if (wWrap) {
+        wWrap.innerHTML = !worlds.length
+          ? `<div class="empty" style="padding:8px 2px;">No watch-time beacons recorded yet.</div>`
+          : `<div class="table-wrap"><table><thead><tr><th>World</th><th>Sessions</th><th>Visible</th><th>Paired</th><th>View%</th></tr></thead><tbody>${
+              worlds.slice(0, 8).map((w) => `<tr>
+                <td class="mono"><strong>${esc(w.world_id || "world")}</strong></td>
+                <td class="mono">${Number(w.sessions || 0).toLocaleString()}</td>
+                <td class="mono">${fmtWatchDur(w.visible_sec)}</td>
+                <td class="mono">${fmtWatchDur(w.paired_visible_sec)}</td>
+                <td class="mono">${Number(w.viewability_pct || 0).toFixed(0)}%</td>
+              </tr>`).join("")
+            }</tbody></table></div>`;
+      }
+
+      if (data.storage_file) {
+        document.getElementById("watchStorePath").textContent = `Saved on host: ${data.storage_file}`;
+      }
+      const lastMs = Number(data.last_recorded_ms || 0);
+      document.getElementById("watchLastUpdated").textContent = lastMs > 0
+        ? `Last beacon: ${new Date(lastMs).toLocaleString()}`
+        : "No watch-time beacons recorded yet";
+    }
+
+    async function pollWatchTelemetry(force = false) {
+      const now = Date.now();
+      if (!force && (now - lastWatchPollMs) < 9500) return;
+      lastWatchPollMs = now;
+      try {
+        const wData = await api("GET", "/api/admin/watch-telemetry");
+        renderWatchTelemetry(wData);
+      } catch (_) {}
+    }
+
+    async function pollStats() {
+      if (pollPaused || pollInFlight || document.hidden) return;
+      pollInFlight = true;
+      try {
+        const data = await api("GET", "/api/admin/worlds/stats");
+        setLivePillState("live", "Live");
+        renderFleet(data);
+        pollWatchTelemetry(false);
+      } catch (e) {
+        if ((e && e.status === 401) || String(e?.message || "").includes("unauthorized") || String(e?.message || "").includes("401")) {
+          if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+          csrfToken = "";
+          await boot();
+          showMsg("Session expired. Please sign in again.");
+        } else {
+          const isHttpErr = Boolean(e && e.status && e.status >= 500);
+          setLivePillState("error", isHttpErr ? `Error (${e.status})` : "Offline");
+        }
+      } finally {
+        pollInFlight = false;
+      }
+    }
+
+    async function boot() {
+      showMsg("");
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      const me = await api("GET", "/api/auth/me");
+      ["loginCard", "statsDash", "logoutBtn", "whoamiBadge", "pausePollBtn", "livePill"].forEach((id) => {
+        document.getElementById(id).classList.add("hidden");
+      });
+      if (!me.initialized) {
+        document.getElementById("loginCard").classList.remove("hidden");
+        document.getElementById("needSetupHint").classList.remove("hidden");
+        return;
+      }
+      if (!me.authenticated) {
+        document.getElementById("loginCard").classList.remove("hidden");
+        document.getElementById("needSetupHint").classList.add("hidden");
+        return;
+      }
+      csrfToken = me.csrfToken || "";
+      currentUser = me.username || "";
+      currentRole = me.role || "";
+      userPerms = new Set(me.permissions || []);
+      document.getElementById("whoamiBadge").textContent = `${currentUser} (${currentRole})`;
+      ["statsDash", "logoutBtn", "whoamiBadge", "pausePollBtn", "livePill"].forEach((id) => {
+        document.getElementById(id).classList.remove("hidden");
+      });
+      setLivePillState(pollPaused ? "paused" : "live", pollPaused ? "Paused" : "Live");
+      syncWatchControls();
+      await Promise.all([pollStats(), pollWatchTelemetry(true)]);
+      if (!pollTimer) pollTimer = setInterval(pollStats, 2000);
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      try {
+        showMsg("");
+        await api("POST", "/api/auth/login", {
+          username: document.getElementById("loginUser").value.trim(),
+          password: document.getElementById("loginPass").value,
+        });
+        await boot();
+      } catch (e) { showMsg(e.message); }
+    });
+    document.getElementById("logoutBtn").onclick = async () => {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      try { await api("POST", "/api/auth/logout", {}); } catch (_) {}
+      csrfToken = "";
+      await boot();
+    };
+    document.getElementById("pausePollBtn").onclick = (ev) => {
+      pollPaused = !pollPaused;
+      ev.currentTarget.textContent = pollPaused ? "Paused" : "Live";
+      ev.currentTarget.classList.toggle("st-warn", pollPaused);
+      setLivePillState(pollPaused ? "paused" : "live", pollPaused ? "Paused" : "Live");
+      if (!pollPaused) { pollStats(); pollWatchTelemetry(true); }
+    };
+    document.querySelectorAll(".filter-pill[data-filter]").forEach((btn) => {
+      btn.onclick = () => {
+        statusFilter = btn.dataset.filter;
+        document.querySelectorAll(".filter-pill[data-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+        if (lastFleet) renderFleet(lastFleet);
+      };
+    });
+    document.querySelectorAll(".watch-range-pill").forEach((btn) => {
+      btn.onclick = () => {
+        watchPrefs.range = btn.dataset.watchRange;
+        saveWatchPrefs();
+        if (lastWatchData) renderWatchTelemetry(lastWatchData);
+      };
+    });
+    document.getElementById("watchModelSelect").addEventListener("change", (ev) => {
+      if (WATCH_MODELS[ev.target.value]) {
+        watchPrefs.model = ev.target.value;
+        saveWatchPrefs();
+        if (lastWatchData) renderWatchTelemetry(lastWatchData);
+      }
+    });
+    document.getElementById("watchSlotsSelect").addEventListener("change", (ev) => {
+      watchPrefs.slots = ev.target.value === "2" ? 2 : 1;
+      saveWatchPrefs();
+      if (lastWatchData) renderWatchTelemetry(lastWatchData);
+    });
+    document.getElementById("watchAdblockSelect").addEventListener("change", (ev) => {
+      watchPrefs.adblock = Number(ev.target.value) === 0 ? 0 : 0.30;
+      saveWatchPrefs();
+      if (lastWatchData) renderWatchTelemetry(lastWatchData);
+    });
+    document.getElementById("watchResetBtn").onclick = async () => {
+      if (!confirm("Reset all saved server-side watch-time & revenue totals? This cannot be undone.")) return;
+      try {
+        const res = await api("POST", "/api/admin/watch-telemetry/reset", {});
+        renderWatchTelemetry(res);
+        showMsg("Watch-time telemetry totals reset.", true);
+      } catch (e) { showMsg(e.message); }
+    };
+    document.getElementById("worldSearchInput").addEventListener("input", () => {
+      if (lastFleet) renderFleet(lastFleet);
+    });
+
+    boot().catch((e) => showMsg(e.message));
+  </script>
+</body>
+</html>

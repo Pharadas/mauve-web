@@ -1,0 +1,2678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mauve — Worlds</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/mauve.css" />
+  <script src="/mauve-common.js"></script>
+  <style>
+    .topbar-inner, .stage-inner { max-width: 1200px; }
+
+    /* Toggle Switch */
+    .mc-switch {
+      width: 36px; height: 20px; border-radius: 999px; border: 1px solid var(--border-strong);
+      background: var(--content); position: relative; transition: background 0.14s ease, border-color 0.14s ease; flex-shrink: 0;
+    }
+    .mc-switch::after {
+      content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+      border-radius: 999px; background: var(--subtle);
+      transition: transform 0.14s ease, background 0.14s ease;
+    }
+    .mc-switch[data-on="true"] { background: var(--accent); border-color: var(--accent); }
+    .mc-switch[data-on="true"]::after { transform: translateX(16px); background: #ffffff; }
+
+    .diorama-grid { display: grid; grid-template-columns: 7fr 5fr; }
+    .diorama-wrap { position: relative; background: #0e1014; border-right: 1px solid var(--border); overflow: hidden; user-select: none; }
+    .diorama-canvas { width: 100%; height: 244px; display: block; }
+    .diorama-caption {
+      pointer-events: none; position: absolute; bottom: 10px; left: 12px; padding: 3px 9px; border-radius: 5px;
+      font-family: var(--mono); font-size: 11px; background: rgba(15, 15, 17, 0.82); color: #e4e4e7; border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .hero-brief { padding: 20px 22px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
+    .hero-spec-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 12px; }
+
+    /* Minecraft Version Picker */
+    .ver-picker { padding: 12px 0 14px; display: flex; flex-direction: column; gap: 10px; }
+    .ver-pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .ver-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 10px; border-radius: 6px;
+      border: 1.5px solid var(--border-strong); background: var(--surface); color: var(--fg);
+      font-family: var(--mono); font-size: 12px; font-weight: 600; cursor: pointer;
+      transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+    }
+    .ver-pill:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .ver-pill.active { border-color: var(--accent); background: var(--accent); color: var(--primary-foreground); }
+    .ver-pill.active .ver-dot { background: var(--primary-foreground); border-color: currentColor; }
+    .ver-dot {
+      width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0;
+      border: 1px solid var(--border-strong); background: transparent;
+    }
+    .ver-dot.ready { background: #22c55e; border-color: #16a34a; }
+    .ver-dot.prep { background: #f59e0b; border-color: #d97706; }
+    .ver-select-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .ver-note-banner {
+      padding: 8px 11px; border-radius: 7px; font-size: 11.5px; line-height: 1.45;
+      border: 1px solid var(--border-strong); background: var(--content); color: var(--muted);
+    }
+
+    .cat-tabs-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .cat-tabs-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+    .cat-tab {
+      padding: 10px 13px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface); color: var(--fg);
+      cursor: pointer; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      transition: border-color 0.12s ease, background 0.12s ease;
+    }
+    .cat-tab:hover { border-color: var(--border-strong); background: var(--sub); }
+    .cat-tab.active { border-color: var(--accent); background: var(--accent-soft); }
+
+    /* World Command Console */
+    .world-console-log {
+      background: var(--content);
+      border: 1.5px solid var(--border-strong);
+      border-radius: 8px;
+      height: 300px;
+      overflow-y: auto;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.5;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .wcon-empty { color: var(--muted); font-style: italic; margin: auto 0; text-align: center; padding: 16px 8px; }
+    .wcon-line { white-space: pre-wrap; word-break: break-word; }
+    .wcon-cmd { color: var(--accent-fg); font-weight: 700; margin-top: 4px; }
+    .wcon-cmd:first-child { margin-top: 0; }
+    .wcon-ts { color: var(--subtle); font-weight: 500; font-size: 11px; margin-right: 6px; }
+    .wcon-out { color: var(--fg); padding-left: 14px; }
+    .wcon-err { color: var(--red); padding-left: 14px; }
+    .wcon-info { color: var(--muted); padding-left: 14px; font-style: italic; }
+    .wcon-form { display: flex; gap: 8px; margin-top: 10px; align-items: stretch; }
+    .wcon-prompt-wrap {
+      flex: 1; display: flex; align-items: center; gap: 4px;
+      background: var(--content); border: 1.5px solid var(--border-strong); border-radius: 7px;
+      padding: 0 10px; transition: border-color 0.12s ease;
+    }
+    .wcon-prompt-wrap:focus-within { border-color: var(--accent); }
+    .wcon-slash { font-family: var(--mono); font-weight: 700; color: var(--accent-fg); user-select: none; }
+    .wcon-input {
+      flex: 1; width: 100%; border: 0 !important; background: transparent !important;
+      outline: none !important; box-shadow: none !important;
+      color: var(--fg); font-family: var(--mono); font-size: 12.5px; padding: 8px 2px;
+    }
+    .wcon-chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .wcon-chip {
+      font-family: var(--mono); font-size: 11.5px; padding: 4px 9px; border-radius: 6px;
+      border: 1px solid var(--border-strong); background: var(--surface); color: var(--fg);
+      cursor: pointer; transition: border-color 0.12s ease, background 0.12s ease;
+    }
+    .wcon-chip:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .wcon-sleep-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 9px 12px; margin-bottom: 10px; border-radius: 7px;
+      border: 1px solid var(--border-strong); background: var(--content); font-size: 12px;
+    }
+
+    .grid-12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 18px; align-items: start; }
+    .col-8 { grid-column: span 8; } .col-6 { grid-column: span 6; } .col-4 { grid-column: span 4; }
+    .sticky-col { position: sticky; top: 70px; }
+
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 12px; margin-bottom: 8px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .panel-title { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+    .panel-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .field-lbl { display: block; font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 6px; }
+    input[type="range"] { width: 100%; }
+
+    .divide-rows > * + * { border-top: 1px solid var(--border); }
+    .ctrl-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 0; }
+    .ctrl-row.clickable { cursor: pointer; user-select: none; }
+    .seg-group { display: inline-flex; padding: 2px; gap: 2px; flex-wrap: wrap; }
+    .seg-btn {
+      font-family: var(--sans); font-size: 12px; font-weight: 500; padding: 4px 10px; border-radius: 4px;
+      border: 1px solid transparent; background: transparent; color: var(--muted); cursor: pointer;
+    }
+    .seg-btn:hover { color: var(--fg); background: transparent; border-color: transparent; }
+    .seg-btn.active { color: var(--fg); border-color: var(--border-strong); background: var(--surface); font-weight: 600; }
+
+    .ledger { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .ledger-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 12px; }
+    .ledger-row + .ledger-row { border-top: 1px solid var(--border); }
+
+    .world-card {
+      position: relative;
+      isolation: isolate;
+      background: transparent;
+      border: 1.5px solid transparent;
+      border-radius: 0;
+      padding: 17px 20px 18px;
+      box-shadow: none;
+      transition: transform 0.12s ease;
+    }
+    .world-card + .world-card { margin-top: 6px; }
+    .world-card::after {
+      content: "";
+      position: absolute;
+      inset: -5px -3px -6px -3px;
+      z-index: -1;
+      pointer-events: none;
+      border-style: solid;
+      border-width: 14px 10px 14px 10px;
+      border-image-source: var(--rip-sheet);
+      border-image-slice: 14 10 14 10 fill;
+      border-image-repeat: round;
+      filter: var(--rip-shadow);
+    }
+    .world-card:hover::after {
+      border-image-source: var(--rip-sheet-hover);
+    }
+    .world-card:nth-child(even)::after {
+      transform: scaleX(-1);
+      filter: var(--rip-shadow-flip);
+    }
+    .world-card::before {
+      content: "";
+      position: absolute;
+      top: -9px;
+      left: 28px;
+      width: 60px;
+      height: 15px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.24), transparent 55%, rgba(0, 0, 0, 0.06)),
+        var(--tape);
+      border-top: 1px solid var(--tape-edge);
+      border-bottom: 1px solid var(--tape-edge);
+      clip-path: polygon(
+        0% 8%, 4% 28%, 1% 52%, 5% 76%, 0% 96%,
+        100% 94%, 96% 72%, 100% 48%, 95% 24%, 100% 4%
+      );
+      transform: rotate(-1.8deg);
+      filter: var(--tape-shadow);
+      pointer-events: none;
+      z-index: 3;
+    }
+    .world-card:nth-child(even)::before {
+      left: 44px;
+      transform: rotate(1.6deg);
+    }
+
+    .ip-chip {
+      display: inline-flex; align-items: center; gap: 7px;
+      background: var(--content); border: 1.5px solid var(--border-strong); border-radius: 7px;
+      padding: 5px 10px; font-family: var(--mono); font-size: 12px; font-weight: 600;
+      color: var(--fg); cursor: pointer; text-decoration: none;
+    }
+    .ip-chip:hover { border-color: var(--accent); color: var(--accent-fg); background: var(--surface); }
+
+    .mc-server-slot {
+      background: #1a1620; border: 1.5px solid #383042; border-radius: 8px; color: #f4ede4;
+      font-family: var(--mono); padding: 10px 12px; display: flex; align-items: center; gap: 12px;
+    }
+
+    .launch-rules-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+
+    /* Nav Tab Count Pill + Public Directory Search & Pagination */
+    .nav-tab-pill {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 18px; height: 18px; padding: 0 5px; margin-left: 5px;
+      border-radius: 999px; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+      background: var(--content); color: var(--muted); border: 1px solid var(--border);
+    }
+    .nav-tab.active .nav-tab-pill {
+      background: var(--accent-soft); color: var(--accent-fg); border-color: var(--accent-border);
+    }
+    .dir-toolbar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      padding: 12px 14px;
+    }
+    .dir-search-wrap {
+      position: relative; flex: 1 1 250px; min-width: 210px;
+      display: flex; align-items: center;
+    }
+    .dir-search-ico {
+      position: absolute; left: 10px; color: var(--muted); pointer-events: none;
+      display: inline-flex; align-items: center;
+    }
+    .dir-search-input {
+      width: 100%; padding: 7px 30px 7px 32px !important; font-size: 13px;
+    }
+    .dir-search-clear {
+      position: absolute; right: 5px; background: transparent; border: 0;
+      color: var(--muted); font-size: 14px; line-height: 1; padding: 4px 6px;
+      cursor: pointer; display: none;
+    }
+    .dir-search-clear:hover { color: var(--fg); background: transparent; border: 0; }
+    .dir-select {
+      width: auto !important; padding: 6px 10px !important; font-size: 12px !important;
+      height: 33px;
+    }
+    .dir-pagination {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-wrap: wrap;
+      padding: 10px 14px;
+    }
+    .dir-page-btns {
+      display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+    }
+    .dir-page-btn {
+      min-width: 32px; height: 30px; padding: 0 9px; border-radius: 6px;
+      border: 1px solid var(--border-strong); background: var(--surface); color: var(--fg);
+      font-family: var(--mono); font-size: 12px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .dir-page-btn:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+    .dir-page-btn.active {
+      background: var(--accent); border-color: var(--accent); color: var(--primary-foreground);
+    }
+    .dir-page-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .dir-page-ellipsis {
+      padding: 0 5px; color: var(--muted); font-family: var(--mono); font-size: 12px;
+    }
+    .quota-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 14px; border-radius: 8px;
+      background: var(--amber-soft); border: 1px solid var(--amber-border); color: var(--amber);
+      font-size: 12.5px; font-weight: 500;
+    }
+    .world-motd-line {
+      font-size: 12px; color: var(--fg); opacity: 0.85; margin-top: 4px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 540px;
+    }
+    .world-desc-line {
+      font-size: 12.5px; color: var(--fg); opacity: 0.9; margin-top: 5px;
+      line-height: 1.45; white-space: pre-line; word-break: break-word;
+      display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+      max-width: 640px;
+    }
+    .world-desc-input {
+      width: 100%; resize: vertical; min-height: 60px; max-height: 150px;
+      font-family: var(--sans); font-size: 13px; line-height: 1.45;
+    }
+    @media (max-width: 1020px) { .cat-tabs-4, .cat-tabs-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 900px) {
+      .diorama-grid { grid-template-columns: 1fr; }
+      .diorama-wrap { border-right: 0; border-bottom: 1px solid var(--border); }
+      .hero-spec-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-12 { grid-template-columns: 1fr; }
+      .col-8, .col-6, .col-4 { grid-column: span 1; }
+      .sticky-col { position: static; }
+    }
+    @media (max-width: 600px) { .launch-rules-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  </style>
+</head>
+<body class="notebook-page">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <button type="button" class="brand-btn" onclick="goPage('hub')">
+          <span id="brandMarkSlot" class="brand-mark brand-bob" aria-hidden="true"></span>
+          <div>
+            <div class="brand-title">
+              <span class="hand-title" style="font-size:17px;">Mauve</span>
+              <span class="brand-kicker">worlds</span>
+            </div>
+            <div class="brand-sub">Multi-Version Sketchbook Worlds</div>
+          </div>
+        </button>
+
+        <nav class="nav-tabs">
+          <button type="button" data-nav="hub" class="nav-tab active" onclick="goPage('hub')">My Worlds<span id="navMyCount" class="nav-tab-pill">0</span></button>
+          <button type="button" data-nav="public" class="nav-tab" onclick="goPage('public')">Public Worlds<span id="navPublicCount" class="nav-tab-pill">0</span></button>
+          <button type="button" data-nav="create" class="nav-tab" onclick="goPage('create')">New World</button>
+          <button type="button" data-nav="launch" class="nav-tab" onclick="goPage('launch')">Connect &amp; Share</button>
+        </nav>
+      </div>
+
+      <div class="topbar-right">
+        <span id="connBadge" class="badge st-live">
+          <span id="connDot" class="status-dot"></span>
+          <span id="connText">Online</span>
+        </span>
+        <span id="capacityBadge" class="badge muted" title="Worlds created in this browser session">0 / 12 your worlds</span>
+        <a class="mc-btn-secondary btn-sm" href="/companion">Field Book</a>
+        <a class="mc-btn-secondary btn-sm" href="/stats">Stats</a>
+        <a class="mc-btn-secondary btn-sm" href="/admin">Admin</a>
+        <button type="button" id="themeToggleBtn" class="mc-btn-secondary btn-sm" onclick="toggleColorTheme()">Night Paper</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="stage">
+    <div class="stage-inner">
+
+      <!-- ================================================================== -->
+      <!-- PAGE 1: MY WORLDS (PRIVATE & OWNED BY YOU) & QUICK PAIR            -->
+      <!-- ================================================================== -->
+      <section id="page-hub" class="page-view">
+        <div class="stack">
+
+          <!-- Quick Pair Code Sticky Note -->
+          <div class="wt-panel panel-pad sticky-card tape-top" style="padding:14px 18px;">
+            <div class="row-between">
+              <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                <span id="worldsBeeDoodle" aria-hidden="true"></span>
+                <div style="min-width:0;">
+                  <div class="hand-title" style="font-size:15px;font-weight:700;">Pair an active Minecraft session</div>
+                  <div class="muted" style="font-size:12px;margin-top:2px;">
+                    Run <span class="mono">/mauve link</span> in game and enter your 12-character code to open the Field Book map, recipe sketchbook, and chest search.
+                  </div>
+                </div>
+              </div>
+              <div class="row-gap">
+                <input id="quickCodeInput" type="text" placeholder="XXXX-XXXX-XXXX" maxlength="18" autocomplete="off" spellcheck="false"
+                  class="mc-input mono" style="width:180px;max-width:100%;text-transform:uppercase;font-weight:600;letter-spacing:0.05em;" />
+                <button type="button" class="mc-btn" onclick="redeemPairCode()">Pair</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Primary Create Header -->
+          <div class="wt-panel panel-pad sketch-card">
+            <div class="row-between" style="gap:16px;">
+              <div class="row-gap" style="gap:14px;flex-wrap:nowrap;">
+                <canvas id="hubWorkbenchIcon" width="16" height="16" class="pixelated" style="width:38px;height:38px;border-radius:8px;border:1.5px solid var(--border);flex-shrink:0;"></canvas>
+                <div>
+                  <h1 class="hand-title" style="font-size:18px;font-weight:700;">My Worlds (1.18+ &ndash; 26.3)</h1>
+                  <p class="muted" style="font-size:12.5px;margin-top:3px;max-width:640px;">
+                    Create up to <strong id="hubQuotaLimit" class="mono">12</strong> isolated survival or creative worlds. Your private worlds stay strictly separate from <a href="#public" onclick="event.preventDefault();goPage('public');" style="color:var(--accent-fg);font-weight:600;">Public Worlds</a> and nap at 0 MB RAM until a friend joins.
+                  </p>
+                </div>
+              </div>
+              <div class="row-gap">
+                <button type="button" class="mc-btn-secondary" style="padding:8px 13px;" onclick="goPage('public')">
+                  Browse Public Worlds
+                </button>
+                <button type="button" id="hubNewWorldBtn" class="mc-btn" style="padding:8px 15px;" onclick="openCreateWithPrivacy('private')">
+                  <svg class="ico" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  New World
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div id="myQuotaBanner" class="quota-banner hidden" role="status">
+            <span id="myQuotaBannerText">You've reached your limit of 12 worlds. Delete an unused world to create another, or browse Public Worlds.</span>
+            <button type="button" class="mc-btn-secondary btn-sm" onclick="goPage('public')">Explore Public Worlds</button>
+          </div>
+
+          <!-- My Worlds List -->
+          <div>
+            <div class="row-between" style="margin-bottom:10px;gap:10px;">
+              <div>
+                <h2 id="myWorldsHeading" style="font-size:14px;font-weight:600;margin-bottom:2px;">Your Worlds</h2>
+                <div id="worldsSubtitle" class="muted" style="font-size:12px;">Private worlds are visible only to this browser session and never appear in Public Worlds.</div>
+              </div>
+              <div class="row-gap">
+                <div id="myPrivacyFilterGroup" class="wt-inset seg-group" role="group" aria-label="Filter your worlds by privacy">
+                  <button type="button" class="seg-btn active" data-my-privacy="all" onclick="setMyPrivacyFilter('all')">All Mine</button>
+                  <button type="button" class="seg-btn" data-my-privacy="private" onclick="setMyPrivacyFilter('private')">Private</button>
+                  <button type="button" class="seg-btn" data-my-privacy="public" onclick="setMyPrivacyFilter('public')">My Public</button>
+                </div>
+                <button type="button" id="adminShowAllBtn" class="mc-btn-secondary btn-sm hidden" onclick="toggleAdminShowAll()">Show All Host Worlds</button>
+                <button type="button" class="mc-btn-secondary btn-sm" onclick="claimWorldPrompt()" title="Restore or transfer ownership of a world created in another browser using its Recovery Key">Recover World</button>
+                <button type="button" class="mc-btn-secondary btn-sm" onclick="loadMyWorlds()">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+                  Refresh
+                </button>
+              </div>
+            </div>
+            <div id="worldsListWrap" class="stack-sm"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- PAGE 1B: FULL PUBLIC WORLDS DIRECTORY (SEARCH + PAGINATION)        -->
+      <!-- ================================================================== -->
+      <section id="page-public" class="page-view hidden">
+        <div class="stack">
+
+          <!-- Public Directory Header -->
+          <div class="wt-panel panel-pad sketch-card">
+            <div class="row-between" style="gap:16px;">
+              <div>
+                <div class="row-gap" style="gap:8px;">
+                  <h1 class="hand-title" style="font-size:18px;font-weight:700;">Public Worlds Directory</h1>
+                  <span id="publicLiveBadge" class="badge st-live">0 awake</span>
+                  <span id="publicPlayersBadge" class="badge st-info">0 players</span>
+                </div>
+                <p id="publicDirSubtitle" class="muted" style="font-size:12.5px;margin-top:4px;max-width:660px;">
+                  Browse and search every publicly listed community world across the server. Private worlds never appear here.
+                </p>
+              </div>
+              <div class="row-gap">
+                <button type="button" class="mc-btn-secondary btn-sm" onclick="loadPublicWorlds()">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+                  Refresh
+                </button>
+                <button type="button" class="mc-btn" style="padding:8px 14px;" onclick="openCreateWithPrivacy('public')">
+                  <svg class="ico" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  New Public World
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Search, Status Filter & Sort Bar -->
+          <div class="wt-panel dir-toolbar">
+            <div class="dir-search-wrap">
+              <span class="dir-search-ico" aria-hidden="true">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              </span>
+              <input id="publicSearchInput" type="text" class="mc-input dir-search-input" maxlength="80" autocomplete="off" spellcheck="false"
+                placeholder="Search public worlds by name, description, address, or version... (/)" />
+              <button type="button" id="btnPublicSearchClear" class="dir-search-clear" title="Clear search" aria-label="Clear search">&times;</button>
+            </div>
+
+            <div id="publicStatusGroup" class="wt-inset seg-group" role="group" aria-label="Filter public worlds by status">
+              <button type="button" class="seg-btn active" data-pub-status="all" onclick="setPublicStatusFilter('all')">All</button>
+              <button type="button" class="seg-btn" data-pub-status="live" onclick="setPublicStatusFilter('live')">Awake</button>
+              <button type="button" class="seg-btn" data-pub-status="sleeping" onclick="setPublicStatusFilter('sleeping')">Napping</button>
+            </div>
+
+            <select id="publicSortSelect" class="mc-input dir-select" aria-label="Sort public worlds" onchange="setPublicSort(this.value)">
+              <option value="active">Sort: Most Active</option>
+              <option value="newest">Sort: Newest</option>
+              <option value="name">Sort: Name (A&ndash;Z)</option>
+            </select>
+
+            <select id="publicPageSizeSelect" class="mc-input dir-select" aria-label="Worlds per page" onchange="setPublicPageSize(this.value)">
+              <option value="12">12 / page</option>
+              <option value="24">24 / page</option>
+              <option value="48">48 / page</option>
+            </select>
+          </div>
+
+          <!-- Public Worlds List -->
+          <div id="publicWorldsListWrap" class="stack-sm"></div>
+
+          <!-- Pagination Controls -->
+          <div id="publicPaginationBar" class="wt-panel dir-pagination hidden" aria-label="Public worlds pagination">
+            <div id="publicPageSummary" class="muted mono" style="font-size:12px;">Showing 0 of 0 public worlds</div>
+            <div id="publicPageButtons" class="dir-page-btns"></div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- PAGE 2: NEW WORLD CONFIGURATION                                    -->
+      <!-- ================================================================== -->
+      <section id="page-create" class="page-view hidden">
+        <div class="stack">
+
+          <!-- Live Overworld Diorama Preview -->
+          <div class="wt-panel" style="overflow:hidden;">
+            <div class="diorama-grid">
+              <div class="diorama-wrap">
+                <canvas id="dioramaCanvas" width="320" height="160" class="diorama-canvas pixelated"></canvas>
+                <div id="dioramaCaption" class="diorama-caption">Normal Overworld &middot; Survival &middot; Normal</div>
+              </div>
+              <div class="hero-brief">
+                <div>
+                  <div class="row-between" style="margin-bottom:6px;">
+                    <span id="workbenchModeChip" class="wt-chip">NEW WORLD</span>
+                    <button type="button" id="cancelEditBtn" class="mc-btn-secondary btn-sm hidden" onclick="cancelEditWorld()">Back to My Worlds</button>
+                  </div>
+                  <h2 id="workbenchHeading" style="font-size:16.5px;font-weight:600;margin-bottom:5px;">Configure Your New World</h2>
+                  <p id="workbenchSubtext" class="muted" style="font-size:12.5px;">
+                    Idle worlds sleep at 0 MB RAM and wake automatically when any player connects in Minecraft 26.3.
+                  </p>
+                </div>
+                <div id="heroSpecStrip" class="hero-spec-strip"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4 Category Tabs -->
+          <div id="configCatTabs" class="cat-tabs-4"></div>
+
+          <!-- Controls + Live Summary Ledger -->
+          <div class="grid-12">
+            <div class="col-8 stack">
+              <div id="worldNameCard" class="wt-panel panel-pad">
+                <div class="row-between" style="margin-bottom:10px;">
+                  <div>
+                    <div class="panel-title">World Name, Description &amp; Join Address</div>
+                    <div class="panel-sub">Give your world a name, optional description, and readable join address.</div>
+                  </div>
+                  <button type="button" class="mc-btn-secondary btn-sm" onclick="resetVanillaDefaults()">Reset Vanilla Defaults</button>
+                </div>
+                <input id="worldNameInput" type="text" maxlength="48" class="mc-input" style="width:100%;" placeholder="e.g. Weekend Survival SMP" oninput="onNameChange()" />
+                <div style="margin-top:10px;">
+                  <div class="row-between" style="margin-bottom:4px;">
+                    <label for="worldDescInput" class="field-lbl" style="margin:0;">Server Description <span class="subtle">(optional)</span></label>
+                    <span id="worldDescCount" class="mono subtle" style="font-size:11px;">0 / 280</span>
+                  </div>
+                  <textarea id="worldDescInput" maxlength="280" rows="2" class="mc-input world-desc-input"
+                    placeholder="Tell players what this world is about — rules, vibe, builds, or events (searchable in Public Worlds)..."
+                    oninput="onDescChange()"></textarea>
+                </div>
+                <div class="row-between wt-inset" style="margin-top:10px;padding:8px 12px;">
+                  <div style="min-width:0;">
+                    <div class="subtle" style="font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Minecraft Address</div>
+                    <code id="slugDisplay" class="mono wt-accent" style="font-size:13px;font-weight:600;">—</code>
+                  </div>
+                  <button type="button" class="mc-btn-secondary btn-sm" onclick="rerollSlug()">
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                    Reroll
+                  </button>
+                </div>
+              </div>
+
+              <div class="wt-panel panel-pad">
+                <div class="panel-head">
+                  <div>
+                    <div id="lblCatTitle" class="panel-title">Core World</div>
+                    <div id="lblCatSub" class="panel-sub">Gamemode, difficulty, generator &amp; seed</div>
+                  </div>
+                  <span id="lblCatMeta" class="wt-chip">CORE</span>
+                </div>
+                <div id="workbenchControls"></div>
+                <div id="workbenchNavFooter" class="row-between" style="padding-top:14px;margin-top:10px;border-top:1px solid var(--border);"></div>
+              </div>
+            </div>
+
+            <div class="col-4 sticky-col">
+              <div class="wt-panel panel-pad stack-sm">
+                <div class="row-gap" style="flex-wrap:nowrap;">
+                  <canvas id="summaryIconCanvas" width="16" height="16" class="pixelated" style="width:34px;height:34px;border-radius:5px;border:1px solid var(--border);flex-shrink:0;"></canvas>
+                  <div style="min-width:0;">
+                    <div id="sumTitle" style="font-size:14px;font-weight:600;" class="truncate">My Survival World</div>
+                    <div id="sumHost" class="mono muted truncate" style="font-size:11.5px;">Dedicated port allocated on create</div>
+                  </div>
+                </div>
+                <div id="sumLedger" class="ledger"></div>
+                <div>
+                  <div class="subtle" style="font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:4px;">Active Overrides</div>
+                  <div id="sumOverridesCopy" class="muted" style="font-size:12px;">Standard Vanilla 26.3 defaults.</div>
+                </div>
+                <div id="createErrBox" class="badge st-danger hidden" style="white-space:normal;padding:8px 10px;"></div>
+                <div id="turnstileWidgetBox" class="hidden" style="display:flex;justify-content:center;margin:4px 0;"></div>
+                <button type="button" id="btnCreateSubmit" class="mc-btn" style="width:100%;padding:9px 14px;" onclick="submitWorkbench()">Create World</button>
+                <div id="submitHint" class="subtle" style="font-size:11.5px;text-align:center;">Ownership is stored in this browser's session cookie.</div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- PAGE 3: CONNECT & SHARE HANDOFF                                    -->
+      <!-- ================================================================== -->
+      <section id="page-launch" class="page-view hidden">
+        <div class="stack">
+          <div class="wt-panel panel-pad">
+            <div class="row-between">
+              <div class="row-gap" style="gap:12px;">
+                <canvas id="launchIconCanvas" width="16" height="16" class="pixelated" style="width:38px;height:38px;border-radius:6px;border:1px solid var(--border);"></canvas>
+                <div>
+                  <div class="row-gap">
+                    <h2 id="launchName" style="font-size:15.5px;font-weight:600;margin:0;">Select a World</h2>
+                    <span id="launchVersionBadge" class="badge mono">MC 26.3</span>
+                    <span id="launchStatusBadge" class="badge st-info">Sleeping</span>
+                    <span id="launchPrivacyBadge" class="badge st-warn">Private</span>
+                  </div>
+                  <div id="launchMetaLine" class="muted" style="font-size:12px;margin-top:2px;">—</div>
+                  <div id="launchDescLine" class="world-desc-line hidden" style="margin-top:6px;"></div>
+                </div>
+              </div>
+              <div class="row-gap">
+                <select id="launchWorldSelect" class="mc-input" style="width:auto;min-width:190px;" onchange="selectLaunchWorld(this.value)"></select>
+                <button type="button" id="launchWakeBtn" class="mc-btn ok" onclick="wakeSelectedLaunchWorld()">Start / Wake</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-12">
+            <div class="col-6 wt-panel panel-pad stack-sm">
+              <div id="launchJoinTitle" class="panel-title">Join in Minecraft Java 26.3</div>
+              <div class="wt-inset" style="padding:12px 14px;">
+                <div class="subtle" style="font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Server Address</div>
+                <div class="row-between" style="margin-top:6px;">
+                  <code id="javaAddrCode" class="mono" style="font-size:15px;font-weight:700;color:var(--accent-fg);">—</code>
+                  <button type="button" class="mc-btn btn-sm" onclick="copyLaunchAddr()">Copy Address</button>
+                </div>
+                <div class="muted" style="font-size:11.5px;margin-top:6px;">
+                  Direct port fallback: <code id="javaDirectCode" class="mono" style="cursor:pointer;color:var(--fg);" onclick="copyDirectAddr()">—</code>
+                </div>
+              </div>
+              <div class="mc-server-slot">
+                <canvas id="mcSlotIconCanvas" width="16" height="16" class="pixelated" style="width:40px;height:40px;border-radius:4px;border:1px solid #2e2e36;flex-shrink:0;"></canvas>
+                <div style="flex:1;min-width:0;">
+                  <div class="row-between"><strong id="mcSlotTitle" style="font-size:13px;">World</strong><span id="mcSlotPlayers" style="font-size:11.5px;color:#a1a1aa;">0/20</span></div>
+                  <div id="mcSlotMotd1" style="font-size:11.5px;color:#d4d4d8;" class="truncate">Mauve · Paper 26.3</div>
+                  <div id="mcSlotMotd2" style="font-size:11px;color:#71717a;" class="truncate">Wakes automatically when you connect</div>
+                </div>
+              </div>
+              <div class="row-gap" style="margin-top:4px;">
+                <a id="launchCompanionLink" class="mc-btn" href="/companion">Open Field Book</a>
+                <button type="button" id="launchConsoleBtn" class="mc-btn-secondary hidden" onclick="consoleSelectedLaunchWorld()">Console</button>
+                <button type="button" id="launchEditBtn" class="mc-btn-secondary hidden" onclick="editSelectedLaunchWorld()">Edit Settings</button>
+                <a id="launchBackupLink" class="mc-btn-secondary hidden" href="#">Download .zip</a>
+              </div>
+            </div>
+
+            <div class="col-6 wt-panel panel-pad stack-sm">
+              <div class="row-between">
+                <div class="panel-title">Share Invite</div>
+                <button type="button" class="mc-btn-secondary btn-sm" onclick="copyDiscordSnippet()">Copy Invite</button>
+              </div>
+              <pre id="discordPreview" class="wt-inset mono" style="padding:12px;font-size:11.5px;white-space:pre-wrap;color:var(--muted);"></pre>
+              <div id="launchRulesGrid" class="launch-rules-grid"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="site-footer">
+        Mauve Worlds &middot; Paper 1.18+ + Browser WASM Offload &middot;
+        <a href="/companion">Field Book</a> &middot; <a href="/">Worlds</a> &middot; <a href="/stats">Stats</a> &middot; <a href="/admin">Admin</a> &middot;
+        Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
+      </div>
+    </div>
+  </main>
+
+  <div id="toastEl" class="toast hidden"></div>
+
+  <script>
+    const CURATED_QUICK_PICKS = new Set([
+      "26.3", "26.1.2", "1.21.11", "1.21.5", "1.21.1", "1.20.6", "1.20.4", "1.19.4", "1.18.2"
+    ]);
+    const DEFAULT_VERSION_CATALOG = [
+      { id: "26.3",    label: "Latest · Native Fast-Path", era: "native",    recommended: true,  quick_pick: true,  installed: true,  bundle_ready: true,  ready: true },
+      { id: "26.2",    label: "26.2 · Universal",          era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false },
+      { id: "26.1.2",  label: "26.1 Drop · Universal",     era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false },
+      { id: "1.21.11", label: "1.21.11 · Universal",       era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false },
+      { id: "1.21.8",  label: "1.21.8 · Universal",        era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false },
+      { id: "1.21.5",  label: "Spring to Life",            era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false },
+      { id: "1.21.4",  label: "The Garden Awakens",        era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false },
+      { id: "1.21.1",  label: "Tricky Trials · Popular",   era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false },
+      { id: "1.20.6",  label: "Armored Paws",              era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false },
+      { id: "1.20.4",  label: "Trails & Tales · Popular",  era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false },
+      { id: "1.20.1",  label: "Trails & Tales · Classic",  era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false },
+      { id: "1.19.4",  label: "The Wild Update",           era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false },
+      { id: "1.18.2",  label: "Caves & Cliffs II",         era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false }
+    ];
+
+    const VANILLA_DEFAULTS = {
+      name: "My Survival World",
+      mcVersion: "26.3",
+      customVersionMode: false,
+      gamemode: "survival",
+      difficulty: "normal",
+      levelType: "normal",
+      seed: "",
+      hardcore: false,
+      generateStructures: true,
+      allowNether: true,
+      renderDistance: 12,
+      maxPlayers: 20,
+      accessMode: "open",
+      allowlistText: "",
+      pvp: true,
+      keepInventory: false,
+      doImmediateRespawn: false,
+      naturalRegeneration: true,
+      fallDamage: true,
+      fireDamage: true,
+      drowningDamage: true,
+      freezeDamage: true,
+      locatorBar: true,
+      playersSleepingPercentage: "100",
+      worldBorder: "unlimited",
+      doMobSpawning: true,
+      mobGriefing: true,
+      doInsomnia: true,
+      doDaylightCycle: true,
+      doWeatherCycle: true,
+      doFireTick: true,
+      tntExplodes: true,
+      randomTickSpeed: "3",
+      privacy: "private",
+      motd: "",
+      description: "",
+      commandBlocks: false,
+      announceAdvancements: true,
+      showDeathMessages: true,
+      reducedDebugInfo: false,
+      autoWake: false
+    };
+
+    const CONFIG_CATEGORIES = [
+      { id: "core", title: "1. Core World", sub: "Game version, gamemode, difficulty, generator & seed", meta: "CORE" },
+      { id: "gameplay", title: "2. Combat & Rules", sub: "PvP, Keep Inventory, Sleep %, Border", meta: "RULES" },
+      { id: "world", title: "3. Mobs & Sky", sub: "Mob spawning, griefing, daylight, TNT", meta: "WORLD" },
+      { id: "access", title: "4. Privacy & MOTD", sub: "Private vs public portal listing", meta: "ACCESS" }
+    ];
+    const CONSOLE_CATEGORY = {
+      id: "console",
+      title: "5. Console",
+      sub: "Run live Minecraft commands & inspect output",
+      meta: "CMD"
+    };
+    function activeConfigCategories() {
+      return app.editingWorldId ? [...CONFIG_CATEGORIES, CONSOLE_CATEGORY] : CONFIG_CATEGORIES;
+    }
+
+    const SAMPLE_SEEDS = [
+      { label: "Cherry Meadow", val: "424242" },
+      { label: "Mountain Ring", val: "-165432891" },
+      { label: "Coastal Island", val: "88442211" },
+      { label: "Random", val: "" }
+    ];
+
+    const PRIVACY_OPTIONS = [
+      { id: "private", name: "Private (Recommended)", desc: "Visible only in your My Worlds tab (this browser session). Never shown in the Public Worlds directory." },
+      { id: "public", name: "Public (Listed in Public Worlds)", desc: "Visible in the full searchable Public Worlds directory so anyone visiting the portal can discover and join it." }
+    ];
+
+    const draft = { ...VANILLA_DEFAULTS };
+    const app = {
+      page: "hub",
+      configCat: "core",
+      worlds: [],        // My Worlds (strictly scope=mine, or all host worlds if adminShowAll)
+      publicWorlds: [],  // Current page of Public Worlds (strictly scope=public)
+      worldsById: {},    // Lookup cache across both lists for Connect & Share / Edit / Console
+      versions: DEFAULT_VERSION_CATALOG.map((v) => ({ ...v })),
+      versionsApiAvailable: false,
+      allowVersionDownload: true,
+      launchWorldId: "",
+      editingWorldId: "",
+      publicHost: window.location.hostname || "127.0.0.1",
+      maxWorldsPerUser: 12,
+      maxTotalWorlds: 500,
+      myWorldCount: 0,
+      myPrivateCount: 0,
+      myPublicCount: 0,
+      totalWorlds: 0,
+      publicTotalCount: 0,
+      publicLiveCount: 0,
+      publicPlayersCount: 0,
+      myPrivacyFilter: "all", // "all" | "private" | "public"
+      pubQuery: "",
+      pubStatus: "all",       // "all" | "live" | "sleeping"
+      pubSort: "active",      // "active" | "newest" | "name"
+      pubPage: 1,
+      pubPageSize: 12,
+      pubTotalMatched: 0,
+      pubTotalPages: 1,
+      pubLoadedOnce: false,
+      isAdminOwner: false,
+      adminShowAll: false,
+      csrfToken: "",
+      csrfLoaded: false,
+      loadMySeq: 0,
+      loadPubSeq: 0,
+      consoleLogs: {},
+      consoleHistory: [],
+      consoleHistIdx: -1,
+      consoleBusy: false
+    };
+
+    const esc = MauveUI.escapeHtml;
+
+    async function safeJson(res) {
+      return res.json().catch(() => ({ ok: false, error: `Server returned HTTP ${res.status}` }));
+    }
+
+    async function ensureAdminCsrf() {
+      if (app.csrfLoaded) return app.csrfToken;
+      app.csrfLoaded = true;
+      try {
+        const res = await fetch("/api/auth/me", { credentials: "same-origin" });
+        if (res.ok) {
+          const d = await safeJson(res);
+          if (d && d.authenticated && d.csrfToken) {
+            app.csrfToken = d.csrfToken;
+          }
+        }
+      } catch (_) {}
+      return app.csrfToken;
+    }
+
+    async function mutationHeaders() {
+      const headers = { "Content-Type": "application/json" };
+      if (app.isAdminOwner && !app.csrfToken) await ensureAdminCsrf();
+      if (app.csrfToken) headers["X-Mauve-CSRF"] = app.csrfToken;
+      return headers;
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toastEl");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
+    }
+
+    function copyText(text, toastMsg) {
+      MauveUI.copyToClipboard(text,
+        () => showToast(toastMsg || `Copied: ${text}`),
+        () => showToast("Clipboard blocked by browser (plain HTTP). Copy manually."));
+    }
+
+    async function downloadWorldBackup(id) {
+      try {
+        showToast("Preparing world backup...");
+        const res = await fetch(`/api/worlds/backup?id=${encodeURIComponent(id)}`, { credentials: "same-origin" });
+        if (!res.ok) {
+          const d = await safeJson(res);
+          showToast(d?.error || `Backup download failed (HTTP ${res.status})`);
+          return;
+        }
+        const blob = await res.blob();
+        const cd = res.headers.get("content-disposition") || "";
+        const m = /filename="?([^";\n]+)"?/i.exec(cd);
+        const fname = (m && m[1]) ? m[1] : `${id}-backup.zip`;
+        const objUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = objUrl;
+        a.download = fname;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
+        showToast(`Downloaded ${fname}`);
+      } catch (e) {
+        showToast(`Backup download failed: ${e.message || e}`);
+      }
+    }
+
+    async function copyRecoveryKey(id) {
+      try {
+        const res = await fetch(`/api/worlds/recovery-key?id=${encodeURIComponent(id)}`, { credentials: "same-origin" });
+        const d = await safeJson(res);
+        if (!res.ok || !d || !d.ok || !d.recovery_key) {
+          showToast(d?.error || "Could not load recovery key");
+          return;
+        }
+        MauveUI.copyToClipboard(d.recovery_key,
+          () => showToast("Copied World Recovery Key! Save it somewhere safe to recover on any browser."),
+          () => window.prompt("Save this World Recovery Key somewhere safe:", d.recovery_key));
+      } catch (e) {
+        showToast(`Failed to load recovery key: ${e.message || e}`);
+      }
+    }
+
+    async function claimWorldPrompt() {
+      const raw = window.prompt("Enter your World Recovery Key (format: world-id:token) to restore management access on this browser:");
+      if (!raw || !raw.trim()) return;
+      try {
+        const res = await fetch("/api/worlds/claim", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ recovery_key: raw.trim() }),
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d || !d.ok) {
+          showToast(d?.error || "Could not claim world");
+          return;
+        }
+        showToast(`Recovered ownership of '${d.display_name || d.id}'!`);
+        await loadMyWorlds();
+      } catch (e) {
+        showToast(`Recovery failed: ${e.message || e}`);
+      }
+    }
+
+    function drawPixelIcon(canvas, kind) {
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, 16, 16);
+      const px = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+      if (kind === "hardcore") {
+        px(0, 0, 16, 16, "#2c0b14");
+        px(2, 4, 4, 4, "#ef4444"); px(10, 4, 4, 4, "#ef4444");
+        px(2, 6, 12, 4, "#dc2626"); px(4, 10, 8, 2, "#b91c1c"); px(6, 12, 4, 2, "#991b1b");
+        px(3, 5, 2, 2, "#fca5a5");
+      } else if (kind === "creative") {
+        px(0, 0, 16, 16, "#1e3a5f");
+        px(2, 2, 12, 12, "#38bdf8"); px(4, 4, 8, 8, "#7dd3fc"); px(6, 6, 4, 4, "#e0f2fe");
+      } else {
+        px(0, 0, 16, 16, "#5b3f29"); px(0, 0, 16, 5, "#4c9a2a");
+        px(2, 5, 3, 2, "#4c9a2a"); px(8, 5, 4, 2, "#3f8222"); px(13, 5, 3, 1, "#4c9a2a");
+        px(2, 1, 3, 2, "#6ec244"); px(10, 2, 3, 2, "#6ec244");
+        px(3, 9, 2, 2, "#735338"); px(10, 11, 3, 2, "#47301e"); px(6, 13, 2, 2, "#735338");
+      }
+    }
+
+    // Animated Storybook Overworld Diorama (warm pastel paper palette)
+    let dioramaTick = 0;
+    function drawDiorama() {
+      const c = document.getElementById("dioramaCanvas");
+      if (!c) return;
+      const ctx = c.getContext("2d");
+      ctx.imageSmoothingEnabled = false;
+      const W = 320, H = 160;
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      if (draft.hardcore) { sky.addColorStop(0, "#4c1d30"); sky.addColorStop(1, "#c46c7b"); }
+      else if (!draft.doDaylightCycle) { sky.addColorStop(0, "#7ea9cf"); sky.addColorStop(1, "#efe4d2"); }
+      else { sky.addColorStop(0, "#8f6b94"); sky.addColorStop(0.58, "#d8b4cc"); sky.addColorStop(1, "#f7e9d3"); }
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+
+      // Sun
+      ctx.fillStyle = draft.hardcore ? "#fca5a5" : "#fbe29b";
+      const sunY = draft.doDaylightCycle ? 18 + Math.sin(dioramaTick * 0.02) * 7 : 16;
+      ctx.fillRect(256, Math.round(sunY), 20, 20);
+
+      // Clouds
+      ctx.fillStyle = "rgba(255,253,247,0.82)";
+      const shift = (dioramaTick * 0.45) % (W + 80);
+      ctx.fillRect(Math.round((shift) - 60), 22, 46, 9);
+      ctx.fillRect(Math.round(((shift + 170) % (W + 80)) - 60), 38, 38, 8);
+
+      // Terrain silhouette
+      const step = 8;
+      for (let x = 0; x < W; x += step) {
+        let h;
+        if (draft.levelType === "flat") h = 44;
+        else if (draft.levelType === "amplified") h = 44 + Math.round(Math.sin(x * 0.045) * 32 + Math.cos(x * 0.09) * 18);
+        else if (draft.levelType === "large_biomes") h = 50 + Math.round(Math.sin(x * 0.014) * 16);
+        else h = 48 + Math.round(Math.sin(x * 0.032) * 18 + Math.cos(x * 0.07) * 7);
+        const yTop = H - Math.max(24, Math.min(118, h));
+        ctx.fillStyle = draft.hardcore ? "#7c8f4a" : "#6ea16f";
+        ctx.fillRect(x, yTop, step, 6);
+        ctx.fillStyle = "#8a6d56";
+        ctx.fillRect(x, yTop + 6, step, 14);
+        ctx.fillStyle = "#625c6b";
+        ctx.fillRect(x, yTop + 20, step, H - (yTop + 20));
+      }
+
+      // Structures (Cherry Tree & Cozy Cottage)
+      if (draft.generateStructures) {
+        const ty = draft.levelType === "flat" ? H - 44 : H - 56;
+        ctx.fillStyle = "#6b4b3e"; ctx.fillRect(46, ty - 22, 6, 22);
+        ctx.fillStyle = "#d99ec2"; ctx.fillRect(36, ty - 36, 26, 16);
+        ctx.fillStyle = "#e8bdd8"; ctx.fillRect(40, ty - 38, 16, 6);
+        ctx.fillStyle = "#a37b5c"; ctx.fillRect(190, ty - 20, 28, 20);
+        ctx.fillStyle = "#7c496b"; ctx.fillRect(186, ty - 25, 36, 6);
+        ctx.fillStyle = "#fbe29b"; ctx.fillRect(196, ty - 14, 5, 5);
+        ctx.fillRect(208, ty - 14, 5, 5);
+      }
+
+      // Hardcore Hearts
+      if (draft.hardcore) {
+        ctx.fillStyle = "#ef4444";
+        for (let i = 0; i < 6; i++) ctx.fillRect(12 + i * 11, 12, 8, 7);
+      }
+      dioramaTick++;
+    }
+    const prefersReducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setInterval(() => {
+      if (app.page === "create" && !document.hidden && !prefersReducedMotion()) drawDiorama();
+    }, 90);
+
+    function openCreateWithPrivacy(priv) {
+      app.editingWorldId = "";
+      Object.assign(draft, VANILLA_DEFAULTS);
+      draft.privacy = priv === "public" ? "public" : "private";
+      draft.slug = makeSlug();
+      app.configCat = "core";
+      goPage("create");
+    }
+
+    function goPage(p, keepEdit = false) {
+      if (p === "create" && !keepEdit && app.editingWorldId) {
+        app.editingWorldId = "";
+        Object.assign(draft, VANILLA_DEFAULTS);
+        draft.slug = makeSlug();
+        if (app.configCat === "console") app.configCat = "core";
+      }
+      if (p !== "create") {
+        app.editingWorldId = "";
+        if (app.configCat === "console") app.configCat = "core";
+      }
+      app.page = p;
+      document.querySelectorAll(".page-view").forEach((el) => el.classList.add("hidden"));
+      const targetPage = document.getElementById("page-" + p);
+      if (targetPage) targetPage.classList.remove("hidden");
+      document.querySelectorAll("[data-nav]").forEach((b) => b.classList.toggle("active", b.dataset.nav === p));
+      if (p === "hub") {
+        renderWorlds();
+        loadMyWorlds();
+      } else if (p === "public") {
+        renderPublicWorlds();
+        loadPublicWorlds();
+      } else if (p === "create") {
+        renderCreatePage();
+        drawDiorama();
+      } else if (p === "launch") {
+        renderLaunchPage();
+      }
+    }
+
+    function cancelEditWorld() { app.editingWorldId = ""; if (app.configCat === "console") app.configCat = "core"; goPage("hub"); }
+
+    async function openEditWorld(id, initialCat = "core") {
+      try {
+        const res = await fetch(`/api/worlds/config?id=${encodeURIComponent(id)}`, { credentials: "same-origin" });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Could not load world settings");
+        const c = d.config || {};
+        const r = c.rules || {};
+        Object.assign(draft, VANILLA_DEFAULTS, {
+          name: c.display_name || c.id || "My World",
+          mcVersion: c.mc_version || "26.3",
+          customVersionMode: false,
+          slug: c.slug || makeSlug(),
+          gamemode: c.gamemode || "survival",
+          difficulty: c.difficulty || "normal",
+          levelType: c.level_type || "normal",
+          hardcore: !!c.hardcore,
+          generateStructures: c.generate_structures !== false,
+          allowNether: !!c.allow_nether,
+          renderDistance: Number(c.render_distance) || 12,
+          maxPlayers: Number(c.max_players) || 20,
+          accessMode: c.access_mode || "open",
+          allowlistText: Array.isArray(c.allowlist) ? c.allowlist.join(", ") : "",
+          pvp: c.pvp !== false,
+          keepInventory: !!c.keep_inventory,
+          doImmediateRespawn: !!r.doImmediateRespawn,
+          naturalRegeneration: r.naturalRegeneration !== false,
+          fallDamage: r.fallDamage !== false,
+          fireDamage: r.fireDamage !== false,
+          drowningDamage: r.drowningDamage !== false,
+          freezeDamage: r.freezeDamage !== false,
+          locatorBar: r.locatorBar !== false,
+          playersSleepingPercentage: String(r.playersSleepingPercentage ?? 100),
+          worldBorder: (Number(r.worldBorder) > 0) ? String(r.worldBorder) : "unlimited",
+          doMobSpawning: r.doMobSpawning !== false,
+          mobGriefing: r.mobGriefing !== false,
+          doInsomnia: r.doInsomnia !== false,
+          doDaylightCycle: r.doDaylightCycle !== false,
+          doWeatherCycle: r.doWeatherCycle !== false,
+          doFireTick: r.doFireTick !== false,
+          tntExplodes: r.tntExplodes !== false,
+          randomTickSpeed: String(r.randomTickSpeed ?? 3),
+          privacy: c.public_listed ? "public" : "private",
+          motd: c.motd || "",
+          description: c.description || "",
+          commandBlocks: !!r.commandBlocks,
+          announceAdvancements: r.announceAdvancements !== false,
+          showDeathMessages: r.showDeathMessages !== false,
+          reducedDebugInfo: !!r.reducedDebugInfo
+        });
+        app.editingWorldId = id;
+        app.configCat = initialCat || "core";
+        goPage("create", true);
+        if (app.configCat === "console") {
+          setTimeout(() => document.getElementById("worldConsoleInput")?.focus(), 40);
+        }
+      } catch (e) { showToast(e.message); }
+    }
+
+    // =========================================================================
+    // SHARED WORLD CARD RENDERER + MY WORLDS & PUBLIC WORLDS DIRECTORIES
+    // =========================================================================
+    function indexWorldRecords(list) {
+      for (const w of (list || [])) {
+        if (w && w.id) app.worldsById[w.id] = w;
+      }
+    }
+
+    function syncTopQuotaAndNavBadges() {
+      const myCnt = app.myWorldCount || 0;
+      const cap = app.maxWorldsPerUser || 12;
+      const capEl = document.getElementById("capacityBadge");
+      if (capEl) {
+        capEl.textContent = `${myCnt} / ${cap} your worlds`;
+        capEl.className = (!app.isAdminOwner && myCnt >= cap) ? "badge st-warn" : "badge muted";
+      }
+      const myPill = document.getElementById("navMyCount");
+      if (myPill) myPill.textContent = String(myCnt);
+      const pubPill = document.getElementById("navPublicCount");
+      if (pubPill) pubPill.textContent = String(app.publicTotalCount || 0);
+      const hubLim = document.getElementById("hubQuotaLimit");
+      if (hubLim) hubLim.textContent = String(cap);
+      const quotaBanner = document.getElementById("myQuotaBanner");
+      if (quotaBanner) {
+        const atCap = !app.isAdminOwner && myCnt >= cap;
+        quotaBanner.classList.toggle("hidden", !atCap);
+        const qt = document.getElementById("myQuotaBannerText");
+        if (qt) qt.textContent = `You've reached your limit of ${cap} worlds (${myCnt}/${cap}). Delete an unused world to create another, or browse Public Worlds.`;
+      }
+      const filterBtns = document.querySelectorAll("#myPrivacyFilterGroup button[data-my-privacy]");
+      filterBtns.forEach((b) => {
+        const k = b.dataset.myPrivacy;
+        b.classList.toggle("active", k === app.myPrivacyFilter);
+        if (k === "all") b.textContent = `All Mine (${myCnt})`;
+        else if (k === "private") b.textContent = `Private (${app.myPrivateCount || 0})`;
+        else if (k === "public") b.textContent = `My Public (${app.myPublicCount || 0})`;
+      });
+    }
+
+    function renderWorldCardHtml(w, opts = {}) {
+      const inPublic = Boolean(opts.inPublic);
+      const mcVer = w.mc_version || "26.3";
+      const isQueued = Boolean(w.queued && w.status === "sleeping");
+      const statusCls = w.status === "live" ? "st-live" : ((w.status === "starting" || isQueued) ? "st-warn" : "st-info");
+      const statusLbl = w.status === "live"
+        ? `Awake · ${w.online_players || 0}/${w.max_players || 20}p`
+        : (w.status === "starting"
+          ? "Waking..."
+          : (isQueued ? `Queued #${w.queue_position || 1} (~${w.queue_eta_secs || 18}s)` : "Napping"));
+      const prepTag = w.version_preparing ? `<span class="badge st-warn">${esc(w.version_stage || ("Preparing " + mcVer + "..."))}</span>` : "";
+      const archTag = w.archived ? `<span class="badge st-info" title="Cold-archived on disk; automatically restores when woken">Archived</span>` : "";
+      const iconKind = w.hardcore ? "hardcore" : (w.gamemode === "creative" ? "creative" : "custom");
+      const ownerTag = w.owned ? `<span class="badge st-live">Yours</span>` : (inPublic ? "" : `<span class="badge">Public</span>`);
+      const privTag = inPublic
+        ? `<span class="badge st-info">Public</span>`
+        : (w.is_private ? `<span class="badge st-warn">Private</span>` : `<span class="badge st-info">Public</span>`);
+      const moodDoodle = MauveUI.doodleSvg(w.status === "live" ? "torch" : "moon", "doodle-sm");
+      const descText = (w.description || "").trim();
+      const motdText = (w.motd || "").trim();
+      const blurbHtml = descText
+        ? `<div class="world-desc-line">${esc(descText)}</div>`
+        : (motdText ? `<div class="world-motd-line" title="${esc(motdText)}">${esc(motdText)}</div>` : "");
+
+      return `
+        <div class="world-card">
+          <div class="row-between" style="gap:12px;">
+            <div class="row-gap" style="gap:12px;min-width:0;">
+              <canvas data-wicon="${iconKind}" width="16" height="16" class="pixelated" style="width:38px;height:38px;border-radius:8px;border:1.5px solid var(--border);flex-shrink:0;"></canvas>
+              <div style="min-width:0;">
+                <div class="row-gap" style="gap:6px;">
+                  <strong class="hand-title" style="font-size:15.5px;font-weight:700;">${esc(w.display_name || w.id)}</strong>
+                  <span class="badge mono">MC ${esc(mcVer)}</span>
+                  <span class="badge ${statusCls}">${statusLbl}</span>
+                  ${prepTag}
+                  ${archTag}
+                  ${ownerTag}
+                  ${privTag}
+                </div>
+                <div class="muted" style="font-size:12px;margin-top:3px;text-transform:capitalize;">
+                  ${esc(w.hardcore ? "Hardcore" : w.gamemode)} &middot; ${esc(w.difficulty)} &middot; ${esc((w.level_type || "normal").replace("_", " "))} &middot; ${w.render_distance || 12}ch horizon
+                </div>
+                ${blurbHtml}
+              </div>
+            </div>
+
+            <div class="row-gap">
+              <span aria-hidden="true">${moodDoodle}</span>
+              <button type="button" class="ip-chip" data-action="copy-ip" data-ip="${esc(w.join_ip)}">
+                ${MauveUI.iconSvg("copy", "ico-sm")}
+                <span>${esc(w.join_ip)}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="row-between" style="margin-top:12px;padding-top:11px;border-top:1.5px dashed var(--border);">
+            <div class="row-gap">
+              ${isQueued
+                ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="leave-queue" data-id="${esc(w.id)}">Cancel Queue</button>`
+                : (w.status === "sleeping"
+                  ? `<button type="button" class="mc-btn ok btn-sm" data-action="wake" data-id="${esc(w.id)}">${MauveUI.iconSvg("play", "ico-sm")} Wake</button>`
+                  : (w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="stop" data-id="${esc(w.id)}">${MauveUI.iconSvg("stop", "ico-sm")} Sleep</button>` : ""))}
+              <button type="button" class="mc-btn-secondary btn-sm" data-action="launch" data-id="${esc(w.id)}">Connect &amp; Share</button>
+              <a class="mc-btn btn-sm" href="/?world=${encodeURIComponent(w.id)}">Field Book</a>
+            </div>
+            <div class="row-gap">
+              ${app.isAdminOwner ? `<a class="mc-btn-secondary btn-sm" href="/stats?world=${encodeURIComponent(w.id)}">Stats</a>` : ""}
+              ${app.isAdminOwner ? `<a class="mc-btn-secondary btn-sm" href="/admin?world=${encodeURIComponent(w.id)}">Admin</a>` : ""}
+              ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="edit-console" data-id="${esc(w.id)}">${MauveUI.iconSvg("terminal", "ico-sm")} Console</button>` : ""}
+              ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="edit-core" data-id="${esc(w.id)}">${MauveUI.iconSvg("settings", "ico-sm")} Settings</button>` : ""}
+              ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="recovery-key" data-id="${esc(w.id)}" title="Copy secret Recovery Key to restore ownership if cookies are cleared or on another device">${MauveUI.iconSvg("link", "ico-sm")} Key</button>` : ""}
+              ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="backup" data-id="${esc(w.id)}">${MauveUI.iconSvg("download", "ico-sm")} Backup</button>` : ""}
+              ${w.owned ? `<button type="button" class="mc-btn danger btn-sm" data-action="delete" data-id="${esc(w.id)}" data-name="${esc(w.display_name || w.id)}">Delete</button>` : ""}
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function renderWorlds() {
+      syncTopQuotaAndNavBadges();
+      const wrap = document.getElementById("worldsListWrap");
+      const list = app.worlds || [];
+      const adminBtn = document.getElementById("adminShowAllBtn");
+      if (adminBtn) {
+        adminBtn.classList.toggle("hidden", !app.isAdminOwner);
+        adminBtn.textContent = app.adminShowAll ? "Showing All Host Worlds" : `Show All Host Worlds (${app.totalWorlds || 0})`;
+      }
+      const headEl = document.getElementById("myWorldsHeading");
+      if (headEl) headEl.textContent = app.adminShowAll ? `All Host Worlds (${list.length})` : "Your Worlds";
+      const subEl = document.getElementById("worldsSubtitle");
+      if (subEl) {
+        subEl.textContent = app.adminShowAll
+          ? `Admin view: showing all ${app.totalWorlds || 0} private and public worlds across every user on this host.`
+          : "Private worlds are visible only to this browser session and never appear in Public Worlds.";
+      }
+
+      if (!list.length) {
+        const isFiltered = app.myPrivacyFilter !== "all";
+        wrap.innerHTML = `
+          <div class="wt-panel panel-pad" style="text-align:center;padding:34px 20px;">
+            <div style="font-size:14.5px;font-weight:600;margin-bottom:6px;">${isFiltered ? `No ${app.myPrivacyFilter} worlds yet` : "You haven't created any worlds yet"}</div>
+            <div class="muted" style="font-size:12.5px;max-width:460px;margin:0 auto 16px;">
+              ${isFiltered
+                ? "Switch the filter above to view your other worlds, or create a new one."
+                : `Create up to ${app.maxWorldsPerUser || 12} private or public Minecraft 1.18+ through 26.3 worlds, or explore ${app.publicTotalCount || 0} public community world${app.publicTotalCount === 1 ? "" : "s"}.`}
+            </div>
+            <div class="row-gap" style="justify-content:center;">
+              <button type="button" class="mc-btn" style="padding:8px 18px;" onclick="openCreateWithPrivacy('${app.myPrivacyFilter === "public" ? "public" : "private"}')">${MauveUI.iconSvg("plus")} New World</button>
+              <button type="button" class="mc-btn-secondary" style="padding:8px 16px;" onclick="goPage('public')">Browse Public Worlds (${app.publicTotalCount || 0})</button>
+            </div>
+          </div>`;
+        return;
+      }
+
+      wrap.innerHTML = list.map((w) => renderWorldCardHtml(w, { inPublic: false })).join("");
+      wrap.querySelectorAll("canvas[data-wicon]").forEach((c) => drawPixelIcon(c, c.dataset.wicon));
+    }
+
+    function setMyPrivacyFilter(mode) {
+      app.myPrivacyFilter = mode;
+      loadMyWorlds();
+    }
+
+    // =========================================================================
+    // PAGE 1B: FULL PUBLIC WORLDS DIRECTORY (SEARCH + PAGINATION)
+    // =========================================================================
+    function buildPageList(cur, total) {
+      if (total <= 7) {
+        const out = [];
+        for (let i = 1; i <= total; i++) out.push(i);
+        return out;
+      }
+      const out = [1];
+      const left = Math.max(2, cur - 1);
+      const right = Math.min(total - 1, cur + 1);
+      if (left > 2) out.push("...");
+      for (let i = left; i <= right; i++) out.push(i);
+      if (right < total - 1) out.push("...");
+      out.push(total);
+      return out;
+    }
+
+    function renderPublicWorlds() {
+      syncTopQuotaAndNavBadges();
+      const wrap = document.getElementById("publicWorldsListWrap");
+      const pgBar = document.getElementById("publicPaginationBar");
+      const pgSum = document.getElementById("publicPageSummary");
+      const pgBtns = document.getElementById("publicPageButtons");
+      const liveB = document.getElementById("publicLiveBadge");
+      const plB = document.getElementById("publicPlayersBadge");
+      const subEl = document.getElementById("publicDirSubtitle");
+      const clrBtn = document.getElementById("btnPublicSearchClear");
+
+      if (liveB) liveB.textContent = `${app.publicLiveCount || 0} awake`;
+      if (plB) plB.textContent = `${app.publicPlayersCount || 0} player${app.publicPlayersCount === 1 ? "" : "s"}`;
+      if (subEl) {
+        subEl.textContent = `${app.publicTotalCount || 0} public world${app.publicTotalCount === 1 ? "" : "s"} listed across the community. Private worlds are strictly excluded from this directory.`;
+      }
+      if (clrBtn) clrBtn.style.display = app.pubQuery ? "inline-flex" : "none";
+
+      document.querySelectorAll("#publicStatusGroup button[data-pub-status]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.pubStatus === app.pubStatus);
+      });
+      const sortSel = document.getElementById("publicSortSelect");
+      if (sortSel && sortSel.value !== app.pubSort) sortSel.value = app.pubSort;
+      const psSel = document.getElementById("publicPageSizeSelect");
+      if (psSel && Number(psSel.value) !== app.pubPageSize) psSel.value = String(app.pubPageSize);
+
+      const list = app.publicWorlds || [];
+      if (!app.pubLoadedOnce && !list.length) {
+        wrap.innerHTML = `<div class="wt-panel panel-pad muted" style="text-align:center;padding:28px 18px;">Loading public worlds...</div>`;
+        if (pgBar) pgBar.classList.add("hidden");
+        return;
+      }
+
+      if (!list.length) {
+        const hasFilters = Boolean(app.pubQuery || app.pubStatus !== "all");
+        wrap.innerHTML = `
+          <div class="wt-panel panel-pad" style="text-align:center;padding:34px 20px;">
+            <div style="font-size:14.5px;font-weight:600;margin-bottom:6px;">${hasFilters ? "No matching public worlds" : "No public worlds listed yet"}</div>
+            <div class="muted" style="font-size:12.5px;max-width:460px;margin:0 auto 16px;">
+              ${hasFilters
+                ? `Nothing matched${app.pubQuery ? ` "${esc(app.pubQuery)}"` : ""}${app.pubStatus !== "all" ? ` (${esc(app.pubStatus)})` : ""}. Try a different search or clear filters.`
+                : "Create a world and set Portal Visibility to Public so anyone visiting can discover and join it."}
+            </div>
+            <div class="row-gap" style="justify-content:center;">
+              ${hasFilters
+                ? `<button type="button" class="mc-btn-secondary" style="padding:8px 16px;" onclick="clearPublicFilters()">Clear Search &amp; Filters</button>`
+                : `<button type="button" class="mc-btn" style="padding:8px 18px;" onclick="openCreateWithPrivacy('public')">${MauveUI.iconSvg("plus")} Create First Public World</button>`}
+            </div>
+          </div>`;
+        if (pgBar) pgBar.classList.add("hidden");
+        return;
+      }
+
+      wrap.innerHTML = list.map((w) => renderWorldCardHtml(w, { inPublic: true })).join("");
+      wrap.querySelectorAll("canvas[data-wicon]").forEach((c) => drawPixelIcon(c, c.dataset.wicon));
+
+      const totalMatched = app.pubTotalMatched || list.length;
+      const totalPages = Math.max(1, app.pubTotalPages || 1);
+      const curPage = Math.max(1, Math.min(totalPages, app.pubPage || 1));
+      const startNum = (curPage - 1) * app.pubPageSize + 1;
+      const endNum = Math.min(totalMatched, startNum + list.length - 1);
+      if (pgSum) {
+        const qSuffix = app.pubQuery ? ` matching "${app.pubQuery}"` : "";
+        pgSum.textContent = `Showing ${startNum}–${endNum} of ${totalMatched} public world${totalMatched === 1 ? "" : "s"}${qSuffix} · Page ${curPage} of ${totalPages}`;
+      }
+      if (pgBtns) {
+        const pages = buildPageList(curPage, totalPages);
+        pgBtns.innerHTML = `
+          <button type="button" class="dir-page-btn" data-pub-page="${curPage - 1}" ${curPage <= 1 ? "disabled" : ""}>&larr; Prev</button>
+          ${pages.map((p) => p === "..."
+            ? `<span class="dir-page-ellipsis">&hellip;</span>`
+            : `<button type="button" class="dir-page-btn ${p === curPage ? "active" : ""}" data-pub-page="${p}" ${p === curPage ? 'aria-current="page"' : ""}>${p}</button>`
+          ).join("")}
+          <button type="button" class="dir-page-btn" data-pub-page="${curPage + 1}" ${curPage >= totalPages ? "disabled" : ""}>Next &rarr;</button>`;
+      }
+      if (pgBar) pgBar.classList.remove("hidden");
+    }
+
+    function setPublicStatusFilter(st) {
+      app.pubStatus = st;
+      app.pubPage = 1;
+      loadPublicWorlds();
+    }
+    function setPublicSort(s) {
+      app.pubSort = s;
+      app.pubPage = 1;
+      loadPublicWorlds();
+    }
+    function setPublicPageSize(sz) {
+      app.pubPageSize = Math.max(1, Math.min(50, parseInt(sz, 10) || 12));
+      app.pubPage = 1;
+      loadPublicWorlds();
+    }
+    function goPublicPage(p) {
+      const target = Math.max(1, Math.min(app.pubTotalPages || 1, Number(p) || 1));
+      if (target === app.pubPage) return;
+      app.pubPage = target;
+      loadPublicWorlds();
+      document.getElementById("page-public")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    function clearPublicFilters() {
+      app.pubQuery = "";
+      app.pubStatus = "all";
+      app.pubPage = 1;
+      const inp = document.getElementById("publicSearchInput");
+      if (inp) inp.value = "";
+      loadPublicWorlds();
+    }
+
+    let pubSearchTimer = null;
+    const pubSearchEl = document.getElementById("publicSearchInput");
+    if (pubSearchEl) {
+      pubSearchEl.addEventListener("input", () => {
+        app.pubQuery = pubSearchEl.value.trim();
+        app.pubPage = 1;
+        const clrBtn = document.getElementById("btnPublicSearchClear");
+        if (clrBtn) clrBtn.style.display = app.pubQuery ? "inline-flex" : "none";
+        if (pubSearchTimer) clearTimeout(pubSearchTimer);
+        pubSearchTimer = setTimeout(() => loadPublicWorlds(), 180);
+      });
+      pubSearchEl.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          if (pubSearchTimer) clearTimeout(pubSearchTimer);
+          app.pubQuery = pubSearchEl.value.trim();
+          app.pubPage = 1;
+          loadPublicWorlds();
+        } else if (ev.key === "Escape" && pubSearchEl.value) {
+          ev.preventDefault();
+          clearPublicFilters();
+        }
+      });
+    }
+    document.getElementById("btnPublicSearchClear")?.addEventListener("click", () => {
+      app.pubQuery = "";
+      app.pubPage = 1;
+      if (pubSearchEl) { pubSearchEl.value = ""; pubSearchEl.focus(); }
+      loadPublicWorlds();
+    });
+    document.getElementById("publicPageButtons")?.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-pub-page]");
+      if (!btn || btn.disabled) return;
+      goPublicPage(btn.dataset.pubPage);
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "/" && app.page === "public" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        const tag = (document.activeElement?.tagName || "").toLowerCase();
+        if (tag !== "input" && tag !== "textarea" && tag !== "select") {
+          ev.preventDefault();
+          pubSearchEl?.focus();
+        }
+      }
+    });
+
+    function attachWorldListClickHandler(el) {
+      if (!el) return;
+      el.addEventListener("click", (ev) => {
+        const btn = ev.target.closest("button[data-action]");
+        if (!btn) return;
+        const act = btn.dataset.action;
+        if (act === "copy-ip") copyText(btn.dataset.ip || "", `Copied address: ${btn.dataset.ip || ""}`);
+        else if (act === "wake") wakeWorld(btn.dataset.id, btn);
+        else if (act === "leave-queue") leaveWakeQueue(btn.dataset.id);
+        else if (act === "stop") stopWorld(btn.dataset.id);
+        else if (act === "launch") openLaunchFor(btn.dataset.id);
+        else if (act === "edit-console") openEditWorld(btn.dataset.id, "console");
+        else if (act === "edit-core") openEditWorld(btn.dataset.id, "core");
+        else if (act === "recovery-key") copyRecoveryKey(btn.dataset.id);
+        else if (act === "backup") downloadWorldBackup(btn.dataset.id);
+        else if (act === "delete") deleteWorld(btn.dataset.id, btn.dataset.name);
+      });
+    }
+    attachWorldListClickHandler(document.getElementById("worldsListWrap"));
+    attachWorldListClickHandler(document.getElementById("publicWorldsListWrap"));
+
+    async function wakeWorld(id, btn) {
+      const origHtml = btn ? btn.innerHTML : "";
+      if (btn) { btn.disabled = true; btn.textContent = "Waking..."; }
+      try {
+        const res = await fetch("/api/worlds/wake", {
+          method: "POST", credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ id })
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Wake failed");
+        if (res.status === 202 || d.queued) {
+          showToast(d.message || `Queued #${d.position || 1} (~${d.eta_secs || 18}s) — auto-waking once a slot opens!`);
+        } else {
+          const wVer = (d.world && d.world.mc_version) || "26.3";
+          showToast(`Waking Paper ${wVer} world...`);
+        }
+        await loadWorlds();
+      } catch (e) { showToast(e.message); }
+      finally { if (btn) { btn.disabled = false; btn.innerHTML = origHtml || "Start / Wake"; } }
+    }
+
+    async function leaveWakeQueue(id) {
+      try {
+        const res = await fetch("/api/worlds/queue/leave", {
+          method: "POST", credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ id })
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Could not leave queue");
+        showToast("Removed from Wake Queue.");
+        await loadWorlds();
+      } catch (e) { showToast(e.message); }
+    }
+
+    async function stopWorld(id) {
+      try {
+        const res = await fetch("/api/worlds/stop", {
+          method: "POST", credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ id })
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Stop failed");
+        showToast("World saved and put back to zero-RAM sleep.");
+        await loadWorlds();
+      } catch (e) { showToast(e.message); }
+    }
+
+    async function deleteWorld(id, name) {
+      if (!confirm(`Permanently delete '${name}' and all its saved chunks? Download a .zip backup first if you want to keep it.`)) return;
+      try {
+        const res = await fetch("/api/worlds", {
+          method: "DELETE", credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ id })
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Delete failed");
+        delete app.worldsById[id];
+        showToast(`Deleted '${name}'.`);
+        await loadWorlds();
+      } catch (e) { showToast(e.message); }
+    }
+
+    function openLaunchFor(id) { app.launchWorldId = id; goPage("launch"); }
+    function toggleAdminShowAll() { app.adminShowAll = !app.adminShowAll; loadMyWorlds(); }
+
+    async function redeemPairCode() {
+      const inp = document.getElementById("quickCodeInput");
+      const code = (inp.value || "").trim().toUpperCase();
+      if (!code) { showToast("Enter your 12-char Pair Code first."); return; }
+      try {
+        const res = await fetch("/api/pair-code", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code })
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Pair code not found");
+        const wParam = d.world_id ? `&world=${encodeURIComponent(d.world_id)}` : "";
+        window.location.href = `/?code=${encodeURIComponent(d.code)}${wParam}`;
+      } catch (e) { showToast(e.message); }
+    }
+    document.getElementById("quickCodeInput").addEventListener("keydown", (e) => { if (e.key === "Enter") redeemPairCode(); });
+
+    // =========================================================================
+    // PAGE 2: NEW WORLD WORKBENCH
+    // =========================================================================
+    function setConfigCat(c) {
+      app.configCat = c;
+      renderCreatePage();
+      if (c === "console") setTimeout(() => document.getElementById("worldConsoleInput")?.focus(), 20);
+    }
+    function setDraft(k, v) { draft[k] = v; renderCreatePage(); }
+    function toggleDraft(k) {
+      draft[k] = !draft[k];
+      if (k === "hardcore" && draft.hardcore) { draft.gamemode = "survival"; draft.difficulty = "hard"; }
+      renderCreatePage();
+    }
+    function resetVanillaDefaults() {
+      if (app.editingWorldId) {
+        const keep = {
+          name: draft.name,
+          slug: draft.slug,
+          levelType: draft.levelType,
+          mcVersion: draft.mcVersion,
+          motd: draft.motd,
+          description: draft.description,
+          allowlistText: draft.allowlistText,
+        };
+        Object.assign(draft, VANILLA_DEFAULTS, keep);
+      } else {
+        const keepSlug = draft.slug || makeSlug();
+        Object.assign(draft, VANILLA_DEFAULTS, { slug: keepSlug });
+      }
+      showToast(`Reset to Vanilla ${draft.mcVersion} defaults.`);
+      renderCreatePage();
+    }
+    function isValidMc118Version(raw) {
+      const s = String(raw || "").trim();
+      if (!/^[0-9]{1,3}\.[0-9]{1,3}(?:\.[0-9]{1,3})?$/.test(s)) return false;
+      const parts = s.split(".").map((n) => parseInt(n, 10));
+      return parts[0] >= 26 || (parts[0] === 1 && parts[1] >= 18);
+    }
+    function findVersionMeta(id) {
+      return (app.versions || DEFAULT_VERSION_CATALOG).find((v) => v.id === id) || null;
+    }
+    function selectVersionPreset(ver) {
+      draft.mcVersion = ver;
+      draft.customVersionMode = false;
+      renderCreatePage();
+    }
+    function onVersionDropdownChange(val) {
+      if (val === "__custom__") {
+        draft.customVersionMode = true;
+        renderCreatePage();
+        setTimeout(() => document.getElementById("customMcVersionInput")?.focus(), 20);
+      } else {
+        draft.mcVersion = val;
+        draft.customVersionMode = false;
+        renderCreatePage();
+      }
+    }
+    function onCustomVersionInput(val) {
+      draft.mcVersion = val.trim();
+      renderSummary();
+      const hint = document.getElementById("customVerHint");
+      if (hint) {
+        if (!draft.mcVersion) {
+          hint.textContent = "Enter any Paper 1.18+ release (e.g. 1.21.3, 1.20.2, 1.19.2).";
+          hint.style.color = "var(--muted)";
+        } else if (isValidMc118Version(draft.mcVersion)) {
+          hint.textContent = `Paper ${draft.mcVersion} is eligible for automatic 1.18+ WASM offloading.`;
+          hint.style.color = "var(--muted)";
+        } else {
+          hint.textContent = "Version must be Minecraft 1.18 or newer (e.g. 1.18.2 through 26.3).";
+          hint.style.color = "var(--red)";
+        }
+      }
+    }
+    function renderVersionPicker(isEdit) {
+      const curVer = (draft.mcVersion || "26.3").trim();
+      if (isEdit) {
+        return `<div class="ctrl-row">
+          <div>
+            <div style="font-size:12.5px;font-weight:700;">Minecraft Version</div>
+            <div class="muted" style="font-size:12px;margin-top:2px;">World chunk format is tied to its Minecraft version.</div>
+          </div>
+          <span class="badge mono">Paper ${esc(curVer)} (locked)</span>
+        </div>`;
+      }
+      const catalog = (app.versions && app.versions.length) ? app.versions : DEFAULT_VERSION_CATALOG;
+      const quickPicks = catalog.filter((v) => v.quick_pick || CURATED_QUICK_PICKS.has(v.id));
+      const selectedMeta = findVersionMeta(curVer);
+      const showCustomInput = draft.customVersionMode || (!selectedMeta && curVer !== "");
+      const selectVal = showCustomInput ? "__custom__" : curVer;
+
+      let statusBadge = "";
+      if (selectedMeta && selectedMeta.ready) {
+        statusBadge = `<span class="badge st-live">Installed &middot; Instant Wake</span>`;
+      } else if (selectedMeta && selectedMeta.preparing) {
+        statusBadge = `<span class="badge st-warn">${esc(selectedMeta.stage || "Preparing...")}</span>`;
+      } else if (app.versionsApiAvailable) {
+        statusBadge = app.allowVersionDownload
+          ? `<span class="badge st-info">Auto-downloads &amp; builds Paper ${esc(curVer || "1.18+")}</span>`
+          : `<span class="badge st-warn">Not installed locally</span>`;
+      } else if (curVer && curVer !== "26.3") {
+        statusBadge = `<span class="badge st-warn">Auto-builds on first wake</span>`;
+      } else {
+        statusBadge = `<span class="badge st-live">Native Fast-Path</span>`;
+      }
+
+      const unRestartedNote = (!app.versionsApiAvailable && curVer && curVer !== "26.3")
+        ? `<div class="ver-note-banner">This live server session hasn&rsquo;t restarted since multi-version launching was installed. You can pick any version here, and non-26.3 worlds will boot on their chosen Paper version once the server restarts.</div>`
+        : "";
+
+      return `
+        <div class="ver-picker">
+          <div class="row-between" style="gap:8px;">
+            <div>
+              <div style="font-size:12.5px;font-weight:700;">Minecraft Game Version</div>
+              <div class="muted" style="font-size:12px;margin-top:2px;">Supports every Paper 1.18.2 through 26.3 release with matching browser WASM worldgen.</div>
+            </div>
+            ${statusBadge}
+          </div>
+          <div class="ver-pill-row" role="radiogroup" aria-label="Popular Minecraft versions">
+            ${quickPicks.map((v) => {
+              const active = !showCustomInput && curVer === v.id;
+              const dotCls = v.ready ? "ready" : (v.preparing ? "prep" : "");
+              return `<button type="button" class="ver-pill ${active ? "active" : ""}" role="radio" aria-checked="${active}" data-action="pick-ver" data-ver="${esc(v.id)}" title="${esc(v.label)}${v.ready ? " (Installed)" : " (Auto-downloads & builds)"}">
+                <span class="ver-dot ${dotCls}"></span>
+                <span>${esc(v.id)}</span>
+              </button>`;
+            }).join("")}
+          </div>
+          <div class="ver-select-row">
+            <select id="mcVersionSelect" class="wt-inset mc-input mono" style="flex:1;min-width:220px;" onchange="onVersionDropdownChange(this.value)">
+              ${catalog.map((v) => {
+                const tag = v.ready ? "Installed" : (v.preparing ? "Preparing..." : "Auto-download");
+                return `<option value="${esc(v.id)}" ${selectVal === v.id ? "selected" : ""}>Paper ${esc(v.id)} — ${esc(v.label)} (${tag})</option>`;
+              }).join("")}
+              <option value="__custom__" ${selectVal === "__custom__" ? "selected" : ""}>Custom 1.18+ Paper version...</option>
+            </select>
+            ${showCustomInput ? `<input id="customMcVersionInput" type="text" class="wt-inset mc-input mono" style="width:170px;" maxlength="16" placeholder="e.g. 1.21.3" value="${esc(draft.mcVersion || "")}" oninput="onCustomVersionInput(this.value)" />` : ""}
+          </div>
+          ${showCustomInput ? `<div id="customVerHint" class="muted" style="font-size:11.5px;">Enter any Paper 1.18+ release (e.g. 1.21.3, 1.20.2, 1.19.2).</div>` : ""}
+          ${unRestartedNote}
+        </div>`;
+    }
+    function onNameChange() { draft.name = document.getElementById("worldNameInput").value; renderSummary(); }
+    function onDescChange() {
+      const el = document.getElementById("worldDescInput");
+      draft.description = el ? el.value : "";
+      const cnt = document.getElementById("worldDescCount");
+      if (cnt) cnt.textContent = `${draft.description.length} / 280`;
+    }
+    function pickSeed(v, lbl) { draft.seed = v; document.getElementById("seedInput").value = v; showToast(`Seed: ${lbl}`); renderSummary(); }
+    function randomizeSeed() { draft.seed = String(Math.floor((Math.random() - 0.5) * 9_000_000_000)); document.getElementById("seedInput").value = draft.seed; renderSummary(); }
+
+    function switchRow(key, title, desc, codeKey) {
+      const on = !!draft[key];
+      return `
+        <div class="ctrl-row clickable" role="switch" tabindex="0" aria-checked="${on}" data-action="toggle-draft" data-key="${esc(key)}">
+          <div style="min-width:0;">
+            <div class="row-gap" style="gap:7px;">
+              <span style="font-size:12.5px;font-weight:700;">${title}</span>
+              ${codeKey ? `<code class="mono muted" style="font-size:11px;">${codeKey}=${on}</code>` : ""}
+            </div>
+            <div class="muted" style="font-size:12px;margin-top:2px;">${desc}</div>
+          </div>
+          <div class="mc-switch" data-on="${on}" aria-hidden="true"></div>
+        </div>`;
+    }
+
+    function segRow(label, key, opts) {
+      return `
+        <div class="ctrl-row" style="flex-wrap:wrap;">
+          <span style="font-size:12.5px;font-weight:700;">${label}</span>
+          <div class="wt-inset seg-group">
+            ${opts.map((o) => `<button type="button" data-action="set-draft" data-key="${esc(key)}" data-val="${esc(o.v)}" class="seg-btn ${String(draft[key]) === String(o.v) ? "active" : ""}">${esc(o.l)}</button>`).join("")}
+          </div>
+        </div>`;
+    }
+
+    function renderCreatePage() {
+      const isEdit = Boolean(app.editingWorldId);
+      const cats = activeConfigCategories();
+      if (!isEdit && app.configCat === "console") app.configCat = "core";
+      const isConsole = isEdit && app.configCat === "console";
+
+      const mcVer = (draft.mcVersion || "26.3").trim() || "26.3";
+      document.getElementById("workbenchModeChip").textContent = isEdit ? "EDIT SETTINGS" : "NEW WORLD";
+      document.getElementById("workbenchHeading").textContent = isEdit ? `Edit Settings: ${draft.name || app.editingWorldId}` : "Configure Your New World";
+      document.getElementById("workbenchSubtext").textContent = isEdit
+        ? "Changes apply live if your world is online and persist across restarts."
+        : `Idle worlds sleep at 0 MB RAM and wake automatically when any player connects in Minecraft ${mcVer}.`;
+      document.getElementById("cancelEditBtn").classList.toggle("hidden", !isEdit);
+      const atUserLimit = !isEdit && !app.isAdminOwner && (app.myWorldCount || 0) >= (app.maxWorldsPerUser || 12);
+      const subBtn = document.getElementById("btnCreateSubmit");
+      subBtn.textContent = isEdit
+        ? "Save World Settings"
+        : (atUserLimit ? `Limit Reached (${app.myWorldCount}/${app.maxWorldsPerUser})` : "Create World");
+      subBtn.disabled = atUserLimit;
+      document.getElementById("submitHint").textContent = isEdit
+        ? "Applies live if online and saves immediately to disk."
+        : (atUserLimit
+          ? `You've used all ${app.maxWorldsPerUser || 12} of your world slots. Delete an unused world in My Worlds first.`
+          : `Your worlds: ${app.myWorldCount || 0} / ${app.maxWorldsPerUser || 12} · Ownership is stored in this browser's session cookie.`);
+
+      document.getElementById("dioramaCaption").textContent =
+        `MC ${mcVer} · ${(draft.levelType || "normal").replace("_", " ")} · ${draft.hardcore ? "Hardcore" : draft.gamemode} · ${draft.difficulty}`;
+      document.getElementById("heroSpecStrip").innerHTML = [
+        ["Version", `Paper ${mcVer}`],
+        ["Mode", `${draft.hardcore ? "Hardcore" : draft.gamemode} · ${draft.difficulty}`],
+        ["Generator", `${(draft.levelType || "normal").replace("_", " ")} · ${draft.renderDistance}ch`],
+        ["Privacy", draft.privacy === "public" ? "Public Lobby" : "Private"]
+      ].map(([k, v]) => `<div><div class="muted" style="font-size:11px;">${k}</div><div style="font-weight:700;margin-top:2px;text-transform:capitalize;">${esc(v)}</div></div>`).join("");
+
+      const tabsEl = document.getElementById("configCatTabs");
+      tabsEl.className = isEdit ? "cat-tabs-5" : "cat-tabs-4";
+      tabsEl.innerHTML = cats.map((c) => `
+        <button type="button" data-action="set-cat" data-cat="${esc(c.id)}" class="cat-tab ${app.configCat === c.id ? "active" : ""}">
+          <div style="min-width:0;">
+            <div style="font-size:13px;font-weight:700;">${esc(c.title)}</div>
+            <div class="mono muted truncate" style="font-size:11px;margin-top:2px;">${esc(c.meta)}</div>
+          </div>
+        </button>`).join("");
+
+      const nameCard = document.getElementById("worldNameCard");
+      if (nameCard) nameCard.classList.toggle("hidden", isConsole);
+      const nameInp = document.getElementById("worldNameInput");
+      if (document.activeElement !== nameInp) nameInp.value = draft.name;
+      const descInp = document.getElementById("worldDescInput");
+      if (descInp && document.activeElement !== descInp) descInp.value = draft.description || "";
+      const descCnt = document.getElementById("worldDescCount");
+      if (descCnt) descCnt.textContent = `${(draft.description || "").length} / 280`;
+
+      const catObj = cats.find((c) => c.id === app.configCat) || cats[0];
+      document.getElementById("lblCatTitle").textContent = catObj.title;
+      document.getElementById("lblCatSub").textContent = catObj.sub;
+      document.getElementById("lblCatMeta").textContent = catObj.meta;
+
+      const box = document.getElementById("workbenchControls");
+      if (app.configCat === "core") {
+        box.innerHTML = `<div class="divide-rows">
+          ${renderVersionPicker(isEdit)}
+          ${segRow("Default Gamemode", "gamemode", [{ v: "survival", l: "Survival" }, { v: "creative", l: "Creative" }, { v: "adventure", l: "Adventure" }, { v: "spectator", l: "Spectator" }])}
+          ${segRow("Difficulty", "difficulty", [{ v: "peaceful", l: "Peaceful" }, { v: "easy", l: "Easy" }, { v: "normal", l: "Normal" }, { v: "hard", l: "Hard" }])}
+          ${isEdit ? `<div class="ctrl-row"><span style="font-size:12.5px;font-weight:700;">World Generator &amp; Seed</span><span class="muted mono" style="font-size:12px;">${esc((draft.levelType || "normal").replace("_", " "))} (locked after creation)</span></div>` : segRow("World Generator", "levelType", [{ v: "normal", l: "Normal" }, { v: "flat", l: "Superflat" }, { v: "large_biomes", l: "Large Biomes" }, { v: "amplified", l: "Amplified" }])}
+          ${switchRow("hardcore", "Hardcore Mode", "Locks difficulty to Hard with 1-life survival stakes.", "hardcore")}
+          ${isEdit ? "" : switchRow("generateStructures", "Generate Structures", "Villages, Trial Chambers, Ancient Cities & Temples.", "generateStructures")}
+          ${switchRow("allowNether", "Allow Nether Portals", "Enable traveling to The Nether via obsidian portals.", "allowNether")}
+          <div style="padding:12px 0;">
+            <div class="row-between" style="font-size:12.5px;margin-bottom:6px;">
+              <span style="font-weight:700;">Max Players</span>
+              <span id="maxPlayersVal" class="mono wt-accent" style="font-weight:700;">${draft.maxPlayers || 20} players</span>
+            </div>
+            <input type="range" min="1" max="50" step="1" value="${draft.maxPlayers || 20}" oninput="draft.maxPlayers=Number(this.value);document.getElementById('maxPlayersVal').textContent=this.value+' players';renderSummary();" />
+          </div>
+          ${isEdit ? "" : `<div style="padding:12px 0;">
+            <label for="seedInput" class="field-lbl">World Seed (blank = random ${esc(mcVer)} seed)</label>
+            <div class="row-gap" style="flex-wrap:nowrap;">
+              <input id="seedInput" type="text" class="wt-inset mc-input mono" placeholder="Random ${esc(mcVer)} seed" value="${esc(draft.seed || "")}" oninput="draft.seed=this.value;renderSummary();" />
+              <button type="button" class="mc-btn-secondary" onclick="randomizeSeed()">${MauveUI.iconSvg("shuffle", "ico-sm")} Random</button>
+            </div>
+            <div class="row-gap" style="margin-top:8px;">
+              ${SAMPLE_SEEDS.map((s) => `<button type="button" class="mc-btn-secondary" style="padding:4px 9px;font-size:11.5px;" data-action="pick-seed" data-seed="${esc(s.val)}" data-label="${esc(s.label)}">${esc(s.label)}</button>`).join("")}
+            </div>
+          </div>`}
+          <div style="padding:12px 0;">
+            <div class="row-between" style="font-size:12.5px;margin-bottom:6px;">
+              <span style="font-weight:700;">WASM Outer Render Horizon</span>
+              <span id="renderDistVal" class="mono wt-accent" style="font-weight:700;">${draft.renderDistance} chunks</span>
+            </div>
+            <input type="range" min="8" max="64" step="2" value="${draft.renderDistance}" oninput="draft.renderDistance=Number(this.value);document.getElementById('renderDistVal').textContent=this.value+' chunks';renderSummary();" />
+          </div>
+        </div>`;
+      } else if (app.configCat === "gameplay") {
+        box.innerHTML = `<div class="divide-rows">
+          ${switchRow("pvp", "Player vs Player (PvP)", "Allow players to damage each other in combat.", "pvp")}
+          ${switchRow("keepInventory", "Keep Inventory on Death", "Players keep items & XP on death.", "keepInventory")}
+          ${switchRow("doImmediateRespawn", "Immediate Respawn", "Skip death screen and respawn immediately.", "doImmediateRespawn")}
+          ${switchRow("naturalRegeneration", "Natural Health Regeneration", "Regenerate health when hunger is full (off for UHC).", "naturalRegeneration")}
+          ${switchRow("fallDamage", "Fall Damage", "Players take damage from falls.", "fallDamage")}
+          ${switchRow("fireDamage", "Fire & Lava Damage", "Players take fire and lava damage.", "fireDamage")}
+          ${switchRow("drowningDamage", "Drowning Damage", "Players drown when underwater.", "drowningDamage")}
+          ${switchRow("freezeDamage", "Freeze Damage", "Players freeze inside powder snow.", "freezeDamage")}
+          ${switchRow("locatorBar", "Player Locator Bar (1.21.6+)", "Show nearby players on HUD locator bar.", "locatorBar")}
+          ${segRow("Players Sleeping %", "playersSleepingPercentage", [{ v: "1", l: "1 Player (1%)" }, { v: "50", l: "Half (50%)" }, { v: "100", l: "All (100%)" }])}
+          ${segRow("World Border", "worldBorder", [{ v: "unlimited", l: "Unlimited" }, { v: "500", l: "500m" }, { v: "2000", l: "2,000m" }, { v: "5000", l: "5,000m" }, { v: "10000", l: "10,000m" }])}
+        </div>`;
+      } else if (app.configCat === "world") {
+        box.innerHTML = `<div class="divide-rows">
+          ${switchRow("doMobSpawning", "Natural Mob Spawning", "Allow passive animals & hostile monsters to spawn.", "doMobSpawning")}
+          ${switchRow("mobGriefing", "Mob Griefing", "Allow Creepers, Endermen & Villagers to alter blocks.", "mobGriefing")}
+          ${switchRow("doInsomnia", "Phantoms (Insomnia)", "Spawn Phantoms when players skip sleep.", "doInsomnia")}
+          ${switchRow("doDaylightCycle", "Daylight Cycle", "Sun/moon advance normally (off locks noon).", "doDaylightCycle")}
+          ${switchRow("doWeatherCycle", "Weather Cycle", "Rain and thunderstorms occur naturally.", "doWeatherCycle")}
+          ${switchRow("doFireTick", "Fire Spread", "Allow fire to spread across blocks.", "doFireTick")}
+          ${switchRow("tntExplodes", "TNT Explodes", "Allow ignited TNT detonation.", "tntExplodes")}
+          ${segRow("Random Tick Speed", "randomTickSpeed", [{ v: "0", l: "0 (Frozen)" }, { v: "3", l: "3 (Vanilla)" }, { v: "10", l: "10 (Fast)" }, { v: "30", l: "30 (Turbo)" }])}
+        </div>`;
+      } else if (isConsole) {
+        box.innerHTML = `
+          <div>
+            <div class="row-between" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+              <div class="row-gap" style="gap:8px;">
+                <span id="wconStatusBadge" class="badge st-info">Checking...</span>
+                <span class="muted" style="font-size:12px;">&uarr; / &darr; for command history</span>
+              </div>
+              <button type="button" class="mc-btn-secondary btn-sm" onclick="clearWorldConsole()">Clear Output</button>
+            </div>
+            <div id="wconSleepBanner" class="wcon-sleep-banner hidden">
+              <span id="wconSleepMsg" class="muted">World is napping at 0 MB RAM — wake it first to run commands.</span>
+              <button type="button" id="wconWakeBtn" class="mc-btn ok btn-sm" onclick="wakeEditingWorld(this)">${MauveUI.iconSvg("play", "ico-sm")} Wake World</button>
+            </div>
+            <div id="worldConsoleLog" class="world-console-log" role="log" aria-live="polite"></div>
+            <form id="worldConsoleForm" class="wcon-form" onsubmit="submitWorldConsoleForm(event)">
+              <div class="wcon-prompt-wrap">
+                <span class="wcon-slash">/</span>
+                <input id="worldConsoleInput" type="text" class="wcon-input" maxlength="512" autocomplete="off" spellcheck="false"
+                  placeholder="Enter command (e.g. list, time set day, weather clear, op Steve, tp Steve 0 80 0)"
+                  onkeydown="onWorldConsoleKeydown(event)" />
+              </div>
+              <button type="submit" id="wconSendBtn" class="mc-btn" style="padding:8px 16px;">Send</button>
+            </form>
+            <div class="wcon-chip-row">
+              <button type="button" class="wcon-chip" onclick="runWorldConsoleCommand('list')">list</button>
+              <button type="button" class="wcon-chip" onclick="runWorldConsoleCommand('time set day')">time set day</button>
+              <button type="button" class="wcon-chip" onclick="runWorldConsoleCommand('time set night')">time set night</button>
+              <button type="button" class="wcon-chip" onclick="runWorldConsoleCommand('weather clear')">weather clear</button>
+              <button type="button" class="wcon-chip" onclick="runWorldConsoleCommand('save-all')">save-all</button>
+              <button type="button" class="wcon-chip" onclick="runWorldConsoleCommand('seed')">seed</button>
+              <button type="button" class="wcon-chip" onclick="prefillWorldCommand('op ')">op &hellip;</button>
+              <button type="button" class="wcon-chip" onclick="prefillWorldCommand('gamemode creative ')">gamemode &hellip;</button>
+              <button type="button" class="wcon-chip" onclick="prefillWorldCommand('tp ')">tp &hellip;</button>
+              <button type="button" class="wcon-chip" onclick="prefillWorldCommand('say ')">say &hellip;</button>
+            </div>
+            <div class="muted" style="font-size:11.5px;margin-top:10px;">
+              Gameplay &amp; moderation commands run directly inside this world. Server-process commands (<code class="mono">stop</code>, <code class="mono">restart</code>, <code class="mono">reload</code>, <code class="mono">debug</code>, <code class="mono">tick</code>, etc.) are disabled here &mdash; use Sleep on My Worlds to stop it.
+            </div>
+          </div>`;
+        renderWorldConsoleLog();
+        syncWorldConsoleStatus();
+      } else {
+        box.innerHTML = `<div class="divide-rows">
+          <div style="padding:10px 0 14px;" class="stack-sm">
+            <div style="font-size:12.5px;font-weight:700;">Portal Visibility</div>
+            ${PRIVACY_OPTIONS.map((o) => {
+              const sel = draft.privacy === o.id;
+              return `
+                <button type="button" data-action="set-privacy" data-privacy="${esc(o.id)}"
+                  class="wt-inset ${sel ? "wt-selected" : ""}" style="width:100%;padding:10px 12px;text-align:left;display:flex;align-items:flex-start;gap:10px;cursor:pointer;color:var(--foreground);">
+                  <span style="width:14px;height:14px;margin-top:2px;border-radius:50%;border:1px solid ${sel ? "var(--wt-accent)" : "var(--border)"};display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                    ${sel ? '<span style="width:8px;height:8px;border-radius:50%;background:var(--wt-accent);"></span>' : ""}
+                  </span>
+                  <div>
+                    <div style="font-size:12.5px;font-weight:700;">${esc(o.name)}</div>
+                    <div class="muted" style="font-size:12px;margin-top:2px;">${esc(o.desc)}</div>
+                  </div>
+                </button>`;
+            }).join("")}
+          </div>
+          <div style="padding:12px 0;">
+            <label for="motdInput" class="field-lbl">Custom Server List MOTD (optional)</label>
+            <input id="motdInput" type="text" maxlength="80" class="wt-inset mc-input" placeholder="e.g. Friends Survival SMP" value="${esc(draft.motd || "")}" oninput="draft.motd=this.value;renderSummary();" />
+          </div>
+          ${segRow("Player Access Policy", "accessMode", [{ v: "open", l: "Open (Anyone with Link)" }, { v: "allowlist", l: "Allowlist Only" }])}
+          ${draft.accessMode === "allowlist" ? `<div style="padding:10px 0;">
+            <label for="allowlistInput" class="field-lbl">Allowlisted Minecraft Usernames (comma-separated)</label>
+            <input id="allowlistInput" type="text" class="wt-inset mc-input mono" placeholder="Steve, Alex, Builder42" value="${esc(draft.allowlistText || "")}" oninput="draft.allowlistText=this.value;" />
+          </div>` : ""}
+          ${isEdit ? "" : switchRow("autoWake", "Start World Immediately After Creating", `Boot Paper ${esc(mcVer)} right away instead of starting in zero-RAM sleep.`, "autoWake")}
+          ${switchRow("commandBlocks", "Enable Command Blocks", "Allow command blocks in-world.", "commandBlocks")}
+          ${switchRow("announceAdvancements", "Announce Advancements", "Broadcast advancement unlocks in chat.", "announceAdvancements")}
+          ${switchRow("showDeathMessages", "Show Death Messages", "Broadcast player deaths in chat.", "showDeathMessages")}
+          ${switchRow("reducedDebugInfo", "Reduced F3 Debug", "Hide coordinates on Java F3 screen.", "reducedDebugInfo")}
+        </div>`;
+      }
+
+      const idx = cats.findIndex((c) => c.id === app.configCat);
+      const prev = idx > 0 ? cats[idx - 1] : null;
+      const next = idx < cats.length - 1 ? cats[idx + 1] : null;
+      document.getElementById("workbenchNavFooter").innerHTML = `
+        <div>${prev ? `<button type="button" class="mc-btn-secondary" data-action="set-cat" data-cat="${esc(prev.id)}">&larr; ${esc(prev.title)}</button>` : ""}</div>
+        <span class="mono muted" style="font-size:12px;">Step ${idx + 1} of ${cats.length}</span>
+        <div>${isConsole
+          ? `<button type="button" class="mc-btn-secondary" data-action="cancel-edit">Done</button>`
+          : (next ? `<button type="button" class="mc-btn" data-action="set-cat" data-cat="${esc(next.id)}">${esc(next.title)} &rarr;</button>` : `<button type="button" class="mc-btn" data-action="submit-wb">${isEdit ? "Save Settings" : "Create World"}</button>`)}</div>`;
+      renderSummary();
+    }
+
+    // Delegated handlers for create/edit workbench (zero interpolated onclick XSS + keyboard switches)
+    document.getElementById("configCatTabs").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-action='set-cat']");
+      if (btn) setConfigCat(btn.dataset.cat);
+    });
+    document.getElementById("workbenchNavFooter").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-action]");
+      if (!btn) return;
+      if (btn.dataset.action === "set-cat") setConfigCat(btn.dataset.cat);
+      else if (btn.dataset.action === "cancel-edit") cancelEditWorld();
+      else if (btn.dataset.action === "submit-wb") submitWorkbench();
+    });
+    document.getElementById("workbenchControls").addEventListener("click", (ev) => {
+      const el = ev.target.closest("[data-action]");
+      if (!el) return;
+      const act = el.dataset.action;
+      if (act === "pick-ver") selectVersionPreset(el.dataset.ver);
+      else if (act === "toggle-draft") toggleDraft(el.dataset.key);
+      else if (act === "set-draft") setDraft(el.dataset.key, el.dataset.val);
+      else if (act === "pick-seed") pickSeed(el.dataset.seed || "", el.dataset.label || "Seed");
+      else if (act === "set-privacy") { draft.privacy = el.dataset.privacy; renderCreatePage(); }
+    });
+    document.getElementById("workbenchControls").addEventListener("keydown", (ev) => {
+      const sw = ev.target.closest("[data-action='toggle-draft']");
+      if (sw && (ev.key === "Enter" || ev.key === " ")) {
+        ev.preventDefault();
+        toggleDraft(sw.dataset.key);
+      }
+    });
+
+    // =========================================================================
+    // WORLD COMMAND CONSOLE (SELF-SERVICE OWNER)
+    // =========================================================================
+    function getEditingWorld() {
+      if (!app.editingWorldId) return null;
+      return app.worldsById[app.editingWorldId]
+        || (app.worlds || []).find((w) => w.id === app.editingWorldId)
+        || (app.publicWorlds || []).find((w) => w.id === app.editingWorldId)
+        || null;
+    }
+
+    function getWorldConsoleEntries(worldId) {
+      if (!worldId) return [];
+      if (!app.consoleLogs[worldId]) app.consoleLogs[worldId] = [];
+      return app.consoleLogs[worldId];
+    }
+
+    function appendWorldConsoleEntry(worldId, entry) {
+      const list = getWorldConsoleEntries(worldId);
+      list.push(entry);
+      if (list.length > 250) list.splice(0, list.length - 250);
+      if (worldId === app.editingWorldId && app.configCat === "console") {
+        renderWorldConsoleLog();
+      }
+    }
+
+    function renderWorldConsoleLog() {
+      const box = document.getElementById("worldConsoleLog");
+      if (!box) return;
+      const entries = getWorldConsoleEntries(app.editingWorldId);
+      if (!entries.length) {
+        box.innerHTML = `<div class="wcon-empty">Ready for commands. Try <span class="mono">list</span>, <span class="mono">time set day</span>, <span class="mono">weather clear</span>, or <span class="mono">op &lt;player&gt;</span>.</div>`;
+        return;
+      }
+      box.innerHTML = entries.map((e) => {
+        if (e.kind === "cmd") {
+          return `<div class="wcon-line wcon-cmd"><span class="wcon-ts">${esc(e.ts || "")}</span>&gt; ${esc(e.text)}</div>`;
+        }
+        const cls = e.kind === "err" ? "wcon-err" : (e.kind === "info" ? "wcon-info" : "wcon-out");
+        return `<div class="wcon-line ${cls}">${esc(e.text)}</div>`;
+      }).join("");
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function syncWorldConsoleStatus() {
+      if (!app.editingWorldId || app.configCat !== "console") return;
+      const w = getEditingWorld();
+      const badge = document.getElementById("wconStatusBadge");
+      const banner = document.getElementById("wconSleepBanner");
+      const msg = document.getElementById("wconSleepMsg");
+      const wakeBtn = document.getElementById("wconWakeBtn");
+      if (!badge || !banner) return;
+      if (!w) {
+        badge.textContent = "Unknown";
+        badge.className = "badge";
+        banner.classList.add("hidden");
+        return;
+      }
+      if (w.status === "live") {
+        badge.textContent = `Online · ${w.online_players || 0}p`;
+        badge.className = "badge st-live";
+        banner.classList.add("hidden");
+      } else if (w.status === "starting") {
+        badge.textContent = "Waking...";
+        badge.className = "badge st-warn";
+        if (msg) msg.textContent = `World is booting Paper ${w.mc_version || "26.3"} — commands will work in a few seconds.`;
+        if (wakeBtn) wakeBtn.classList.add("hidden");
+        banner.classList.remove("hidden");
+      } else {
+        badge.textContent = "Napping";
+        badge.className = "badge st-info";
+        if (msg) msg.textContent = "World is napping at 0 MB RAM — wake it first to send commands.";
+        if (wakeBtn) wakeBtn.classList.remove("hidden");
+        banner.classList.remove("hidden");
+      }
+    }
+
+    function clearWorldConsole() {
+      if (!app.editingWorldId) return;
+      app.consoleLogs[app.editingWorldId] = [];
+      renderWorldConsoleLog();
+      document.getElementById("worldConsoleInput")?.focus();
+    }
+
+    function prefillWorldCommand(prefix) {
+      const inp = document.getElementById("worldConsoleInput");
+      if (!inp) return;
+      inp.value = prefix;
+      inp.focus();
+      inp.setSelectionRange(prefix.length, prefix.length);
+    }
+
+    async function wakeEditingWorld(btn) {
+      if (!app.editingWorldId) return;
+      await wakeWorld(app.editingWorldId, btn);
+      syncWorldConsoleStatus();
+    }
+
+    function onWorldConsoleKeydown(ev) {
+      const inp = ev.target;
+      if (ev.key === "ArrowUp" && app.consoleHistory.length) {
+        ev.preventDefault();
+        app.consoleHistIdx = Math.min(app.consoleHistory.length - 1, app.consoleHistIdx + 1);
+        inp.value = app.consoleHistory[app.consoleHistIdx];
+      } else if (ev.key === "ArrowDown") {
+        ev.preventDefault();
+        app.consoleHistIdx = Math.max(-1, app.consoleHistIdx - 1);
+        inp.value = app.consoleHistIdx >= 0 ? app.consoleHistory[app.consoleHistIdx] : "";
+      }
+    }
+
+    function submitWorldConsoleForm(ev) {
+      ev.preventDefault();
+      const inp = document.getElementById("worldConsoleInput");
+      if (!inp) return;
+      const raw = inp.value.trim();
+      if (!raw) return;
+      inp.value = "";
+      runWorldConsoleCommand(raw);
+    }
+
+    async function runWorldConsoleCommand(rawCmd) {
+      const worldId = app.editingWorldId;
+      if (!worldId || app.consoleBusy) return;
+      const clean = String(rawCmd || "").trim().replace(/^\/+/, "").trim();
+      if (!clean) return;
+
+      if (app.consoleHistory[0] !== clean) {
+        app.consoleHistory.unshift(clean);
+        if (app.consoleHistory.length > 60) app.consoleHistory.pop();
+      }
+      app.consoleHistIdx = -1;
+
+      const ts = new Date().toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      appendWorldConsoleEntry(worldId, { kind: "cmd", ts, text: "/" + clean });
+
+      const sendBtn = document.getElementById("wconSendBtn");
+      app.consoleBusy = true;
+      if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = "Running..."; }
+      try {
+        const res = await fetch("/api/worlds/command", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ id: worldId, command: clean })
+        });
+        const d = await safeJson(res);
+        const out = Array.isArray(d.output) ? d.output : [];
+        for (const line of out) {
+          appendWorldConsoleEntry(worldId, { kind: d.ok ? "out" : "err", text: String(line) });
+        }
+        if (d.error) {
+          appendWorldConsoleEntry(worldId, { kind: "err", text: String(d.error) });
+        } else if (d.ok && !out.length) {
+          appendWorldConsoleEntry(worldId, { kind: "info", text: "Command executed (no console output)." });
+        }
+        if (d.sleeping || d.starting) {
+          loadWorlds();
+        }
+      } catch (e) {
+        appendWorldConsoleEntry(worldId, { kind: "err", text: e.message || "Failed to send command." });
+      } finally {
+        app.consoleBusy = false;
+        if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = "Send"; }
+        document.getElementById("worldConsoleInput")?.focus();
+      }
+    }
+
+    const SLUG_ADJ = ["amber","azure","birch","cedar","cinder","cobalt","copper","crimson","crystal","emerald","frost","golden","granite","hollow","iron","jade","lunar","maple","misty","mossy","obsidian","pine","quartz","redwood","silver","solar","spruce","starlit","stone","timber","velvet","wild"];
+    const SLUG_NOUN = ["badlands","basin","bay","bluff","canyon","cavern","citadel","cliff","coast","cove","crag","crest","dale","fjord","forest","glade","grove","harbor","haven","hollow","isle","keep","meadow","mesa","oasis","outpost","peak","plains","reef","ridge","river","valley"];
+    const SLUG_PLACE = ["alpha","arch","camp","crossing","falls","field","forge","gate","hearth","hill","hold","landing","loft","march","mill","pass","point","port","reach","rest","rise","run","spire","spring","stand","summit","tower","trail","vale","view","watch","wood"];
+    function makeSlug() {
+      const pick = (a) => a[Math.floor(Math.random() * a.length)];
+      return `${pick(SLUG_ADJ)}-${pick(SLUG_NOUN)}-${pick(SLUG_PLACE)}`;
+    }
+    function formatDraftJoinPreview() {
+      const h = app.publicHost || window.location.hostname || "127.0.0.1";
+      const isDom = h.includes(".") && h !== "localhost" && !/^[0-9.]+$/.test(h) && !h.includes(":");
+      if (app.editingWorldId) {
+        const w = getEditingWorld();
+        if (w) {
+          if (isDom && draft.slug) return `${draft.slug}.${h}`;
+          if (w.port) return `${h}:${w.port}`;
+          if (w.join_ip) return w.join_ip;
+        }
+      }
+      return isDom ? `${draft.slug}.${h}` : `${h}:<dedicated port>`;
+    }
+    function rerollSlug() {
+      draft.slug = makeSlug();
+      const el = document.getElementById("slugDisplay");
+      if (el) el.textContent = formatDraftJoinPreview();
+      renderSummary();
+    }
+
+    function parseIntOr(raw, fallback) {
+      const n = parseInt(String(raw ?? ""), 10);
+      return Number.isFinite(n) ? n : fallback;
+    }
+
+    function buildPayload() {
+      const borderInt = (!draft.worldBorder || draft.worldBorder === "unlimited") ? 0 : parseIntOr(draft.worldBorder, 0);
+      const allowlist = String(draft.allowlistText || "").split(/[\s,;]+/).map((s) => s.trim()).filter((s) => /^[A-Za-z0-9_]{1,16}$/.test(s));
+      return {
+        name: (draft.name || "").trim() || "My Survival World",
+        mc_version: (draft.mcVersion || "26.3").trim() || "26.3",
+        slug: draft.slug || makeSlug(),
+        gamemode: draft.hardcore ? "survival" : draft.gamemode,
+        difficulty: draft.hardcore ? "hard" : draft.difficulty,
+        level_type: draft.levelType,
+        seed: (draft.seed || "").trim(),
+        public_listed: draft.privacy === "public",
+        auto_wake: !!draft.autoWake,
+        hardcore: !!draft.hardcore,
+        generate_structures: !!draft.generateStructures,
+        allow_nether: !!draft.allowNether,
+        render_distance: Number(draft.renderDistance) || 12,
+        max_players: Number(draft.maxPlayers) || 20,
+        access_mode: draft.accessMode === "allowlist" ? "allowlist" : "open",
+        allowlist,
+        pvp: !!draft.pvp,
+        keep_inventory: !!draft.keepInventory,
+        do_immediate_respawn: !!draft.doImmediateRespawn,
+        natural_regeneration: !!draft.naturalRegeneration,
+        fall_damage: !!draft.fallDamage,
+        fire_damage: !!draft.fireDamage,
+        drowning_damage: !!draft.drowningDamage,
+        freeze_damage: !!draft.freezeDamage,
+        locator_bar: !!draft.locatorBar,
+        players_sleeping_percentage: parseIntOr(draft.playersSleepingPercentage, 100),
+        world_border: borderInt,
+        do_mob_spawning: !!draft.doMobSpawning,
+        mob_griefing: !!draft.mobGriefing,
+        do_insomnia: !!draft.doInsomnia,
+        do_daylight_cycle: !!draft.doDaylightCycle,
+        do_weather_cycle: !!draft.doWeatherCycle,
+        do_fire_tick: !!draft.doFireTick,
+        tnt_explodes: !!draft.tntExplodes,
+        random_tick_speed: parseIntOr(draft.randomTickSpeed, 3),
+        motd: (draft.motd || "").trim(),
+        description: (draft.description || "").trim(),
+        command_blocks: !!draft.commandBlocks,
+        announce_advancements: !!draft.announceAdvancements,
+        show_death_messages: !!draft.showDeathMessages,
+        reduced_debug_info: !!draft.reducedDebugInfo
+      };
+    }
+
+    function renderSummary() {
+      const p = buildPayload();
+      drawPixelIcon(document.getElementById("summaryIconCanvas"), p.hardcore ? "hardcore" : (p.gamemode === "creative" ? "creative" : "custom"));
+      document.getElementById("sumTitle").textContent = p.name;
+      const previewAddr = formatDraftJoinPreview();
+      document.getElementById("sumHost").textContent = previewAddr;
+      const sd = document.getElementById("slugDisplay");
+      if (sd) sd.textContent = previewAddr;
+      const rows = [
+        ["Version", `Paper ${p.mc_version}`],
+        ["Gamemode", p.hardcore ? "Hardcore" : p.gamemode],
+        ["Difficulty", p.difficulty],
+        ["Generator", p.level_type.replace("_", " ")],
+        ["Seed", p.seed || `Random ${p.mc_version}`],
+        ["World Border", p.world_border > 0 ? `${p.world_border}m` : "Unlimited"],
+        ["Horizon", `${p.render_distance} chunks (WASM)`],
+        ["Visibility", p.public_listed ? "Public Lobby" : "Private"]
+      ];
+      document.getElementById("sumLedger").innerHTML = rows.map(([k, v]) => `
+        <div class="ledger-row"><span class="muted">${esc(k)}</span><span style="font-weight:700;text-transform:capitalize;">${esc(v)}</span></div>`).join("");
+
+      const mods = [];
+      if (p.mc_version !== "26.3") mods.push(`MC ${p.mc_version}`);
+      if (p.hardcore) mods.push("Hardcore");
+      if (p.keep_inventory) mods.push("Keep Inventory");
+      if (!p.pvp) mods.push("No PvP");
+      if (!p.mob_griefing) mods.push("No Mob Griefing");
+      if (p.players_sleeping_percentage <= 1) mods.push("1-Player Sleep");
+      if (p.random_tick_speed !== 3) mods.push(`Tick ${p.random_tick_speed}x`);
+      document.getElementById("sumOverridesCopy").textContent = mods.length ? mods.join(" · ") : `Standard Vanilla ${p.mc_version} defaults.`;
+      syncWorldConsoleStatus();
+    }
+
+    async function submitWorkbench() {
+      if (app.editingWorldId) return saveEditedWorld();
+      return createWorld();
+    }
+
+    async function saveEditedWorld() {
+      const btn = document.getElementById("btnCreateSubmit");
+      const errBox = document.getElementById("createErrBox");
+      errBox.classList.add("hidden");
+      btn.disabled = true; btn.textContent = "Saving Settings...";
+      try {
+        const payload = { id: app.editingWorldId, ...buildPayload() };
+        const res = await fetch("/api/worlds/update", {
+          method: "POST", credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify(payload)
+        });
+        const data = await safeJson(res);
+        if (!res.ok || !data.ok) throw new Error(data.error || "Could not update world");
+        app.editingWorldId = "";
+        await loadWorlds();
+        showToast(data.applied_live
+          ? (data.restart_recommended ? "Saved & applied live! (Sleep/Wake for Nether/Hardcore changes.)" : "Saved & applied live to running world!")
+          : "World settings saved!");
+        goPage("hub");
+      } catch (e) {
+        errBox.textContent = e.message || "Failed to save settings";
+        errBox.classList.remove("hidden");
+      } finally {
+        btn.disabled = false; btn.textContent = app.editingWorldId ? "Save World Settings" : "Create World";
+      }
+    }
+
+    async function createWorld() {
+      const btn = document.getElementById("btnCreateSubmit");
+      const errBox = document.getElementById("createErrBox");
+      errBox.classList.add("hidden");
+      const payload = buildPayload();
+      if (app.turnstileSiteKey && !app.isAdminOwner) {
+        if (!app.turnstileToken) {
+          errBox.textContent = "Please complete the human verification challenge before creating a world.";
+          errBox.classList.remove("hidden");
+          return;
+        }
+        payload.cf_turnstile_token = app.turnstileToken;
+      }
+      if (!isValidMc118Version(payload.mc_version)) {
+        errBox.textContent = `Minecraft version '${payload.mc_version}' is not supported. Choose a Paper 1.18+ version (e.g. 26.3, 1.21.1, 1.20.4, 1.18.2).`;
+        errBox.classList.remove("hidden");
+        return;
+      }
+      btn.disabled = true; btn.textContent = "Creating World...";
+      try {
+        const res = await fetch("/api/worlds/create", {
+          method: "POST", credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify(payload)
+        });
+        const data = await safeJson(res);
+        if (!res.ok || !data.ok) throw new Error(data.error || "Could not create world");
+        const w = data.world;
+        app.launchWorldId = w.id;
+        draft.slug = makeSlug();
+        draft.seed = "";
+        await loadWorlds();
+        loadVersions();
+        if (!w.mc_version && payload.mc_version !== "26.3") {
+          showToast(`Created '${w.display_name}' on active 26.3 runtime (restart server to launch MC ${payload.mc_version}).`);
+        } else {
+          showToast(`Created '${w.display_name}' (MC ${w.mc_version || payload.mc_version}) on ${w.join_ip}`);
+        }
+        goPage("launch");
+      } catch (e) {
+        errBox.textContent = e.message || "Failed to create world";
+        errBox.classList.remove("hidden");
+      } finally {
+        btn.disabled = false; btn.textContent = "Create World";
+        if (window.turnstile && app.turnstileWidgetId != null) {
+          try { window.turnstile.reset(app.turnstileWidgetId); } catch {}
+          app.turnstileToken = "";
+        }
+      }
+    }
+
+    // =========================================================================
+    // PAGE 3: CONNECT & SHARE
+    // =========================================================================
+    function allKnownWorldsForSelect() {
+      const seen = new Set();
+      const out = [];
+      for (const w of [...(app.worlds || []), ...(app.publicWorlds || [])]) {
+        if (w && w.id && !seen.has(w.id)) { seen.add(w.id); out.push(w); }
+      }
+      if (app.launchWorldId && !seen.has(app.launchWorldId) && app.worldsById[app.launchWorldId]) {
+        out.unshift(app.worldsById[app.launchWorldId]);
+      }
+      return out;
+    }
+    function getLaunchWorld() {
+      const list = allKnownWorldsForSelect();
+      return (app.launchWorldId && app.worldsById[app.launchWorldId])
+        || list.find((w) => w.id === app.launchWorldId)
+        || list[0]
+        || null;
+    }
+    function selectLaunchWorld(id) { app.launchWorldId = id; renderLaunchPage(); }
+    function copyLaunchAddr() { const w = getLaunchWorld(); if (w) copyText(w.join_ip, `Copied: ${w.join_ip}`); }
+    function copyDirectAddr() { const w = getLaunchWorld(); if (w) copyText(w.direct_ip || w.join_ip, `Copied fallback: ${w.direct_ip || w.join_ip}`); }
+    function buildDiscordText(w) {
+      const mcVer = w.mc_version || "26.3";
+      const lines = [
+        `**${w.display_name || w.id}** — Paper ${mcVer} (${w.hardcore ? "Hardcore" : (w.gamemode || "Survival")})`,
+      ];
+      if (w.description && w.description.trim()) {
+        lines.push(`> ${w.description.trim().replace(/\n+/g, "\n> ")}`);
+      }
+      lines.push(
+        `• **Minecraft Java ${mcVer}:** \`${w.join_ip}\``,
+        `• **Field Book (Minimap & Chunk Worker):** ${window.location.origin}/?world=${encodeURIComponent(w.id)}`,
+        `Join in Minecraft ${mcVer} and click the link in chat or run \`/mauve link\` to pair.`
+      );
+      return lines.join("\n");
+    }
+    function copyDiscordSnippet() { const w = getLaunchWorld(); if (w) copyText(buildDiscordText(w), "Discord invite copied!"); }
+    async function wakeSelectedLaunchWorld() {
+      const w = getLaunchWorld(); if (!w) return;
+      await wakeWorld(w.id, document.getElementById("launchWakeBtn"));
+    }
+    function editSelectedLaunchWorld() {
+      const w = getLaunchWorld(); if (w && w.owned) openEditWorld(w.id);
+    }
+    function consoleSelectedLaunchWorld() {
+      const w = getLaunchWorld(); if (w && w.owned) openEditWorld(w.id, "console");
+    }
+
+    function renderLaunchPage() {
+      const list = allKnownWorldsForSelect();
+      const sel = document.getElementById("launchWorldSelect");
+      const w = getLaunchWorld();
+      const wakeBtn = document.getElementById("launchWakeBtn");
+      const bk = document.getElementById("launchBackupLink");
+      const ed = document.getElementById("launchEditBtn");
+      const cn = document.getElementById("launchConsoleBtn");
+      sel.innerHTML = list.map((x) => `<option value="${esc(x.id)}" ${w && x.id === w.id ? "selected" : ""}>${esc(x.display_name || x.id)}</option>`).join("");
+      if (!w) {
+        document.getElementById("launchName").textContent = "Create a world first";
+        const verB = document.getElementById("launchVersionBadge");
+        if (verB) verB.textContent = "—";
+        const stB = document.getElementById("launchStatusBadge");
+        if (stB) { stB.textContent = "No World"; stB.className = "badge"; }
+        const prB = document.getElementById("launchPrivacyBadge");
+        if (prB) { prB.textContent = "—"; prB.className = "badge"; }
+        document.getElementById("launchMetaLine").textContent = "Create a world in New World to view connection & invite details.";
+        const dlEmpty = document.getElementById("launchDescLine");
+        if (dlEmpty) { dlEmpty.textContent = ""; dlEmpty.classList.add("hidden"); }
+        document.getElementById("javaAddrCode").textContent = "—";
+        document.getElementById("javaDirectCode").textContent = "—";
+        document.getElementById("mcSlotTitle").textContent = "No World Selected";
+        document.getElementById("mcSlotPlayers").textContent = "0/0";
+        document.getElementById("mcSlotMotd1").textContent = "—";
+        document.getElementById("mcSlotMotd2").textContent = "—";
+        document.getElementById("discordPreview").textContent = "";
+        document.getElementById("launchRulesGrid").innerHTML = "";
+        document.getElementById("launchCompanionLink").href = "/";
+        if (wakeBtn) { wakeBtn.classList.add("hidden"); wakeBtn.disabled = true; }
+        if (bk) bk.classList.add("hidden");
+        if (ed) ed.classList.add("hidden");
+        if (cn) cn.classList.add("hidden");
+        return;
+      }
+      const iconKind = w.hardcore ? "hardcore" : (w.gamemode === "creative" ? "creative" : "custom");
+      drawPixelIcon(document.getElementById("launchIconCanvas"), iconKind);
+      drawPixelIcon(document.getElementById("mcSlotIconCanvas"), iconKind);
+
+      const mcVer = w.mc_version || "26.3";
+      document.getElementById("launchName").textContent = w.display_name || w.id;
+      const verB = document.getElementById("launchVersionBadge");
+      if (verB) verB.textContent = `MC ${mcVer}`;
+      const jt = document.getElementById("launchJoinTitle");
+      if (jt) jt.textContent = `Join in Minecraft Java ${mcVer}`;
+      const stB = document.getElementById("launchStatusBadge");
+      stB.textContent = w.status === "live" ? "Online" : (w.status === "starting" ? "Waking..." : "Sleeping");
+      stB.className = "badge " + (w.status === "live" ? "st-live" : (w.status === "starting" ? "st-warn" : "st-info"));
+      const prB = document.getElementById("launchPrivacyBadge");
+      prB.textContent = w.is_private ? "Private" : "Public";
+      prB.className = "badge " + (w.is_private ? "st-warn" : "st-live");
+
+      if (wakeBtn) {
+        const canWake = w.status !== "live" && w.status !== "starting";
+        wakeBtn.classList.toggle("hidden", !canWake);
+        wakeBtn.disabled = !canWake;
+      }
+
+      document.getElementById("launchMetaLine").textContent =
+        `Paper ${mcVer} · ${w.hardcore ? "Hardcore" : w.gamemode} · ${w.difficulty} · ${(w.level_type || "normal").replace("_", " ")} · ${w.render_distance || 12}ch`;
+      const dlEl = document.getElementById("launchDescLine");
+      if (dlEl) {
+        const dTxt = (w.description || "").trim();
+        dlEl.textContent = dTxt;
+        dlEl.classList.toggle("hidden", !dTxt);
+      }
+      document.getElementById("javaAddrCode").textContent = w.join_ip;
+      document.getElementById("javaDirectCode").textContent = w.direct_ip || w.join_ip;
+      document.getElementById("mcSlotTitle").textContent = w.display_name || w.id;
+      document.getElementById("mcSlotPlayers").textContent = `${w.online_players ?? 0}/${w.max_players || 20}`;
+      document.getElementById("mcSlotMotd1").textContent = w.motd || `Mauve · Paper ${mcVer} ${w.hardcore ? "Hardcore" : w.gamemode}`;
+      document.getElementById("mcSlotMotd2").textContent = w.status === "live"
+        ? "Online & ready to play!"
+        : (w.version_preparing
+          ? (w.version_stage || `Preparing Paper ${mcVer}...`)
+          : "Sleeping at 0 MB RAM — wakes automatically on join!");
+      document.getElementById("discordPreview").textContent = buildDiscordText(w);
+      document.getElementById("launchCompanionLink").href = `/?world=${encodeURIComponent(w.id)}`;
+      if (w.owned) { bk.href = `/api/worlds/backup?id=${encodeURIComponent(w.id)}`; bk.classList.remove("hidden"); ed.classList.remove("hidden"); cn.classList.remove("hidden"); }
+      else { bk.classList.add("hidden"); ed.classList.add("hidden"); cn.classList.add("hidden"); }
+
+      const rules = [
+        ["Version", `Paper ${mcVer}`],
+        ["Mode", w.hardcore ? "Hardcore" : w.gamemode],
+        ["Difficulty", w.difficulty],
+        ["Generator", (w.level_type || "normal").replace("_", " ")],
+        ["PvP", w.pvp ? "Enabled" : "Off"],
+        ["Horizon", `${w.render_distance || 12}ch`]
+      ];
+      document.getElementById("launchRulesGrid").innerHTML = rules.map(([k, v]) => `
+        <div class="wt-inset" style="padding:8px 10px;">
+          <div class="muted" style="font-size:11px;">${k}</div>
+          <div style="font-size:12.5px;font-weight:700;margin-top:2px;text-transform:capitalize;">${esc(v)}</div>
+        </div>`).join("");
+    }
+
+    function applySharedMetaFromResponse(d) {
+      app.publicHost = d.public_host || window.location.hostname || "127.0.0.1";
+      app.maxWorldsPerUser = d.max_worlds_per_user || d.max_worlds || 12;
+      app.maxTotalWorlds = d.max_total_worlds || 500;
+      app.totalWorlds = d.total_worlds_count || 0;
+      app.myWorldCount = d.cookie_world_count ?? app.myWorldCount;
+      app.myPrivateCount = d.my_private_count ?? app.myPrivateCount;
+      app.myPublicCount = d.my_public_count ?? app.myPublicCount;
+      app.publicTotalCount = d.public_world_count ?? d.community_world_count ?? app.publicTotalCount;
+      app.publicLiveCount = d.public_live_count ?? app.publicLiveCount;
+      app.publicPlayersCount = d.public_players_count ?? app.publicPlayersCount;
+      app.isAdminOwner = Boolean(d.is_admin_owner);
+      app.routingMode = d.routing_mode || "hybrid";
+      app.wildcardDomain = d.wildcard_domain || "";
+      app.wakeQueueSize = Number(d.wake_queue_size || 0);
+      const nextSiteKey = d.turnstile_site_key || "";
+      if (nextSiteKey && nextSiteKey !== app.turnstileSiteKey) {
+        app.turnstileSiteKey = nextSiteKey;
+        ensureTurnstileWidget();
+      }
+      if (app.isAdminOwner && !app.csrfLoaded) ensureAdminCsrf();
+
+      document.getElementById("connDot").classList.remove("offline");
+      document.getElementById("connBadge").className = "badge st-live";
+      document.getElementById("connText").textContent = "Online";
+    }
+
+    function ensureTurnstileWidget() {
+      const box = document.getElementById("turnstileWidgetBox");
+      if (!box || !app.turnstileSiteKey || app.isAdminOwner) return;
+      box.classList.remove("hidden");
+      const renderWidget = () => {
+        if (!window.turnstile || app.turnstileWidgetId != null) return;
+        app.turnstileWidgetId = window.turnstile.render(box, {
+          sitekey: app.turnstileSiteKey,
+          callback: (tok) => { app.turnstileToken = tok || ""; },
+          "expired-callback": () => { app.turnstileToken = ""; },
+          "error-callback": () => { app.turnstileToken = ""; }
+        });
+      };
+      if (window.turnstile) {
+        renderWidget();
+        return;
+      }
+      if (!document.getElementById("mauveTurnstileScript")) {
+        const sc = document.createElement("script");
+        sc.id = "mauveTurnstileScript";
+        sc.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        sc.async = true;
+        sc.defer = true;
+        sc.onload = renderWidget;
+        document.head.appendChild(sc);
+      }
+    }
+
+    function markPortalOffline() {
+      document.getElementById("connDot").classList.add("offline");
+      document.getElementById("connBadge").className = "badge st-danger";
+      document.getElementById("connText").textContent = "Offline";
+    }
+
+    async function loadMyWorlds() {
+      const mySeq = ++app.loadMySeq;
+      try {
+        const qp = new URLSearchParams();
+        qp.set("scope", "mine");
+        if (app.adminShowAll) qp.set("all", "1");
+        if (app.myPrivacyFilter && app.myPrivacyFilter !== "all") qp.set("privacy", app.myPrivacyFilter);
+        const res = await fetch(`/api/worlds?${qp.toString()}`, { credentials: "same-origin" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await safeJson(res);
+        if (mySeq !== app.loadMySeq) return;
+        app.worlds = d.worlds || [];
+        indexWorldRecords(app.worlds);
+        applySharedMetaFromResponse(d);
+
+        if (app.page === "hub") renderWorlds();
+        else if (app.page === "public") syncTopQuotaAndNavBadges();
+        else if (app.page === "create") { syncTopQuotaAndNavBadges(); renderSummary(); }
+        else if (app.page === "launch") { syncTopQuotaAndNavBadges(); renderLaunchPage(); }
+      } catch {
+        if (mySeq !== app.loadMySeq) return;
+        markPortalOffline();
+      }
+    }
+
+    async function loadPublicWorlds() {
+      const mySeq = ++app.loadPubSeq;
+      try {
+        const qp = new URLSearchParams();
+        qp.set("page", String(app.pubPage || 1));
+        qp.set("page_size", String(app.pubPageSize || 12));
+        qp.set("sort", app.pubSort || "active");
+        if (app.pubStatus && app.pubStatus !== "all") qp.set("status", app.pubStatus);
+        if (app.pubQuery) qp.set("q", app.pubQuery);
+        const res = await fetch(`/api/worlds/public?${qp.toString()}`, { credentials: "same-origin" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await safeJson(res);
+        if (mySeq !== app.loadPubSeq) return;
+        app.publicWorlds = d.worlds || [];
+        app.pubLoadedOnce = true;
+        app.pubPage = d.page || 1;
+        app.pubPageSize = d.page_size || app.pubPageSize;
+        app.pubTotalMatched = d.total_matched ?? app.publicWorlds.length;
+        app.pubTotalPages = Math.max(1, d.total_pages || 1);
+        indexWorldRecords(app.publicWorlds);
+        applySharedMetaFromResponse(d);
+
+        if (app.page === "public") renderPublicWorlds();
+        else if (app.page === "hub") syncTopQuotaAndNavBadges();
+        else if (app.page === "launch") { syncTopQuotaAndNavBadges(); renderLaunchPage(); }
+      } catch {
+        if (mySeq !== app.loadPubSeq) return;
+        markPortalOffline();
+      }
+    }
+
+    async function loadWorlds() {
+      if (app.page === "public") {
+        await Promise.all([loadPublicWorlds(), loadMyWorlds()]);
+      } else {
+        await loadMyWorlds();
+        if (app.pubLoadedOnce) loadPublicWorlds();
+      }
+    }
+
+    async function loadVersions() {
+      try {
+        let res = await fetch("/api/worlds/versions", { credentials: "same-origin" });
+        if (res.status === 404) {
+          res = await fetch("/api/versions", { credentials: "same-origin" });
+        }
+        if (!res.ok) {
+          app.versionsApiAvailable = false;
+          return;
+        }
+        const d = await safeJson(res);
+        if (d && d.ok && Array.isArray(d.versions) && d.versions.length) {
+          app.versions = d.versions.map((v) => ({
+            ...v,
+            quick_pick: Boolean(v.quick_pick || CURATED_QUICK_PICKS.has(v.id)),
+          }));
+          app.versionsApiAvailable = true;
+          app.allowVersionDownload = d.allow_download !== false;
+          if (app.page === "create" && app.configCat === "core" && !app.editingWorldId) {
+            const focused = document.activeElement && document.activeElement.id;
+            if (focused !== "customMcVersionInput" && focused !== "worldNameInput" && focused !== "seedInput") {
+              renderCreatePage();
+            }
+          }
+        }
+      } catch {
+        app.versionsApiAvailable = false;
+      }
+    }
+
+    (function init() {
+      MauveUI.initTheme();
+      draft.slug = makeSlug();
+      const bm = document.getElementById("brandMarkSlot");
+      if (bm) bm.innerHTML = MauveUI.brandMarkSvg("doodle");
+      const bee = document.getElementById("worldsBeeDoodle");
+      if (bee) bee.innerHTML = MauveUI.doodleSvg("bee", "doodle-md");
+      MauveUI.drawBrandCube("hubWorkbenchIcon");
+      const q = new URLSearchParams(window.location.search);
+      if (q.get("new") === "1" || window.location.hash === "#new") {
+        goPage("create");
+        loadMyWorlds();
+      } else if (q.get("tab") === "public" || window.location.hash === "#public") {
+        if (q.get("q")) {
+          app.pubQuery = q.get("q").trim();
+          const inp = document.getElementById("publicSearchInput");
+          if (inp) inp.value = app.pubQuery;
+        }
+        if (q.get("page")) app.pubPage = Math.max(1, parseInt(q.get("page"), 10) || 1);
+        goPage("public");
+        loadMyWorlds();
+      } else {
+        goPage("hub");
+      }
+      loadVersions();
+      setInterval(() => {
+        if (document.hidden) return;
+        if (app.page === "public") loadPublicWorlds();
+        else loadMyWorlds();
+        const preparingAny = [...(app.worlds || []), ...(app.publicWorlds || [])].some((w) => w.version_preparing);
+        if (app.page === "create" || preparingAny) {
+          loadVersions();
+        }
+      }, 4000);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,2974 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mauve — Admin</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/mauve.css" />
+  <script src="/mauve-common.js"></script>
+  <style>
+    .topbar-inner, .stage-inner { max-width: 1420px; }
+
+    .st-purple { color: #d8b4fe !important; border-color: rgba(192, 132, 252, 0.34) !important; background: rgba(192, 132, 252, 0.12) !important; }
+    html.light .st-purple { color: #6b21a8 !important; border-color: rgba(147, 51, 234, 0.34) !important; background: rgba(147, 51, 234, 0.12) !important; }
+
+    .sub-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+    .sub-tab { background: var(--surface); color: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; font-size: 12.5px; font-weight: 500; cursor: pointer; }
+    .sub-tab:hover { color: var(--fg); background: var(--sub); }
+    .sub-tab.active { background: var(--accent-soft); color: var(--accent-fg); border-color: var(--accent-border); font-weight: 600; }
+
+    .two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 960px) { .two-col { grid-template-columns: 1fr; } }
+
+    input[type="text"], input[type="password"], input[type="number"], select, textarea { width: 100%; }
+    textarea.code-editor {
+      font-family: var(--mono); font-size: 12.5px; line-height: 1.5; min-height: 360px;
+      background: var(--content); resize: vertical; tab-size: 2;
+    }
+
+    /* Toggle Switch */
+    .mc-switch { position: relative; display: inline-block; width: 36px; height: 20px; flex-shrink: 0; }
+    .mc-switch input { opacity: 0; width: 0; height: 0; }
+    .mc-slider { position: absolute; inset: 0; cursor: pointer; background: var(--content); border: 1px solid var(--border-strong); border-radius: 999px; transition: 0.14s; }
+    .mc-slider:before { content: ""; position: absolute; height: 14px; width: 14px; left: 2px; top: 2px; background: var(--subtle); border-radius: 999px; transition: 0.14s; }
+    .mc-switch input:checked + .mc-slider { background: var(--accent); border-color: var(--accent); }
+    .mc-switch input:checked + .mc-slider:before { transform: translateX(16px); background: #ffffff; }
+
+    .auth-box { max-width: 410px; margin: 52px auto; padding: 22px 24px; }
+
+    /* Hero Connect + Server List Preview */
+    .connect-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(290px, 0.9fr); gap: 14px; }
+    @media (max-width: 960px) { .connect-grid { grid-template-columns: 1fr; } }
+    .mc-server-preview { display: flex; align-items: center; gap: 12px; background: var(--content); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; }
+    .srv-icon-frame { width: 46px; height: 46px; border-radius: 5px; border: 1px solid var(--border); overflow: hidden; flex-shrink: 0; background: #101013; display: grid; place-items: center; }
+    .srv-icon-frame img, .srv-icon-frame canvas { width: 46px; height: 46px; display: block; }
+    .addr-box { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--content); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; }
+    .addr-val { font-family: var(--mono); font-size: 16.5px; font-weight: 700; color: var(--fg); word-break: break-all; }
+
+    /* 6 KPI Grid */
+    .kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 11px; margin-bottom: 14px; }
+    @media (max-width: 1220px) { .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 680px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; }
+    .kpi-lbl { font-size: 11px; color: var(--subtle); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-val { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 19px; font-weight: 700; line-height: 1.15; }
+    .kpi-sub { font-size: 11px; color: var(--muted); font-family: var(--mono); font-variant-numeric: tabular-nums; line-height: 1.35; }
+    .spark { width: 100%; height: 26px; display: block; margin-top: 3px; }
+
+    /* Radar */
+    .radar-split { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); gap: 14px; margin-bottom: 14px; }
+    @media (max-width: 1020px) { .radar-split { grid-template-columns: 1fr; } }
+    .radar-wrap { position: relative; background: var(--map-bg); border: 1.5px dashed var(--border-strong); border-radius: 8px; overflow: hidden; height: 370px; }
+    #radarCanvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+    #radarCanvas:active { cursor: grabbing; }
+    .radar-bar { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); font-family: var(--mono); margin-top: 8px; padding: 5px 9px; background: var(--content); border-radius: 5px; border: 1px solid var(--border); }
+
+    .empty { color: var(--muted); font-size: 12.5px; padding: 14px 4px; }
+
+    /* Rules & Permissions Grids */
+    .rules-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 9px; margin-top: 12px; }
+    .rule-tile { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--content); border: 1px solid var(--border); border-radius: 6px; padding: 9px 11px; }
+    .rule-title { font-size: 12.5px; font-weight: 600; }
+    .rule-desc { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+    .perm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 7px; margin-top: 8px; }
+    .perm-item { display: flex; align-items: center; gap: 7px; background: var(--content); border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; font-size: 12px; font-weight: 500; cursor: pointer; }
+    .perm-item input { width: auto; accent-color: var(--accent); }
+
+    /* Console & Logs */
+    .console-log { background: var(--content); border: 1px solid var(--border); border-radius: 6px; height: 410px; overflow-y: auto; padding: 10px 12px; font-family: var(--mono); font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
+    .log-line { display: flex; gap: 8px; align-items: baseline; line-height: 1.4; word-break: break-word; }
+    .log-ts { color: var(--subtle); font-size: 10.5px; flex-shrink: 0; }
+    .log-tag { font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 3px; flex-shrink: 0; }
+    .chip-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+
+    /* Plugin Cards */
+    .plugin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; margin-top: 12px; }
+    .plugin-card { background: var(--content); border: 1px solid var(--border); border-radius: 6px; padding: 11px 12px; display: flex; gap: 10px; align-items: flex-start; }
+    .plugin-icon { width: 40px; height: 40px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); object-fit: cover; flex-shrink: 0; color: var(--muted); }
+
+    /* World Diorama */
+    .diorama-wrap { width: 100%; border-radius: 8px; border: 1.5px dashed var(--border-strong); overflow: hidden; background: var(--map-bg); margin-bottom: 12px; }
+    #dioramaCanvas { width: 100%; height: 152px; display: block; }
+
+    /* MOTD Preview & Color Code Chips (dark backdrop keeps Minecraft color codes high-contrast in both themes) */
+    .motd-preview { background: #141417; border: 1px solid var(--border); border-radius: 6px; padding: 9px 12px; font-family: var(--mono); font-size: 13px; color: #aaaaaa; margin-top: 6px; min-height: 38px; line-height: 1.45; }
+    .motd-code { background: #1e1a24 !important; border-color: #3d3548 !important; color: #f4ede4; font-family: var(--mono); }
+    .motd-code:hover:not(:disabled) { background: #2c2636 !important; border-color: var(--accent) !important; }
+
+    .bedrock-card { border-left: 3px solid var(--green); }
+
+    /* Dedicated second-row subnav for the 9 admin workbench tabs (zero header crowding) */
+    .admin-subnav {
+      border-top: 1px solid var(--border);
+      background: var(--sidebar);
+    }
+    .admin-subnav-inner {
+      max-width: 1420px;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .admin-subnav-inner::-webkit-scrollbar { display: none; }
+    .admin-subnav .nav-tab {
+      border: 0;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      padding: 9px 12px;
+      font-size: 12.5px;
+      background: transparent;
+    }
+    .admin-subnav .nav-tab:hover {
+      background: transparent;
+      color: var(--fg);
+    }
+    .admin-subnav .nav-tab.active {
+      background: transparent;
+      border-bottom-color: var(--accent);
+      color: var(--fg);
+      font-weight: 600;
+    }
+    .admin-world-bar {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 0 5px 12px;
+      flex-shrink: 0;
+    }
+    .admin-world-bar label {
+      font-size: 11px;
+      color: var(--subtle);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      font-weight: 600;
+      margin: 0;
+      white-space: nowrap;
+    }
+    .admin-world-bar select {
+      width: auto;
+      min-width: 175px;
+      max-width: 260px;
+      padding: 4px 8px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    @media (max-width: 640px) { .admin-subnav-inner { padding: 0 14px; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <a class="brand-link" href="/admin">
+          <span id="brandMarkSlot" class="brand-mark brand-bob" aria-hidden="true"></span>
+          <div>
+            <div class="brand-title">
+              <span class="hand-title" style="font-size:17px;">Mauve</span>
+              <span class="brand-kicker">ADMIN WORKBENCH</span>
+            </div>
+            <div id="adminBrandSub" class="brand-sub">Mauve Access Control &middot; Paper 1.18.2–26.3+</div>
+          </div>
+        </a>
+      </div>
+
+      <div class="topbar-right">
+        <span id="liveStatePill" class="pill hidden"><span id="statusDot" class="pulse-dot standby"></span><span id="liveStateText">Standby</span></span>
+        <span id="idleStopPill" class="pill st-warn hidden">Auto-Stop: —</span>
+        <span id="clockUptimePill" class="pill hidden">—</span>
+        <span id="whoamiBadge" class="pill st-info hidden"></span>
+        <button type="button" id="pausePollBtn" class="secondary btn-sm hidden">Live</button>
+        <a id="topFieldBookLink" class="mc-btn-secondary btn-sm" href="/companion">Field Book</a>
+        <a class="mc-btn-secondary btn-sm" href="/">Worlds</a>
+        <a id="topStatsLink" class="mc-btn-secondary btn-sm" href="/stats">Stats</a>
+        <button type="button" id="logoutBtn" class="secondary btn-sm hidden">Sign Out</button>
+        <button type="button" id="themeToggleBtn" class="secondary btn-sm" onclick="toggleColorTheme()">Night Paper</button>
+      </div>
+    </div>
+
+    <div id="workbenchNav" class="admin-subnav hidden">
+      <nav class="admin-subnav-inner">
+        <button type="button" class="nav-tab active" data-tab="overview">Overview</button>
+        <button type="button" class="nav-tab" data-tab="console" data-need-any="console,logs">Console &amp; Logs</button>
+        <button type="button" class="nav-tab" data-tab="options" data-need-any="options,rules">Options &amp; Rules</button>
+        <button type="button" class="nav-tab" data-tab="players" data-need-any="players">Players</button>
+        <button type="button" class="nav-tab" data-tab="worlds" data-need-any="worlds">Worlds</button>
+        <button type="button" class="nav-tab" data-tab="plugins" data-need-any="plugins">Plugins</button>
+        <button type="button" class="nav-tab" data-tab="files" data-need-any="files">Files</button>
+        <button type="button" class="nav-tab" data-tab="backups" data-need-any="backups">Backups</button>
+        <button type="button" class="nav-tab" data-tab="users">Access</button>
+        <div class="admin-world-bar">
+          <label for="adminWorldSwitch">Inspecting:</label>
+          <select id="adminWorldSwitch" title="Switch which Mauve world you are inspecting and managing"></select>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main id="stage">
+    <div class="stage-inner">
+      <div id="globalMsg" class="alert hidden"></div>
+
+      <!-- First-run Owner Setup -->
+      <div id="setupCard" class="card auth-box hidden">
+        <form id="setupForm">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+            <canvas id="authCube1" width="16" height="16" class="pixelated brand-mark"></canvas>
+            <div>
+              <h2 style="margin:0;">First-Run Owner Setup</h2>
+              <div class="muted" style="font-size:12px;">Create your local administrator account</div>
+            </div>
+          </div>
+          <p class="muted" style="font-size:12.5px;margin-bottom:14px;">
+            Paste the one-time setup token printed to the Mauve server console (<span class="mono">[MAUVE-AUTH]</span>) and choose your owner credentials.
+          </p>
+          <div class="field">
+            <label for="setupToken">One-Time Setup Token</label>
+            <input id="setupToken" type="text" autocomplete="off" class="mono" placeholder="From server stdout" required />
+          </div>
+          <div class="field">
+            <label for="setupUser">Owner Username</label>
+            <input id="setupUser" type="text" autocomplete="username" placeholder="admin" required />
+          </div>
+          <div class="field">
+            <label for="setupPass">Password (min 8 characters)</label>
+            <input id="setupPass" type="password" autocomplete="new-password" required />
+          </div>
+          <button type="submit" id="setupSubmit" class="primary" style="width:100%;">Create Owner Account</button>
+        </form>
+      </div>
+
+      <!-- Sign In -->
+      <div id="loginCard" class="card auth-box hidden">
+        <form id="loginForm">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+            <canvas id="authCube2" width="16" height="16" class="pixelated brand-mark"></canvas>
+            <div>
+              <h2 style="margin:0;">Sign In</h2>
+              <div class="muted" style="font-size:12px;">Sign in with your administrator account</div>
+            </div>
+          </div>
+          <div class="field">
+            <label for="loginUser">Username</label>
+            <input id="loginUser" type="text" autocomplete="username" required />
+          </div>
+          <div class="field">
+            <label for="loginPass">Password</label>
+            <input id="loginPass" type="password" autocomplete="current-password" required />
+          </div>
+          <button type="submit" id="loginSubmit" class="primary" style="width:100%;">Sign In</button>
+        </form>
+      </div>
+
+      <!-- Authenticated Workbench -->
+      <div id="dash" class="hidden">
+
+        <div id="childWorldBanner" class="card hidden" style="padding:10px 14px;margin-bottom:12px;border-left:3px solid var(--accent);">
+          <div class="row" style="gap:10px;flex-wrap:wrap;">
+            <div style="font-size:12.5px;">
+              <strong id="childWorldBannerName">Portal World</strong>
+              <span id="childWorldBannerText" class="muted" style="margin-left:6px;"></span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <a id="childWorldStatsBtn" class="mc-btn-secondary btn-sm" href="/stats">Full Stats</a>
+              <button type="button" id="childBackPrimaryBtn" class="secondary btn-sm">Back to Primary World</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- TAB 1: OVERVIEW, POWER, CONNECT, KPIs & 2D RADAR                -->
+        <!-- =============================================================== -->
+        <section class="wb-panel" id="panel-overview">
+          <div class="card" id="connectBanner">
+            <div class="row" style="margin-bottom:12px;">
+              <div>
+                <h2 style="margin:0;">Connect to World</h2>
+                <div class="muted" style="font-size:12px;">Minecraft Java Edition <strong id="connectMcVerLabel">26.3</strong> &rarr; Multiplayer &rarr; Direct Connection or Add Server</div>
+              </div>
+              <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
+                <span id="serverStatusBadge" class="pill st-warn">STANDBY</span>
+                <span id="workersBadge" class="pill st-warn">0 CHUNK WORKERS</span>
+                <button type="button" id="wakeBtn" class="ok btn-sm hidden" data-perm="power">Start / Wake</button>
+                <button type="button" id="restartBtn" class="warn-btn btn-sm hidden" data-perm="power">Restart</button>
+                <button type="button" id="stopBtn" class="danger btn-sm hidden" data-perm="power">Stop</button>
+              </div>
+            </div>
+
+            <div class="connect-grid">
+              <div>
+                <!-- In-Game Server List Preview -->
+                <div class="mc-server-preview">
+                  <div class="srv-icon-frame">
+                    <img id="srvListImg" class="hidden" alt="Server Icon" />
+                    <canvas id="srvListIcon" width="16" height="16" class="pixelated"></canvas>
+                  </div>
+                  <div style="flex:1;min-width:0;">
+                    <div class="row" style="gap:6px;">
+                      <strong id="previewWorldName" style="font-size:13.5px;">world</strong>
+                      <div style="display:flex;align-items:center;gap:6px;">
+                        <span id="previewPlayersCount" class="mono muted" style="font-size:12px;">0/20</span>
+                        <svg width="16" height="12" viewBox="0 0 16 12" aria-label="Ping">
+                          <rect x="0" y="9" width="2" height="3" fill="#10b981"/>
+                          <rect x="3" y="7" width="2" height="5" fill="#10b981"/>
+                          <rect x="6" y="5" width="2" height="7" fill="#10b981"/>
+                          <rect x="9" y="3" width="2" height="9" fill="#10b981"/>
+                          <rect x="12" y="0" width="2" height="12" fill="#10b981"/>
+                        </svg>
+                      </div>
+                    </div>
+                    <div id="previewMotd" class="mono" style="font-size:11.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#aaaaaa;">Mauve 26.3 — Zero-Worldgen Paper Server</div>
+                  </div>
+                </div>
+
+                <!-- Primary Address + Actions -->
+                <div class="addr-box">
+                  <div>
+                    <div id="serverAddrVerLabel" class="muted" style="font-size:10.5px;text-transform:uppercase;letter-spacing:0.06em;font-weight:700;">Minecraft 26.3 Server Address</div>
+                    <div id="mcServerAddr" class="addr-val">—</div>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" id="copyAddrBtn" class="primary">Copy Address</button>
+                    <a id="openWorkerBtn" class="mc-btn" href="/companion" target="_blank" rel="noopener">Open Field Book Tab</a>
+                  </div>
+                </div>
+
+                <div id="lanRow" class="hidden" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:12px;">
+                  <span class="muted">LAN friends:</span>
+                  <code id="mcLanAddr" class="mono" style="padding:2px 8px;border-radius:5px;border:1px solid var(--border);background:var(--content);color:var(--green);font-weight:700;"></code>
+                  <button type="button" id="copyLanBtn" class="secondary btn-sm">Copy LAN</button>
+                </div>
+
+                <div id="wanRow" class="hidden" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:12px;">
+                  <span class="muted">Public WAN (UPnP):</span>
+                  <code id="mcWanAddr" class="mono" style="padding:2px 8px;border-radius:5px;border:1px solid var(--border);background:var(--content);color:var(--cyan);font-weight:700;"></code>
+                  <button type="button" id="copyWanBtn" class="secondary btn-sm">Copy WAN</button>
+                </div>
+
+                <div id="bedrockRow" class="hidden" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:12px;">
+                  <span class="pill st-live">BEDROCK CROSS-PLAY</span>
+                  <code id="mcBedrockAddr" class="mono" style="padding:2px 8px;border-radius:5px;border:1px solid var(--border);background:var(--content);font-weight:700;"></code>
+                  <a id="bedrockDeepLink" class="mc-btn-secondary btn-sm" href="#">Open in Bedrock</a>
+                </div>
+
+                <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:10px;">
+                  <button type="button" id="copyDiscordBtn" class="secondary btn-sm">Copy Discord Invite</button>
+                  <button type="button" id="copyWorkerUrlBtn" class="secondary btn-sm">Copy Field Book URL</button>
+                  <a id="backupZipBtn" class="mc-btn-secondary btn-sm" href="/api/admin/backup" data-perm="backups">Download .zip Backup</a>
+                </div>
+              </div>
+
+              <!-- World Metadata + UPnP / Public Access Card -->
+              <div class="well" style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+                <div>
+                  <div class="row" style="margin-bottom:6px;">
+                    <span class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;">World &amp; Connectivity</span>
+                    <span id="connectModePill" class="pill st-live">OPEN</span>
+                  </div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;margin-top:8px;">
+                    <div><div class="muted" style="font-size:10.5px;">World Seed</div><div id="metaSeed" class="mono" style="font-weight:700;cursor:pointer;" title="Click to copy seed">—</div></div>
+                    <div><div class="muted" style="font-size:10.5px;">World Spawn</div><div id="metaSpawn" class="mono" style="font-weight:700;">—</div></div>
+                    <div><div class="muted" style="font-size:10.5px;">Auth Mode</div><div id="metaOnlineMode" class="mono" style="font-weight:700;">—</div></div>
+                    <div><div class="muted" style="font-size:10.5px;">Outer View / Sim</div><div id="metaViewSim" class="mono" style="font-weight:700;">—</div></div>
+                  </div>
+                </div>
+                <div style="border-top:1px solid var(--border);padding-top:8px;">
+                  <div class="row" style="gap:6px;">
+                    <span class="muted" style="font-size:11px;font-weight:700;">UPnP Router Map:</span>
+                    <span id="upnpStatusBadge" class="pill">Disabled</span>
+                    <button type="button" id="upnpMapBtn" class="secondary btn-sm" data-perm="options">Try UPnP</button>
+                  </div>
+                  <div class="muted" style="font-size:11px;margin-top:6px;">
+                    No port-forwarding? Run <code class="mono">playit</code> (TCP <span id="tunnelPortHint">25565</span>) or put Caddy/Cloudflare Tunnel in front for HTTPS.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 6 Operator KPI Cards -->
+          <div class="kpi-grid">
+            <div class="kpi">
+              <div class="kpi-lbl">Tick Health</div>
+              <div class="kpi-val" id="kpiTps" style="color:var(--green);">—</div>
+              <div class="kpi-sub" id="kpiMspt">MSPT: — / 50ms</div>
+              <canvas id="sparkMspt" class="spark" width="180" height="26"></canvas>
+            </div>
+            <div class="kpi">
+              <div class="kpi-lbl">Host Process &amp; RAM</div>
+              <div class="kpi-val" id="kpiMem">—</div>
+              <div class="kpi-sub" id="kpiMemSub">Heap: — · OldGen: —</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-lbl">WASM Chunk Offload</div>
+              <div class="kpi-val" id="kpiOffload" style="color:var(--accent-fg);">0</div>
+              <div class="kpi-sub" id="kpiOffloadSub">Outer: 0 · Cache Hits: 0</div>
+              <canvas id="sparkCps" class="spark" width="180" height="26"></canvas>
+            </div>
+            <div class="kpi">
+              <div class="kpi-lbl">Worker Grid</div>
+              <div class="kpi-val" id="kpiWorkers">0 tabs</div>
+              <div class="kpi-sub" id="kpiWorkersSub">0 cores · 0 queued · 0 ms</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-lbl">Byzantine Auditor</div>
+              <div class="kpi-val" id="kpiAudit">—</div>
+              <div class="kpi-sub" id="kpiAuditSub">0 cheats · 0 disputed</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-lbl">Disk &amp; Wire</div>
+              <div class="kpi-val" id="kpiDisk">—</div>
+              <div class="kpi-sub" id="kpiDiskSub">0 .mca · Rx 0 KB</div>
+            </div>
+          </div>
+
+          <!-- 2D Chunk Radar + Live Worker Tabs -->
+          <div class="radar-split">
+            <div class="card" style="margin-bottom:0;">
+              <div class="row" style="margin-bottom:8px;">
+                <div>
+                  <h3 style="margin:0;">2D World Chunk &amp; Player Radar</h3>
+                  <div class="muted" style="font-size:11.5px;">Drag to pan &middot; Scroll to zoom &middot; Click any chunk to copy <span class="mono">/tp</span></div>
+                </div>
+                <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                  <button type="button" class="secondary btn-sm" id="radarSpawnBtn">Spawn</button>
+                  <button type="button" class="secondary btn-sm" id="radarFollowBtn">Follow</button>
+                  <button type="button" class="secondary btn-sm" id="radarFogAnimBtn" title="Toggle smooth fog drift animation on unexplored chunks">Fog Drift</button>
+                  <button type="button" class="secondary btn-sm" id="radarZoomInBtn">+</button>
+                  <button type="button" class="secondary btn-sm" id="radarZoomOutBtn">-</button>
+                </div>
+              </div>
+              <div class="radar-wrap"><canvas id="radarCanvas"></canvas></div>
+              <div class="radar-bar">
+                <span id="radarHoverInfo">Hover chunks to inspect elevation &amp; coordinates</span>
+                <span id="radarCounts">0 chunks &middot; 0 pending</span>
+              </div>
+            </div>
+
+            <div class="card" style="margin-bottom:0;">
+              <div class="row" style="margin-bottom:8px;">
+                <h3 style="margin:0;">Connected Worker Tabs</h3>
+                <span id="simActivityPill" class="pill">0 entities</span>
+              </div>
+              <div id="simBreakdownBar" class="muted mono" style="font-size:11.5px;margin-bottom:10px;">
+                Hostile: 0 · Passive: 0 · Villagers: 0 · Items: 0 · Sim Chunks: 0
+              </div>
+              <div id="tabsTableWrap"></div>
+            </div>
+          </div>
+
+          <!-- Connected Players Table -->
+          <div class="card">
+            <div class="row">
+              <h3 style="margin:0;">Online Minecraft Players</h3>
+              <span class="muted" style="font-size:12px;">Live positions, pairing codes &amp; one-click moderation</span>
+            </div>
+            <div id="overviewPlayersWrap"></div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 2: REAL PAPER CONSOLE & LOGS VIEWER                         -->
+        <!-- =============================================================== -->
+        <section class="wb-panel hidden" id="panel-console">
+          <div class="sub-tabs">
+            <button type="button" class="sub-tab active" data-subtab="con-live">Live Console</button>
+            <button type="button" class="sub-tab" data-subtab="con-files" data-perm="logs">Log Files (logs/)</button>
+          </div>
+
+          <div id="sub-con-live" class="card">
+            <div class="row" style="margin-bottom:10px;">
+              <div>
+                <h2 id="consoleVerTitle" style="margin:0;">Live Paper 26.3 Console</h2>
+                <div class="muted" style="font-size:12px;">Real-time server stdout/stderr stream &middot; ↑ / ↓ for command history</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <input id="consoleSearch" type="text" placeholder="Filter logs..." style="width:170px;padding:5px 9px;font-size:12px;" />
+                <button type="button" class="secondary btn-sm st-info" data-log-lvl="ALL">All</button>
+                <button type="button" class="secondary btn-sm" data-log-lvl="WARN">Warn+</button>
+                <button type="button" class="secondary btn-sm" data-log-lvl="ERROR">Errors</button>
+                <button type="button" id="clearConsoleBtn" class="secondary btn-sm">Clear</button>
+              </div>
+            </div>
+
+            <div id="consoleLogBox" class="console-log"></div>
+
+            <form id="consoleForm" style="display:flex;gap:8px;margin-top:10px;" data-perm="console">
+              <input id="consoleInput" type="text" class="mono" autocomplete="off" placeholder="Enter server command without leading slash (e.g. list, tps, say Hello, op Steve, mauve audit)" />
+              <button type="submit" class="primary">Run</button>
+            </form>
+
+            <div class="chip-row" data-perm="console">
+              <button type="button" class="secondary btn-sm quick-cmd" data-cmd="list">list</button>
+              <button type="button" class="secondary btn-sm quick-cmd" data-cmd="tps">tps</button>
+              <button type="button" class="secondary btn-sm quick-cmd" data-cmd="save-all">save-all</button>
+              <button type="button" class="secondary btn-sm quick-cmd" data-cmd="time set day">time set day</button>
+              <button type="button" class="secondary btn-sm quick-cmd" data-cmd="time set night">time set night</button>
+              <button type="button" class="secondary btn-sm quick-cmd" data-cmd="weather clear">weather clear</button>
+              <button type="button" class="secondary btn-sm quick-cmd" data-cmd="mauve status">mauve status</button>
+              <button type="button" class="secondary btn-sm quick-cmd" data-cmd="mauve audit">mauve audit</button>
+            </div>
+          </div>
+
+          <div id="sub-con-files" class="card hidden">
+            <div class="row" style="margin-bottom:10px;">
+              <div>
+                <h2 style="margin:0;">Server Log Archives</h2>
+                <div class="muted" style="font-size:12px;">Inspect or download <code class="mono">latest.log</code> and rotated <code class="mono">.log.gz</code> files.</div>
+              </div>
+              <button type="button" id="refreshLogsBtn" class="secondary btn-sm">Refresh</button>
+            </div>
+            <div id="logFilesListWrap"></div>
+            <div id="logFileViewerWrap" class="hidden" style="margin-top:14px;">
+              <div class="row" style="margin-bottom:6px;">
+                <strong id="logViewerTitle" class="mono">latest.log</strong>
+                <a id="logViewerDownload" class="mc-btn-secondary btn-sm" href="#">Download File</a>
+              </div>
+              <pre id="logViewerContent" class="console-log" style="white-space:pre-wrap;height:360px;"></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 3: SERVER OPTIONS (server.properties + ICON) & LIVE RULES   -->
+        <!-- =============================================================== -->
+        <section class="wb-panel hidden" id="panel-options">
+          <div class="sub-tabs">
+            <button type="button" class="sub-tab active" data-subtab="opt-props" data-perm="options">Server Options (server.properties)</button>
+            <button type="button" class="sub-tab" data-subtab="opt-rules" data-perm="rules" id="rulesSubTabBtn">Live Paper Rules</button>
+          </div>
+
+          <!-- Sub-tab: Server Options -->
+          <div id="sub-opt-props">
+            <div class="two-col">
+              <!-- MOTD + Branding + Server Icon -->
+              <div class="card">
+                <h2>MOTD &amp; Server Icon (64×64)</h2>
+                <div class="field">
+                  <label for="optMotd">Message of the Day (supports <code class="mono">§</code> Minecraft color codes)</label>
+                  <input id="optMotd" type="text" class="mono" placeholder="§dMauve 26.3 §7— Ultra-lean Paper Server" />
+                  <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;">
+                    <button type="button" class="secondary btn-sm motd-code" data-code="§a" style="color:#55ff55;">§a Green</button>
+                    <button type="button" class="secondary btn-sm motd-code" data-code="§b" style="color:#55ffff;">§b Aqua</button>
+                    <button type="button" class="secondary btn-sm motd-code" data-code="§d" style="color:#ff55ff;">§d Pink</button>
+                    <button type="button" class="secondary btn-sm motd-code" data-code="§e" style="color:#ffff55;">§e Gold</button>
+                    <button type="button" class="secondary btn-sm motd-code" data-code="§l">§l Bold</button>
+                    <button type="button" class="secondary btn-sm motd-code" data-code="§r">§r Reset</button>
+                  </div>
+                  <div id="motdPreviewBox" class="motd-preview"></div>
+                </div>
+
+                <div style="border-top:1px solid var(--border);padding-top:12px;margin-top:12px;">
+                  <label>Server Icon (<code class="mono">server-icon.png</code> — auto-cropped to 64×64 PNG)</label>
+                  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                    <div class="srv-icon-frame" style="width:64px;height:64px;">
+                      <img id="optIconPreview" class="hidden" style="width:64px;height:64px;" alt="Server Icon" />
+                      <canvas id="optIconFallback" width="16" height="16" class="pixelated" style="width:64px;height:64px;"></canvas>
+                    </div>
+                    <div style="flex:1;min-width:180px;">
+                      <input id="iconFileInput" type="file" accept="image/png,image/jpeg,image/gif" style="font-size:12px;" />
+                      <div style="display:flex;gap:8px;margin-top:8px;">
+                        <button type="button" id="uploadIconBtn" class="primary btn-sm">Upload 64×64 Icon</button>
+                        <button type="button" id="deleteIconBtn" class="secondary btn-sm">Remove Icon</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Core Properties & Auto-Stop -->
+              <div class="card">
+                <h2>Core Settings &amp; Automation</h2>
+                <div class="row-end" style="margin-bottom:10px;">
+                  <div class="grow">
+                    <label for="optMaxPlayers">Max Players (Slots)</label>
+                    <input id="optMaxPlayers" type="number" min="1" max="500" value="20" />
+                  </div>
+                  <div class="grow">
+                    <label for="optSpawnProt">Spawn Protection Radius</label>
+                    <input id="optSpawnProt" type="number" min="0" max="256" value="0" />
+                  </div>
+                  <div class="grow">
+                    <label for="optIdleStop">Idle Auto-Stop (0 Players)</label>
+                    <select id="optIdleStop">
+                      <option value="0">Disabled</option>
+                      <option value="5">5 minutes</option>
+                      <option value="10">10 minutes</option>
+                      <option value="15">15 minutes</option>
+                      <option value="30">30 minutes</option>
+                      <option value="60">60 minutes</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="rules-grid" style="margin-top:6px;">
+                  <div class="rule-tile">
+                    <div><div class="rule-title">Online Mode (Mojang Auth)</div><div class="rule-desc">Disable for Cracked / offline clients</div></div>
+                    <label class="mc-switch" style="margin:0;"><input id="optOnlineMode" type="checkbox" /><span class="mc-slider"></span></label>
+                  </div>
+                  <div class="rule-tile">
+                    <div><div class="rule-title">Allow Flight</div><div class="rule-desc">Prevent anti-flight kicks in survival</div></div>
+                    <label class="mc-switch" style="margin:0;"><input id="optAllowFlight" type="checkbox" /><span class="mc-slider"></span></label>
+                  </div>
+                  <div class="rule-tile">
+                    <div><div class="rule-title">Force Gamemode</div><div class="rule-desc">Reset players to default mode on join</div></div>
+                    <label class="mc-switch" style="margin:0;"><input id="optForceGamemode" type="checkbox" /><span class="mc-slider"></span></label>
+                  </div>
+                  <div class="rule-tile">
+                    <div><div class="rule-title">UPnP Auto Port-Mapping</div><div class="rule-desc">Auto-forward router port on start</div></div>
+                    <label class="mc-switch" style="margin:0;"><input id="optUpnp" type="checkbox" /><span class="mc-slider"></span></label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Resource Pack -->
+            <div class="card">
+              <h2>Server Resource Pack</h2>
+              <div class="row-end">
+                <div class="grow" style="min-width:240px;">
+                  <label for="optRpUrl">Resource Pack Direct Download URL (.zip)</label>
+                  <input id="optRpUrl" type="text" placeholder="https://example.com/pack.zip" />
+                </div>
+                <div class="grow">
+                  <label for="optRpSha1">SHA-1 Checksum (optional)</label>
+                  <input id="optRpSha1" type="text" class="mono" placeholder="40-char hex SHA-1" />
+                </div>
+                <div class="grow">
+                  <label for="optRpPrompt">Prompt Message (optional)</label>
+                  <input id="optRpPrompt" type="text" placeholder="Install server pack for custom textures" />
+                </div>
+                <div class="rule-tile" style="min-width:190px;padding:7px 11px;">
+                  <div><div class="rule-title">Require Pack</div></div>
+                  <label class="mc-switch" style="margin:0;"><input id="optRpReq" type="checkbox" /><span class="mc-slider"></span></label>
+                </div>
+              </div>
+              <div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                <button type="button" id="saveOptionsBtn" class="primary">Save Server Options</button>
+                <span id="optionsRestartHint" class="pill st-warn hidden">Restart server to apply boot-time changes</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-tab: Live Paper Rules -->
+          <div id="sub-opt-rules" class="card hidden">
+            <div class="row" style="margin-bottom:10px;">
+              <div>
+                <h2 id="rulesVerTitle" style="margin:0;">Live Paper 26.3 World Rules</h2>
+                <div class="muted" style="font-size:12px;">Changes apply immediately to the running server without restarting.</div>
+              </div>
+              <span id="rulesLoadedBadge" class="pill st-warn">STANDBY</span>
+            </div>
+
+            <div class="row-end" style="margin-bottom:6px;">
+              <div class="grow">
+                <label for="ruleGamemode">Default Gamemode</label>
+                <select id="ruleGamemode">
+                  <option value="survival">Survival</option>
+                  <option value="creative">Creative</option>
+                  <option value="adventure">Adventure</option>
+                  <option value="spectator">Spectator</option>
+                </select>
+              </div>
+              <div class="grow">
+                <label for="ruleDifficulty">Difficulty</label>
+                <select id="ruleDifficulty">
+                  <option value="peaceful">Peaceful</option>
+                  <option value="easy">Easy</option>
+                  <option value="normal">Normal</option>
+                  <option value="hard">Hard</option>
+                </select>
+              </div>
+              <div class="grow">
+                <label for="ruleBorder">World Border</label>
+                <select id="ruleBorder">
+                  <option value="0">Unlimited</option>
+                  <option value="500">500 blocks</option>
+                  <option value="2000">2,000 blocks</option>
+                  <option value="5000">5,000 blocks</option>
+                  <option value="10000">10,000 blocks</option>
+                </select>
+              </div>
+              <div class="grow">
+                <label for="ruleRandomTick">Random Tick Speed</label>
+                <select id="ruleRandomTick">
+                  <option value="0">0 (Frozen)</option>
+                  <option value="3">3 (Vanilla)</option>
+                  <option value="10">10 (Fast Crops)</option>
+                  <option value="30">30 (Turbo)</option>
+                </select>
+              </div>
+              <div class="grow">
+                <label for="ruleSleepPct">Players Sleeping %</label>
+                <select id="ruleSleepPct">
+                  <option value="1">1% (One-Player Sleep)</option>
+                  <option value="50">50% (Half Online)</option>
+                  <option value="100">100% (Vanilla All)</option>
+                </select>
+              </div>
+            </div>
+            <div id="rulesSwitchGrid" class="rules-grid"></div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 4: PLAYERS (ALLOWLIST, OPs, BANNED PLAYERS, BANNED IPs)     -->
+        <!-- =============================================================== -->
+        <section class="wb-panel hidden" id="panel-players">
+          <div class="card">
+            <div class="row">
+              <div>
+                <div class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase;">World Access Policy</div>
+                <div style="display:flex;align-items:center;gap:10px;margin-top:5px;">
+                  <select id="worldSelect" style="width:auto;min-width:170px;"></select>
+                  <span id="modeBadge" class="pill st-live">OPEN</span>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" id="setOpenBtn" class="ok">Open Mode</button>
+                <button type="button" id="setAllowlistBtn" class="primary">Allowlist Only</button>
+              </div>
+            </div>
+            <div class="muted" style="font-size:12px;margin-top:8px;">
+              Enforced pre-wake at Minecraft TCP Login Start (before Paper boots!), inside Paper, and on <code class="mono">/ws</code>.
+            </div>
+          </div>
+
+          <div class="sub-tabs">
+            <button type="button" class="sub-tab active" data-subtab="pl-allow">Allowlist</button>
+            <button type="button" class="sub-tab" data-subtab="pl-ops">Operators (OPs)</button>
+            <button type="button" class="sub-tab" data-subtab="pl-bans">Banned Players</button>
+            <button type="button" class="sub-tab" data-subtab="pl-ipbans">Banned IPs</button>
+          </div>
+
+          <div id="sub-pl-allow" class="card">
+            <h2>World Allowlist</h2>
+            <div class="row-end">
+              <div class="grow"><label for="allowName">Minecraft Username</label><input id="allowName" type="text" placeholder="Steve" /></div>
+              <div class="grow"><label for="allowNote">Note (optional)</label><input id="allowNote" type="text" placeholder="Friend / Builder" /></div>
+              <button type="button" id="allowAddBtn" class="primary">Add to Allowlist</button>
+            </div>
+            <div id="allowTableWrap"></div>
+          </div>
+
+          <div id="sub-pl-ops" class="card hidden">
+            <h2>Server Operators (OPs)</h2>
+            <div class="row-end">
+              <div class="grow"><label for="opName">Minecraft Username</label><input id="opName" type="text" placeholder="AdminSteve" /></div>
+              <div style="min-width:150px;">
+                <label for="opLevel">Permission Level</label>
+                <select id="opLevel">
+                  <option value="4" selected>Level 4 (Full Admin)</option>
+                  <option value="3">Level 3 (Moderation)</option>
+                  <option value="2">Level 2 (Commands/Cheats)</option>
+                  <option value="1">Level 1 (Bypass Spawn Prot)</option>
+                </select>
+              </div>
+              <button type="button" id="opAddBtn" class="primary">Grant OP</button>
+            </div>
+            <div id="opsTableWrap"></div>
+          </div>
+
+          <div id="sub-pl-bans" class="card hidden">
+            <h2>Banned Players (Disallowlist)</h2>
+            <div class="row-end">
+              <div class="grow"><label for="disallowName">Minecraft Username</label><input id="disallowName" type="text" placeholder="Griefer123" /></div>
+              <div class="grow"><label for="disallowReason">Reason</label><input id="disallowReason" type="text" placeholder="Griefing spawn" /></div>
+              <button type="button" id="disallowAddBtn" class="danger">Ban &amp; Kick</button>
+            </div>
+            <div id="disallowTableWrap"></div>
+          </div>
+
+          <div id="sub-pl-ipbans" class="card hidden">
+            <h2>Banned IP Addresses (Pre-Wake Enforced)</h2>
+            <div class="row-end">
+              <div class="grow"><label for="banIpInput">IPv4 or IPv6 Address</label><input id="banIpInput" type="text" class="mono" placeholder="203.0.113.42" /></div>
+              <div class="grow"><label for="banIpReason">Reason</label><input id="banIpReason" type="text" placeholder="Ban evasion / spam" /></div>
+              <button type="button" id="banIpBtn" class="danger">Ban IP</button>
+            </div>
+            <div id="bannedIpsTableWrap"></div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 5: WORLD MANAGER (DIORAMA GENERATOR, UPLOAD ZIP, DIM RESET) -->
+        <!-- =============================================================== -->
+        <section class="wb-panel hidden" id="panel-worlds">
+          <div class="two-col">
+            <!-- Generate Fresh World -->
+            <div class="card">
+              <h2>Generate / Reset World</h2>
+              <div class="diorama-wrap">
+                <canvas id="dioramaCanvas" width="320" height="128" class="pixelated"></canvas>
+              </div>
+              <div class="row-end" style="margin-bottom:10px;">
+                <div class="grow">
+                  <label for="genSeed">World Seed (leave blank for random)</label>
+                  <input id="genSeed" type="text" class="mono" placeholder="Random seed" />
+                </div>
+                <button type="button" id="genRandomSeedBtn" class="secondary btn-sm" style="margin-bottom:2px;">Random</button>
+              </div>
+              <div class="row-end" style="margin-bottom:10px;">
+                <div class="grow">
+                  <label for="genLevelType">World Generator</label>
+                  <select id="genLevelType">
+                    <option value="normal">Normal Overworld</option>
+                    <option value="flat">Superflat</option>
+                    <option value="large_biomes">Large Biomes</option>
+                    <option value="amplified">Amplified</option>
+                  </select>
+                </div>
+                <div class="grow">
+                  <label for="genGamemode">Gamemode</label>
+                  <select id="genGamemode">
+                    <option value="survival">Survival</option>
+                    <option value="creative">Creative</option>
+                    <option value="adventure">Adventure</option>
+                  </select>
+                </div>
+                <div class="grow">
+                  <label for="genDifficulty">Difficulty</label>
+                  <select id="genDifficulty">
+                    <option value="peaceful">Peaceful</option>
+                    <option value="easy">Easy</option>
+                    <option value="normal" selected>Normal</option>
+                    <option value="hard">Hard</option>
+                  </select>
+                </div>
+              </div>
+              <div class="rules-grid" style="margin-top:4px;margin-bottom:12px;">
+                <div class="rule-tile">
+                  <div><div class="rule-title">Generate Structures</div><div class="rule-desc">Villages, temples &amp; trial chambers</div></div>
+                  <label class="mc-switch" style="margin:0;"><input id="genStructures" type="checkbox" checked /><span class="mc-slider"></span></label>
+                </div>
+                <div class="rule-tile">
+                  <div><div class="rule-title">Hardcore Mode</div><div class="rule-desc">Crimson hearts &amp; one life</div></div>
+                  <label class="mc-switch" style="margin:0;"><input id="genHardcore" type="checkbox" /><span class="mc-slider"></span></label>
+                </div>
+                <div class="rule-tile">
+                  <div><div class="rule-title">Pre-Reset Safety Backup</div><div class="rule-desc">Save current world before wiping</div></div>
+                  <label class="mc-switch" style="margin:0;"><input id="genSafetyBackup" type="checkbox" checked /><span class="mc-slider"></span></label>
+                </div>
+              </div>
+              <button type="button" id="generateWorldBtn" class="danger">Generate Fresh World</button>
+            </div>
+
+            <!-- Upload World ZIP + Dimension Reset -->
+            <div>
+              <div class="card">
+                <h2>Upload Existing World (.zip)</h2>
+                <p class="muted" style="font-size:12.5px;margin-bottom:12px;">
+                  Import a singleplayer save or Paper backup (<code class="mono">.zip</code> up to 128 MB containing <code class="mono">level.dat</code>). Zip-Slip verified and swapped cleanly after halt.
+                </p>
+                <div class="field">
+                  <label for="worldZipInput">Select World Archive (.zip)</label>
+                  <input id="worldZipInput" type="file" accept=".zip,application/zip" />
+                </div>
+                <div class="rule-tile" style="margin-bottom:12px;">
+                  <div><div class="rule-title">Pre-Upload Safety Backup</div><div class="rule-desc">Snapshot current world first</div></div>
+                  <label class="mc-switch" style="margin:0;"><input id="uploadWorldSafety" type="checkbox" checked /><span class="mc-slider"></span></label>
+                </div>
+                <button type="button" id="uploadWorldBtn" class="primary">Upload &amp; Install World</button>
+              </div>
+
+              <div class="card">
+                <h2>Dimension Maintenance &amp; Export</h2>
+                <p class="muted" style="font-size:12.5px;margin-bottom:12px;">
+                  Download your world archive or reset The Nether / The End independently without touching your Overworld builds.
+                </p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <a id="downloadWorldZipLink" class="mc-btn" href="/api/admin/backup">Download World .zip</a>
+                  <button type="button" id="resetNetherBtn" class="warn-btn">Reset Nether</button>
+                  <button type="button" id="resetEndBtn" class="warn-btn">Reset The End</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 6: PLUGINS MANAGER (MODRINTH, HANGAR, UPLOAD, BEDROCK)      -->
+        <!-- =============================================================== -->
+        <section class="wb-panel hidden" id="panel-plugins">
+          <!-- Bedrock Cross-Play 1-Click Installer -->
+          <div class="card bedrock-card">
+            <div class="row">
+              <div>
+                <h2 style="margin:0;">Bedrock Edition Cross-Play (Geyser + Floodgate)</h2>
+                <div class="muted" style="font-size:12px;margin-top:2px;">Let mobile, Windows Bedrock, Switch, Xbox &amp; PlayStation friends join your Java <span id="bedrockMcVerLabel">26.3</span> world on UDP port <span class="mono" id="bedrockPortLabel">19132</span>.</div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <span id="bedrockInstallBadge" class="pill st-warn">NOT INSTALLED</span>
+                <button type="button" id="installBedrockBtn" class="ok">Install Geyser + Floodgate</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Installed Plugins + Upload JAR -->
+          <div class="card">
+            <div class="row" style="margin-bottom:10px;">
+              <div>
+                <h2 style="margin:0;">Installed Plugins (<code class="mono">plugins/</code>)</h2>
+                <div class="muted" style="font-size:12px;">Toggle plugins without losing configs, or upload a Paper <code class="mono">.jar</code> (up to 32 MB).</div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <input id="pluginFileInput" type="file" accept=".jar" style="width:auto;font-size:12px;" />
+                <button type="button" id="uploadPluginBtn" class="primary btn-sm">Upload .jar</button>
+              </div>
+            </div>
+            <div id="installedPluginsWrap"></div>
+          </div>
+
+          <!-- Modrinth & Hangar 1-Click Search & Install -->
+          <div class="card">
+            <h2>Browse &amp; Install Paper Plugins</h2>
+            <form id="pluginSearchForm" class="row-end">
+              <div class="grow">
+                <label for="pluginQuery">Search Plugins</label>
+                <input id="pluginQuery" type="text" placeholder="e.g. EssentialsX, LuckPerms, ViaVersion, Chunky, WorldEdit..." />
+              </div>
+              <div style="min-width:160px;">
+                <label for="pluginSource">Repository</label>
+                <select id="pluginSource">
+                  <option value="modrinth">Modrinth (Paper)</option>
+                  <option value="hangar">PaperMC Hangar</option>
+                </select>
+              </div>
+              <button type="submit" class="primary">Search</button>
+            </form>
+            <div id="pluginSearchResults" class="plugin-grid"></div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 7: SANDBOXED FILE BROWSER & CONFIG EDITOR                   -->
+        <!-- =============================================================== -->
+        <section class="wb-panel hidden" id="panel-files">
+          <div class="card">
+            <div class="row" style="margin-bottom:10px;">
+              <div>
+                <h2 style="margin:0;">Server Files &amp; Config Editor</h2>
+                <div id="filesBreadcrumb" class="mono muted" style="font-size:12px;margin-top:3px;">/</div>
+              </div>
+              <div style="display:flex;gap:7px;flex-wrap:wrap;">
+                <button type="button" id="filesUpBtn" class="secondary btn-sm">Up</button>
+                <button type="button" id="filesMkdirBtn" class="secondary btn-sm">New Folder</button>
+                <button type="button" id="filesRefreshBtn" class="secondary btn-sm">Refresh</button>
+              </div>
+            </div>
+            <div id="filesTableWrap"></div>
+          </div>
+
+          <div id="fileEditorCard" class="card hidden">
+            <div class="row" style="margin-bottom:8px;">
+              <div>
+                <strong id="fileEditorPath" class="mono" style="font-size:13.5px;"></strong>
+                <span class="muted" style="font-size:11.5px;margin-left:8px;">JSON validated on save &middot; Atomic write</span>
+              </div>
+              <div style="display:flex;gap:7px;">
+                <button type="button" id="saveFileBtn" class="primary btn-sm">Save File</button>
+                <button type="button" id="closeFileBtn" class="secondary btn-sm">Close</button>
+              </div>
+            </div>
+            <textarea id="fileEditorArea" class="code-editor" spellcheck="false"></textarea>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 8: AUTOMATED SNAPSHOT BACKUPS & ONE-CLICK RESTORE           -->
+        <!-- =============================================================== -->
+        <section class="wb-panel hidden" id="panel-backups">
+          <div class="two-col">
+            <div class="card">
+              <h2>Create Manual Backup Snapshot</h2>
+              <p class="muted" style="font-size:12px;margin-bottom:10px;">Flushes live chunks to disk first, then saves a timestamped <code class="mono">.zip</code> snapshot in <code class="mono">mauve-backups/</code>.</p>
+              <div class="row-end">
+                <div class="grow">
+                  <label for="backupLabel">Snapshot Label</label>
+                  <input id="backupLabel" type="text" placeholder="Before Ender Dragon fight" />
+                </div>
+                <button type="button" id="createBackupBtn" class="primary">Create Snapshot</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2>Automated Backup Schedule</h2>
+              <div class="row-end">
+                <div class="grow">
+                  <label for="backupInterval">Auto-Backup Interval</label>
+                  <select id="backupInterval">
+                    <option value="0">Disabled</option>
+                    <option value="60">Every Hour</option>
+                    <option value="360">Every 6 Hours</option>
+                    <option value="1440">Daily (24h)</option>
+                  </select>
+                </div>
+                <div style="min-width:130px;">
+                  <label for="backupRetention">Keep Last N Auto</label>
+                  <input id="backupRetention" type="number" min="1" max="50" value="5" />
+                </div>
+                <button type="button" id="saveBackupSchedBtn" class="primary">Save Schedule</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Saved Snapshots</h2>
+            <div id="backupsTableWrap"></div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 9: SHARED ACCESS (GRANULAR PERMISSIONS) & ACCOUNT           -->
+        <!-- =============================================================== -->
+        <section class="wb-panel hidden" id="panel-users">
+          <div class="card hidden" id="sharedUsersCard">
+            <h2>Shared Access &amp; Granular Permissions</h2>
+            <p class="muted" style="font-size:12.5px;margin-bottom:12px;">
+              Invite friends or moderators and choose the exact granular permissions each user can access.
+            </p>
+            <div class="row-end">
+              <div class="grow"><label for="newUser">Username</label><input id="newUser" type="text" placeholder="mod_alex" /></div>
+              <div class="grow"><label for="newPass">Password (min 8 chars; blank to keep existing)</label><input id="newPass" type="password" /></div>
+              <div style="min-width:175px;">
+                <label for="newRole">Role</label>
+                <select id="newRole">
+                  <option value="moderator">Shared User (Custom Perms)</option>
+                  <option value="owner">Owner (Full Access)</option>
+                </select>
+              </div>
+              <button type="button" id="createUserBtn" class="primary">Save User</button>
+            </div>
+            <div id="permPickerWrap" style="margin-top:12px;">
+              <div class="row" style="margin-bottom:4px;">
+                <label style="margin:0;">Permissions for Shared User:</label>
+                <div style="display:flex;gap:5px;">
+                  <button type="button" class="secondary btn-sm" id="permPresetAll">All</button>
+                  <button type="button" class="secondary btn-sm" id="permPresetMod">Mod Default</button>
+                  <button type="button" class="secondary btn-sm" id="permPresetFriend">Start-Only Friend</button>
+                </div>
+              </div>
+              <div id="permCheckGrid" class="perm-grid"></div>
+            </div>
+            <div id="usersTableWrap" style="margin-top:10px;"></div>
+          </div>
+
+          <div class="card">
+            <h2>Change Your Password</h2>
+            <div class="row-end">
+              <div class="grow"><label for="curPass">Current Password</label><input id="curPass" type="password" /></div>
+              <div class="grow"><label for="nextPass">New Password (min 8 chars)</label><input id="nextPass" type="password" /></div>
+              <button type="button" id="changePassBtn" class="primary">Update Password</button>
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <div class="site-footer">
+        Mauve Admin Workbench &middot; Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. &middot;
+        <a href="/companion">Field Book</a> &middot; <a href="/">Worlds</a> &middot; <a href="/stats">Stats</a> &middot; <a href="/admin">Admin</a>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // =========================================================================
+    // Theme & Brand Mark
+    // =========================================================================
+    const drawGrassCube = MauveUI.drawBrandCube;
+
+    (function initChrome() {
+      MauveUI.initTheme();
+      const bm = document.getElementById("brandMarkSlot");
+      if (bm) bm.innerHTML = MauveUI.brandMarkSvg("doodle");
+      ["authCube1", "authCube2", "srvListIcon", "optIconFallback"].forEach(drawGrassCube);
+    })();
+
+    // =========================================================================
+    // Global State & Helpers
+    // =========================================================================
+    let csrfToken = "";
+    let currentUser = null;
+    let currentRole = "";
+    let userPerms = new Set();
+    let primaryWorldName = "world";
+    let selectedAdminWorld = new URLSearchParams(window.location.search).get("world") || "";
+    let fleetWorlds = [];
+    let fleetPollTimer = null;
+    let activeWorld = "world";
+    let currentMcVersion = "26.3";
+    let currentMcAddr = "";
+    let currentLanAddr = "";
+    let currentWanAddr = "";
+    let currentSeed = "";
+    let pollPaused = false;
+    let pollTimer = null;
+    let logPollTimer = null;
+    let dioramaTimer = null;
+    let switchSeq = 0;
+    let handlingUnauth = false;
+    let lastTelemetry = null;
+    let lastLogId = 0;
+    let liveLogLines = [];
+    let logLevelFilter = "ALL";
+    let currentFilesPath = "";
+    let openEditorPath = "";
+    let cachedUsers = [];
+    const cmdHistory = [];
+    let cmdHistIdx = -1;
+
+    function updateAdminMcVersionUi(ver) {
+      const clean = String(ver || "").trim();
+      if (!clean) return;
+      currentMcVersion = clean;
+      const setTxt = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+      setTxt("adminBrandSub", `Mauve Access Control · Paper ${currentMcVersion}`);
+      setTxt("connectMcVerLabel", currentMcVersion);
+      setTxt("serverAddrVerLabel", `Minecraft ${currentMcVersion} Server Address`);
+      setTxt("consoleVerTitle", `Live Paper ${currentMcVersion} Console`);
+      setTxt("rulesVerTitle", `Live Paper ${currentMcVersion} World Rules`);
+      setTxt("bedrockMcVerLabel", currentMcVersion);
+    }
+
+    function stopAllTimers() {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (logPollTimer) { clearInterval(logPollTimer); logPollTimer = null; }
+      if (fleetPollTimer) { clearInterval(fleetPollTimer); fleetPollTimer = null; }
+      if (dioramaTimer) { clearInterval(dioramaTimer); dioramaTimer = null; }
+    }
+
+    async function handleUnauthorized() {
+      if (handlingUnauth) return;
+      handlingUnauth = true;
+      stopAllTimers();
+      csrfToken = "";
+      try {
+        await boot();
+        showMsg("Session expired. Please sign in again.");
+      } catch (e) {
+        showMsg(e.message || "Session expired. Please sign in again.");
+      } finally {
+        handlingUnauth = false;
+      }
+    }
+
+    const ALL_PERMS_META = [
+      ["power", "Start / Stop / Restart"],
+      ["console", "Console Commands"],
+      ["logs", "View & Download Logs"],
+      ["options", "Server Options & UPnP"],
+      ["players", "Allowlist, OPs & Bans"],
+      ["rules", "Live World Rules"],
+      ["worlds", "World Reset & Upload"],
+      ["plugins", "Plugins & Bedrock"],
+      ["files", "Files & Config Editor"],
+      ["backups", "Backups & Restore"],
+    ];
+
+    function hasPerm(p) { return currentRole === "owner" || userPerms.has(p); }
+    function hasAnyPerm(list) { return currentRole === "owner" || list.some((p) => userPerms.has(p)); }
+
+    const globalMsg = document.getElementById("globalMsg");
+    let msgTimer = null;
+    function showMsg(text, ok = false) {
+      if (msgTimer) { clearTimeout(msgTimer); msgTimer = null; }
+      if (!text) { globalMsg.classList.add("hidden"); return; }
+      globalMsg.textContent = text;
+      globalMsg.className = "alert " + (ok ? "st-live" : "st-danger");
+      if (ok) msgTimer = setTimeout(() => globalMsg.classList.add("hidden"), 4500);
+    }
+
+    const esc = MauveUI.escapeHtml;
+    function formatHostPort(host, port) {
+      const h = (host && host.includes(":") && !host.startsWith("[")) ? `[${host}]` : (host || "127.0.0.1");
+      return `${h}:${port || 25565}`;
+    }
+    function fmtBytes(b) {
+      const n = Number(b || 0);
+      if (n < 1024) return `${n} B`;
+      if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+      return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+    }
+    function fmtUptime(secs) {
+      const s = Math.max(0, Number(secs || 0) | 0);
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+      return h > 0 ? `${h}h ${m}m` : (m > 0 ? `${m}m ${r}s` : `${r}s`);
+    }
+
+    let allowedWorlds = [];
+    let consecutivePollErrors = 0;
+
+    function copyText(text, btn) {
+      if (!text) return;
+      MauveUI.copyToClipboard(text, () => {
+        if (!btn) return;
+        const orig = btn.dataset.origLabel || btn.textContent;
+        btn.dataset.origLabel = orig;
+        btn.textContent = "Copied";
+        setTimeout(() => { btn.textContent = orig; }, 1600);
+      }, () => {
+        showMsg("Clipboard blocked by browser (plain HTTP). Select & copy manually.", false);
+      });
+    }
+
+    async function downloadFileSafe(url, fallbackName) {
+      try {
+        const res = await fetch(url, { credentials: "same-origin" });
+        if (!res.ok) {
+          let errMsg = `Download failed (HTTP ${res.status})`;
+          try {
+            const j = await res.json();
+            if (j && j.error) errMsg = j.error;
+          } catch (_) {}
+          showMsg(errMsg, false);
+          return;
+        }
+        const blob = await res.blob();
+        const cd = res.headers.get("content-disposition") || "";
+        const m = /filename="?([^";\n]+)"?/i.exec(cd);
+        const fname = (m && m[1]) ? m[1] : (fallbackName || "download.zip");
+        const objUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = objUrl;
+        a.download = fname;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
+      } catch (e) {
+        showMsg(`Download failed: ${e.message || e}`, false);
+      }
+    }
+
+    function isInspectingChildWorld() {
+      return Boolean(selectedAdminWorld && selectedAdminWorld !== primaryWorldName);
+    }
+
+    function withWorldParam(url) {
+      if (!isInspectingChildWorld()) return url;
+      if (url.startsWith("/api/auth/") || url.startsWith("/api/admin/worlds/stats")) return url;
+      if (!url.startsWith("/api/admin/") && !url.startsWith("/api/access") && !url.startsWith("/api/server-icon.png")) return url;
+      if (/[?&]world=/.test(url)) return url;
+      return url + (url.includes("?") ? "&" : "?") + "world=" + encodeURIComponent(selectedAdminWorld);
+    }
+
+    async function api(method, url, body) {
+      const headers = {};
+      if (body !== undefined) headers["Content-Type"] = "application/json";
+      if (method !== "GET" && csrfToken) headers["X-Mauve-CSRF"] = csrfToken;
+      const res = await fetch(withWorldParam(url), {
+        method, headers, credentials: "same-origin",
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+      const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+      if (!res.ok || data.ok === false) {
+        const err = new Error(data.error || `Request failed (${res.status})`);
+        err.status = res.status;
+        throw err;
+      }
+      return data;
+    }
+
+    async function apiUpload(url, fileOrBlob, extraHeaders = {}) {
+      const headers = { ...extraHeaders };
+      if (csrfToken) headers["X-Mauve-CSRF"] = csrfToken;
+      const res = await fetch(withWorldParam(url), {
+        method: "POST", headers, credentials: "same-origin", body: fileOrBlob,
+      });
+      const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+      if (!res.ok || data.ok === false) {
+        const err = new Error(data.error || `Upload failed (${res.status})`);
+        err.status = res.status;
+        throw err;
+      }
+      return data;
+    }
+
+    // Minecraft § color code HTML renderer (XSS-safe: escapes first!)
+    const MC_COLORS = {
+      "0": "#000000", "1": "#0000aa", "2": "#00aa00", "3": "#00aaaa",
+      "4": "#aa0000", "5": "#aa00aa", "6": "#ffaa00", "7": "#aaaaaa",
+      "8": "#555555", "9": "#5555ff", "a": "#55ff55", "b": "#55ffff",
+      "c": "#ff5555", "d": "#ff55ff", "e": "#ffff55", "f": "#ffffff",
+    };
+    function renderMcMotdHtml(raw) {
+      const s = String(raw || "");
+      let out = "", color = "#aaaaaa", bold = false, italic = false, under = false;
+      for (let i = 0; i < s.length; i++) {
+        if ((s[i] === "§" || s[i] === "&") && i + 1 < s.length) {
+          const code = s[i + 1].toLowerCase();
+          if (MC_COLORS[code]) { color = MC_COLORS[code]; bold = italic = under = false; i++; continue; }
+          if (code === "l") { bold = true; i++; continue; }
+          if (code === "o") { italic = true; i++; continue; }
+          if (code === "n") { under = true; i++; continue; }
+          if (code === "r") { color = "#aaaaaa"; bold = italic = under = false; i++; continue; }
+        }
+        const ch = s[i] === "\n" ? "<br/>" : esc(s[i]);
+        const style = `color:${color};${bold ? "font-weight:800;" : ""}${italic ? "font-style:italic;" : ""}${under ? "text-decoration:underline;" : ""}`;
+        out += `<span style="${style}">${ch}</span>`;
+      }
+      return out || `<span style="color:#aaaaaa">Mauve 26.3 Server</span>`;
+    }
+
+    function refreshServerIconImgs(hasIcon) {
+      const bust = `?t=${Date.now()}`;
+      const pairs = [["srvListImg", "srvListIcon"], ["optIconPreview", "optIconFallback"]];
+      for (const [imgId, fbId] of pairs) {
+        const img = document.getElementById(imgId);
+        const fb = document.getElementById(fbId);
+        if (!img || !fb) continue;
+        if (hasIcon) {
+          img.src = withWorldParam("/api/server-icon.png" + bust);
+          img.classList.remove("hidden");
+          fb.classList.add("hidden");
+        } else {
+          img.classList.add("hidden");
+          fb.classList.remove("hidden");
+        }
+      }
+    }
+
+    // =========================================================================
+    // Live World Rules Metadata & Builder
+    // =========================================================================
+    const BOOL_RULES = [
+      ["pvp", "Player vs Player (PvP)", "Allow combat damage between players"],
+      ["keepInventory", "Keep Inventory", "Players keep items & XP on death"],
+      ["doImmediateRespawn", "Immediate Respawn", "Skip death screen on respawn"],
+      ["naturalRegeneration", "Natural Regeneration", "Health regenerates when hunger is full"],
+      ["doMobSpawning", "Mob Spawning", "Natural hostile & passive mob spawns"],
+      ["mobGriefing", "Mob Griefing", "Creepers, Endermen & villagers alter blocks"],
+      ["doDaylightCycle", "Daylight Cycle", "Sun/moon advance (off locks noon)"],
+      ["doWeatherCycle", "Weather Cycle", "Rain & thunderstorms (off locks clear)"],
+      ["doInsomnia", "Phantoms (Insomnia)", "Spawn phantoms when players skip sleep"],
+      ["doFireTick", "Fire Spread", "Fire burns & spreads across blocks"],
+      ["tntExplodes", "TNT Explodes", "Allow TNT detonation"],
+      ["allowNether", "Allow Nether Portals", "Allow traveling through Nether portals"],
+      ["commandBlocks", "Command Blocks", "Enable redstone command blocks"],
+      ["hardcore", "Hardcore Hearts", "Hardcore mode flag on world"],
+      ["announceAdvancements", "Announce Advancements", "Broadcast advancements in chat"],
+      ["showDeathMessages", "Death Messages", "Broadcast player deaths in chat"],
+      ["reducedDebugInfo", "Reduced F3 Debug", "Hide coordinates in F3 screen"],
+      ["fallDamage", "Fall Damage", "Players take fall damage"],
+      ["fireDamage", "Fire & Lava Damage", "Players take fire/lava damage"],
+      ["drowningDamage", "Drowning Damage", "Players drown underwater"],
+      ["freezeDamage", "Powder Snow Freeze", "Players take freezing damage"],
+      ["locatorBar", "Locator Bar (26.3)", "Show player locator bar HUD"],
+    ];
+
+    function buildRulesSwitches() {
+      const grid = document.getElementById("rulesSwitchGrid");
+      grid.innerHTML = BOOL_RULES.map(([key, title, desc]) => `
+        <div class="rule-tile">
+          <div><div class="rule-title">${esc(title)}</div><div class="rule-desc">${esc(desc)}</div></div>
+          <label class="mc-switch" style="margin:0;"><input type="checkbox" data-rule-key="${esc(key)}" /><span class="mc-slider"></span></label>
+        </div>
+      `).join("");
+      grid.querySelectorAll("input[data-rule-key]").forEach((inp) => {
+        inp.addEventListener("change", () => pushRulePatch({ [inp.dataset.ruleKey]: inp.checked }));
+      });
+    }
+    buildRulesSwitches();
+
+    function buildPermCheckboxes() {
+      const grid = document.getElementById("permCheckGrid");
+      grid.innerHTML = ALL_PERMS_META.map(([k, lbl]) => `
+        <label class="perm-item"><input type="checkbox" data-perm-box="${esc(k)}" /><span>${esc(lbl)}</span></label>
+      `).join("");
+      setPermBoxes(["players", "rules", "power", "logs", "backups"]);
+    }
+    function setPermBoxes(list) {
+      const set = new Set(list || []);
+      document.querySelectorAll("input[data-perm-box]").forEach((cb) => { cb.checked = set.has(cb.dataset.permBox); });
+    }
+    function readPermBoxes() {
+      const out = [];
+      document.querySelectorAll("input[data-perm-box]").forEach((cb) => { if (cb.checked) out.push(cb.dataset.permBox); });
+      return out;
+    }
+    buildPermCheckboxes();
+
+    async function pushRulePatch(patch) {
+      try {
+        const res = await api("POST", "/api/admin/rules", patch);
+        if (res.rules) syncRulesUi(res.rules);
+        showMsg("Applied live world rule change.", true);
+      } catch (e) {
+        showMsg(e.message);
+        if (lastTelemetry?.rules) syncRulesUi(lastTelemetry.rules);
+      }
+    }
+
+    function syncRulesUi(r) {
+      if (!r) return;
+      const badge = document.getElementById("rulesLoadedBadge");
+      badge.textContent = r.loaded ? `LIVE PAPER ${currentMcVersion}` : "STANDBY (WAKE TO EDIT)";
+      badge.className = "pill " + (r.loaded ? "st-live" : "st-warn");
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = String(v); };
+      setVal("ruleGamemode", r.gamemode || "survival");
+      setVal("ruleDifficulty", r.difficulty || "normal");
+      setVal("ruleBorder", r.worldBorder ?? 0);
+      setVal("ruleRandomTick", r.randomTickSpeed ?? 3);
+      setVal("ruleSleepPct", r.playersSleepingPercentage ?? 100);
+      document.querySelectorAll("input[data-rule-key]").forEach((inp) => {
+        if (typeof r[inp.dataset.ruleKey] === "boolean") inp.checked = r[inp.dataset.ruleKey];
+      });
+    }
+
+    ["ruleGamemode", "ruleDifficulty"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", (ev) =>
+        pushRulePatch({ [id === "ruleGamemode" ? "gamemode" : "difficulty"]: ev.target.value }));
+    });
+    [["ruleBorder", "worldBorder"], ["ruleRandomTick", "randomTickSpeed"], ["ruleSleepPct", "playersSleepingPercentage"]].forEach(([id, key]) => {
+      document.getElementById(id).addEventListener("change", (ev) => pushRulePatch({ [key]: Number(ev.target.value) }));
+    });
+
+    // =========================================================================
+    // Animated Pixel-Art Overworld Diorama (Worlds Generator Preview)
+    // =========================================================================
+    let dioramaTick = 0;
+    function drawDiorama() {
+      const c = document.getElementById("dioramaCanvas");
+      if (!c) return;
+      const ctx = c.getContext("2d");
+      ctx.imageSmoothingEnabled = false;
+      const W = 320, H = 128;
+      const lt = document.getElementById("genLevelType")?.value || "normal";
+      const structs = document.getElementById("genStructures")?.checked !== false;
+      const hardcore = Boolean(document.getElementById("genHardcore")?.checked);
+      const diff = document.getElementById("genDifficulty")?.value || "normal";
+      const gm = document.getElementById("genGamemode")?.value || "survival";
+
+      // Sky gradient (warm storybook notebook palette)
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, hardcore ? "#4c1d30" : "#8f6b94");
+      sky.addColorStop(0.58, hardcore ? "#8a334d" : "#d8b4cc");
+      sky.addColorStop(1, hardcore ? "#c46c7b" : "#f7e9d3");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, H);
+
+      // Sun + drifting clouds
+      ctx.fillStyle = hardcore ? "#fca5a5" : "#fbe29b";
+      ctx.fillRect(256, 16, 18, 18);
+      ctx.fillStyle = "rgba(255,253,247,0.82)";
+      const cOff = (dioramaTick * 0.25) % (W + 60);
+      ctx.fillRect((30 + cOff) % (W + 60) - 40, 22, 42, 8);
+      ctx.fillRect((160 + cOff * 0.7) % (W + 60) - 40, 14, 54, 9);
+
+      // Terrain contour by generator type
+      for (let x = 0; x < W; x += 4) {
+        let h = 38;
+        if (lt === "flat") h = 30;
+        else if (lt === "large_biomes") h = 36 + Math.round(Math.sin(x * 0.015) * 14);
+        else if (lt === "amplified") h = 48 + Math.round(Math.sin(x * 0.045) * 26 + Math.cos(x * 0.09) * 10);
+        else h = 38 + Math.round(Math.sin(x * 0.03) * 12 + Math.cos(x * 0.07) * 5);
+        const topY = H - h;
+        ctx.fillStyle = "#8a6d56"; ctx.fillRect(x, topY + 4, 4, h);
+        ctx.fillStyle = "#6ea16f"; ctx.fillRect(x, topY, 4, 5);
+      }
+
+      // Amplified floating island
+      if (lt === "amplified") {
+        ctx.fillStyle = "#5b3f29"; ctx.fillRect(104, 34, 46, 10);
+        ctx.fillStyle = "#4c9a2a"; ctx.fillRect(104, 30, 46, 4);
+      }
+
+      // Village house when structures enabled
+      if (structs) {
+        const hx = 198, hy = lt === "flat" ? 72 : 64;
+        ctx.fillStyle = "#b08968"; ctx.fillRect(hx, hy, 34, 24);
+        ctx.fillStyle = "#6c4a2e"; ctx.fillRect(hx - 4, hy - 8, 42, 9);
+        ctx.fillStyle = "#38bdf8"; ctx.fillRect(hx + 6, hy + 7, 7, 7);
+        ctx.fillStyle = "#47301e"; ctx.fillRect(hx + 20, hy + 10, 8, 14);
+      }
+
+      // Builder character (hovering in creative!)
+      const px = 72, py = gm === "creative" ? (50 + Math.round(Math.sin(dioramaTick * 0.1) * 5)) : (lt === "flat" ? 78 : 70);
+      ctx.fillStyle = "#3b82f6"; ctx.fillRect(px, py + 8, 8, 10);
+      ctx.fillStyle = "#f5cfa0"; ctx.fillRect(px + 1, py + 1, 6, 6);
+      ctx.fillStyle = "#1e293b"; ctx.fillRect(px + 1, py + 18, 6, 8);
+
+      // Difficulty mob
+      const mx = 264, my = lt === "flat" ? 80 : 72;
+      if (diff === "peaceful") { ctx.fillStyle = "#f9a8d4"; ctx.fillRect(mx, my + 8, 12, 8); }
+      else if (diff === "hard") { ctx.fillStyle = "#111827"; ctx.fillRect(mx, my - 4, 8, 22); ctx.fillStyle = "#d946ef"; ctx.fillRect(mx + 1, my - 2, 6, 2); }
+      else { ctx.fillStyle = "#22c55e"; ctx.fillRect(mx, my + 2, 8, 16); ctx.fillStyle = "#052e16"; ctx.fillRect(mx + 1, my + 4, 2, 2); ctx.fillRect(mx + 5, my + 4, 2, 2); }
+
+      // Hardcore crimson heart
+      if (hardcore) {
+        const beat = Math.sin(dioramaTick * 0.22) > 0.3 ? 1 : 0;
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(14 - beat, 14 - beat, 12 + beat * 2, 10 + beat * 2);
+      }
+      dioramaTick++;
+    }
+    const adminReducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function startDioramaLoop() {
+      if (dioramaTimer) return;
+      dioramaTimer = setInterval(() => {
+        const dash = document.getElementById("dash");
+        const panel = document.getElementById("panel-worlds");
+        if (document.hidden || !dash || dash.classList.contains("hidden") || !panel || panel.classList.contains("hidden")) return;
+        if (adminReducedMotion()) return;
+        drawDiorama();
+      }, 120);
+    }
+
+    // =========================================================================
+    // Sparklines & 2D Chunk Radar
+    // =========================================================================
+    function drawSparkline(canvasId, series, color, maxFloor) {
+      const c = document.getElementById(canvasId);
+      if (!c) return;
+      const ctx = c.getContext("2d");
+      const w = c.width, h = c.height;
+      ctx.clearRect(0, 0, w, h);
+      if (!Array.isArray(series) || series.length < 2) return;
+      const maxV = Math.max(maxFloor || 1, ...series);
+      ctx.strokeStyle = color; ctx.lineWidth = 1.75; ctx.beginPath();
+      series.forEach((v, i) => {
+        const x = (i / (series.length - 1)) * w;
+        const y = h - 3 - ((Math.max(0, v) / maxV) * (h - 6));
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke(); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+      ctx.fillStyle = color + "24"; ctx.fill();
+    }
+
+    const radarState = {
+      camX: 0, camZ: 0, pxPerChunk: 12, follow: false,
+      dragging: false, didDrag: false, dragStartX: 0, dragStartY: 0, camStartX: 0, camStartY: 0,
+      chunks: [], chunkSet: new Set(), pending: [], players: [], spawn: [0, 0], hoverChunk: null,
+    };
+    function elevColor(avgY) {
+      if (avgY < 58) return "#1e40af"; if (avgY < 63) return "#2563eb";
+      if (avgY < 68) return "#3f8e47"; if (avgY < 82) return "#4fa84b";
+      if (avgY < 105) return "#7c8b68"; if (avgY < 130) return "#9ca3af";
+      return "#e2e8f0";
+    }
+    let radarRafPending = false;
+    function scheduleRadar() {
+      if (radarRafPending) return;
+      radarRafPending = true;
+      requestAnimationFrame(() => {
+        radarRafPending = false;
+        drawRadar();
+      });
+    }
+    function isAdminRadarVisible() {
+      if (document.hidden) return false;
+      const ov = document.getElementById("panel-overview");
+      const dash = document.getElementById("dash");
+      return Boolean(ov && !ov.classList.contains("hidden") && dash && !dash.classList.contains("hidden"));
+    }
+    function drawRadar() {
+      const canvas = document.getElementById("radarCanvas");
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      const dpr = window.devicePixelRatio || 1;
+      if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+        canvas.width = Math.round(rect.width * dpr); canvas.height = Math.round(rect.height * dpr);
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.save(); ctx.scale(dpr, dpr);
+      const W = rect.width, H = rect.height;
+      const isDayPaper = MauveUI.isLightTheme();
+      ctx.fillStyle = isDayPaper ? "#f4edd9" : "#1c1822"; ctx.fillRect(0, 0, W, H);
+      if (radarState.follow && radarState.players.length > 0 && Array.isArray(radarState.players[0].chunk)) {
+        radarState.camX = radarState.players[0].chunk[0]; radarState.camZ = radarState.players[0].chunk[1];
+      }
+      const s = radarState.pxPerChunk;
+      const toSx = (cx) => W / 2 + (cx - radarState.camX) * s;
+      const toSy = (cz) => H / 2 + (cz - radarState.camZ) * s;
+      const minCx = Math.floor(radarState.camX - W / (2 * s)) - 1;
+      const maxCx = Math.ceil(radarState.camX + W / (2 * s)) + 1;
+      const minCz = Math.floor(radarState.camZ - H / (2 * s)) - 1;
+      const maxCz = Math.ceil(radarState.camZ + H / (2 * s)) + 1;
+
+      for (let cx = Math.floor(minCx / 8) * 8; cx <= maxCx; cx += 8) {
+        const x = toSx(cx);
+        ctx.strokeStyle = (cx % 32 === 0)
+          ? (isDayPaper ? "rgba(140,79,121,0.34)" : "rgba(217,158,200,0.32)")
+          : (isDayPaper ? "rgba(92,74,84,0.12)" : "rgba(180,165,205,0.12)");
+        ctx.lineWidth = (cx % 32 === 0) ? 1.2 : 1;
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+      }
+      for (let cz = Math.floor(minCz / 8) * 8; cz <= maxCz; cz += 8) {
+        const y = toSy(cz);
+        ctx.strokeStyle = (cz % 32 === 0)
+          ? (isDayPaper ? "rgba(140,79,121,0.34)" : "rgba(217,158,200,0.32)")
+          : (isDayPaper ? "rgba(92,74,84,0.12)" : "rgba(180,165,205,0.12)");
+        ctx.lineWidth = (cz % 32 === 0) ? 1.2 : 1;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      }
+      for (const row of radarState.chunks) {
+        const [cx, cz, avgY] = row;
+        const x = toSx(cx), y = toSy(cz);
+        if (x + s < 0 || x > W || y + s < 0 || y > H) continue;
+        ctx.fillStyle = elevColor(avgY);
+        ctx.fillRect(x + 0.5, y + 0.5, Math.max(1, s - 1), Math.max(1, s - 1));
+      }
+      // Soft drifting fog of war over unexplored chunks (pending outlines & players render above fog)
+      const fogDrawn = MauveUI.drawUnexploredFog(ctx, {
+        width: W,
+        height: H,
+        minCx, maxCx, minCz, maxCz,
+        chunkPx: s,
+        originX: toSx(0),
+        originY: toSy(0),
+        dim: 0,
+        maskKey: selectedAdminWorld || activeWorld || "world",
+        isDayPaper,
+        isExplored: (cx, cz) => radarState.chunkSet.has(`${cx},${cz}`),
+      });
+      ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.4;
+      for (const [cx, cz] of radarState.pending) {
+        const x = toSx(cx), y = toSy(cz);
+        if (x + s < 0 || x > W || y + s < 0 || y > H) continue;
+        ctx.strokeRect(x + 1, y + 1, Math.max(2, s - 2), Math.max(2, s - 2));
+      }
+      const spX = toSx((radarState.spawn[0] || 0) / 16), spY = toSy((radarState.spawn[1] || 0) / 16);
+      ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(spX - 7, spY); ctx.lineTo(spX + 7, spY); ctx.moveTo(spX, spY - 7); ctx.lineTo(spX, spY + 7); ctx.stroke();
+      ctx.font = "700 11px Inter, sans-serif";
+      for (const p of radarState.players) {
+        if (!Array.isArray(p.pos)) continue;
+        const px = toSx(p.pos[0] / 16), py = toSy(p.pos[2] / 16);
+        const col = p.paired ? "#10b981" : "#f59e0b";
+        const rad = ((p.yaw || 0) + 90) * Math.PI / 180;
+        ctx.strokeStyle = col; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(rad) * 14, py + Math.sin(rad) * 14); ctx.stroke();
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = isDayPaper ? "rgba(250, 245, 234, 0.9)" : "rgba(18, 15, 24, 0.88)";
+        ctx.strokeText(p.name, px + 7, py - 5);
+        ctx.fillStyle = isDayPaper ? "#2f252d" : "#f8fafc";
+        ctx.fillText(p.name, px + 7, py - 5);
+      }
+      ctx.restore();
+      if (fogDrawn && MauveUI.isFogAnimated() && !pollPaused && isAdminRadarVisible()) {
+        scheduleRadar();
+      }
+    }
+
+    (function bindRadarEvents() {
+      const c = document.getElementById("radarCanvas");
+      const activePointers = new Map();
+      let pinchDist0 = 0;
+      let pinchScale0 = 10;
+
+      function updateHoverAt(clientX, clientY) {
+        const rect = c.getBoundingClientRect();
+        const mx = clientX - rect.left, my = clientY - rect.top;
+        const cx = Math.floor(radarState.camX + (mx - rect.width / 2) / radarState.pxPerChunk);
+        const cz = Math.floor(radarState.camZ + (my - rect.height / 2) / radarState.pxPerChunk);
+        radarState.hoverChunk = [cx, cz];
+        const hit = radarState.chunks.find((r) => r[0] === cx && r[1] === cz);
+        const bx = cx * 16 + 8, bz = cz * 16 + 8;
+        document.getElementById("radarHoverInfo").textContent = hit
+          ? `Chunk (${cx}, ${cz}) · Block (${bx}, ${bz}) · Avg Y=${hit[2]} Max Y=${hit[3]} · Click to copy /tp`
+          : `Chunk (${cx}, ${cz}) · Block (${bx}, ${bz}) · Unexplored`;
+      }
+
+      c.addEventListener("pointerdown", (e) => {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        try { c.setPointerCapture(e.pointerId); } catch (_) {}
+        if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          pinchDist0 = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          pinchScale0 = radarState.pxPerChunk;
+          radarState.dragging = false;
+          radarState.didDrag = true;
+          return;
+        }
+        radarState.dragging = true;
+        radarState.didDrag = false;
+        radarState.follow = false;
+        radarState.dragStartX = e.clientX; radarState.dragStartY = e.clientY;
+        radarState.camStartX = radarState.camX; radarState.camStartY = radarState.camZ;
+        updateHoverAt(e.clientX, e.clientY);
+      });
+      const releasePtr = (e) => {
+        activePointers.delete(e.pointerId);
+        if (activePointers.size < 2) pinchDist0 = 0;
+        if (activePointers.size === 0) radarState.dragging = false;
+      };
+      c.addEventListener("pointerup", releasePtr);
+      c.addEventListener("pointercancel", releasePtr);
+      c.addEventListener("pointermove", (e) => {
+        if (activePointers.has(e.pointerId)) {
+          activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+        if (activePointers.size === 2 && pinchDist0 > 0) {
+          const pts = Array.from(activePointers.values());
+          const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          radarState.pxPerChunk = Math.max(3, Math.min(32, pinchScale0 * (d / pinchDist0)));
+          scheduleRadar();
+          return;
+        }
+        if (radarState.dragging) {
+          if (Math.hypot(e.clientX - radarState.dragStartX, e.clientY - radarState.dragStartY) > 4) {
+            radarState.didDrag = true;
+          }
+          radarState.camX = radarState.camStartX - (e.clientX - radarState.dragStartX) / radarState.pxPerChunk;
+          radarState.camZ = radarState.camStartY - (e.clientY - radarState.dragStartY) / radarState.pxPerChunk;
+          scheduleRadar(); return;
+        }
+        updateHoverAt(e.clientX, e.clientY);
+      });
+      c.addEventListener("click", () => {
+        if (radarState.didDrag) { radarState.didDrag = false; return; }
+        if (!radarState.hoverChunk) return;
+        const [cx, cz] = radarState.hoverChunk;
+        const cmd = `tp @p ${cx * 16 + 8} 95 ${cz * 16 + 8}`;
+        copyText("/" + cmd);
+        const inp = document.getElementById("consoleInput");
+        if (inp) inp.value = cmd;
+        showMsg(`Copied /${cmd} (and prefilled Console)`, true);
+      });
+      c.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        radarState.pxPerChunk = Math.max(3, Math.min(32, radarState.pxPerChunk * (e.deltaY < 0 ? 1.18 : 0.85)));
+        scheduleRadar();
+      }, { passive: false });
+      function syncAdminFogAnimBtn() {
+        const btn = document.getElementById("radarFogAnimBtn");
+        if (!btn) return;
+        const on = MauveUI.isFogAnimated();
+        btn.classList.toggle("st-live", on);
+        btn.setAttribute("aria-pressed", String(on));
+        btn.title = on ? "Fog drift animation ON — click to pause" : "Fog drift animation OFF — click to enable";
+      }
+      document.getElementById("radarSpawnBtn").onclick = () => { radarState.follow = false; radarState.camX = (radarState.spawn[0] || 0) / 16; radarState.camZ = (radarState.spawn[1] || 0) / 16; scheduleRadar(); };
+      document.getElementById("radarFollowBtn").onclick = (ev) => { radarState.follow = !radarState.follow; ev.currentTarget.classList.toggle("st-live", radarState.follow); scheduleRadar(); };
+      document.getElementById("radarFogAnimBtn").onclick = () => { MauveUI.toggleFogAnimated(); syncAdminFogAnimBtn(); scheduleRadar(); };
+      document.getElementById("radarZoomInBtn").onclick = () => { radarState.pxPerChunk = Math.min(32, radarState.pxPerChunk * 1.25); scheduleRadar(); };
+      document.getElementById("radarZoomOutBtn").onclick = () => { radarState.pxPerChunk = Math.max(3, radarState.pxPerChunk / 1.25); scheduleRadar(); };
+      syncAdminFogAnimBtn();
+      window.addEventListener("resize", scheduleRadar);
+      window.addEventListener("mauve:themechange", scheduleRadar);
+      window.addEventListener("mauve:foganimchange", () => { syncAdminFogAnimBtn(); scheduleRadar(); });
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden && MauveUI.isFogAnimated() && !pollPaused && isAdminRadarVisible()) scheduleRadar();
+      });
+    })();
+
+    // =========================================================================
+    // Telemetry Rendering
+    // =========================================================================
+    let lastIconState = null;
+    function renderTelemetry(t) {
+      if (!t || !t.ok) return;
+      lastTelemetry = t;
+
+      const ready = Boolean(t.ready);
+      const net = t.network || {};
+      const port = net.port || Number(window.location.port) || 25565;
+      const host = window.location.hostname || "127.0.0.1";
+      currentMcAddr = (t.world?.is_child && t.world?.join_ip) ? t.world.join_ip : formatHostPort(host, port);
+      document.getElementById("mcServerAddr").textContent = currentMcAddr;
+      document.getElementById("tunnelPortHint").textContent = String(port);
+
+      // Update child world banner & download links
+      const cwBanner = document.getElementById("childWorldBanner");
+      if (isInspectingChildWorld()) {
+        const wMeta = fleetWorlds.find((w) => w.id === selectedAdminWorld);
+        const wTitle = t.world?.display_name || wMeta?.display_name || selectedAdminWorld;
+        document.getElementById("childWorldBannerName").textContent = `Inspecting Portal World: ${wTitle}`;
+        document.getElementById("childWorldBannerText").textContent = t.sleeping
+          ? "Currently sleeping (0 MB RAM). Click Start / Wake to bring online, or inspect logs, files, access, and backups from disk."
+          : `Live on ${currentMcAddr} · ${Number(t.server?.pss_mb || 0).toFixed(0)} MB PSS · ${(t.players || []).length} player(s)`;
+        document.getElementById("childWorldStatsBtn").href = `/stats?world=${encodeURIComponent(selectedAdminWorld)}`;
+        cwBanner.classList.remove("hidden");
+      } else {
+        cwBanner.classList.add("hidden");
+      }
+      const dlZip = document.getElementById("downloadWorldZipLink");
+      if (dlZip) dlZip.href = withWorldParam("/api/admin/backup");
+      const ovZip = document.getElementById("backupZipBtn");
+      if (ovZip) ovZip.href = withWorldParam("/api/admin/backup");
+      updateAdminMcVersionUi(t.mc_version || t.world?.mc_version || "26.3");
+
+      const isLocal = host === "127.0.0.1" || host === "localhost" || host === "::1";
+      const lanRow = document.getElementById("lanRow");
+      if (isLocal && net.lan_ip && net.lan_ip !== "127.0.0.1") {
+        currentLanAddr = formatHostPort(net.lan_ip, port);
+        document.getElementById("mcLanAddr").textContent = currentLanAddr;
+        lanRow.classList.remove("hidden");
+      } else {
+        currentLanAddr = ""; lanRow.classList.add("hidden");
+      }
+
+      const wanRow = document.getElementById("wanRow");
+      if (net.upnp_ok && net.wan_ip) {
+        currentWanAddr = formatHostPort(net.wan_ip, port);
+        document.getElementById("mcWanAddr").textContent = currentWanAddr;
+        wanRow.classList.remove("hidden");
+      } else {
+        currentWanAddr = ""; wanRow.classList.add("hidden");
+      }
+
+      const upnpBadge = document.getElementById("upnpStatusBadge");
+      upnpBadge.textContent = net.upnp_status || (net.upnp_enabled ? "Searching..." : "Disabled");
+      upnpBadge.className = "pill " + (net.upnp_ok ? "st-live" : (net.upnp_enabled ? "st-warn" : ""));
+
+      const bRow = document.getElementById("bedrockRow");
+      if (net.bedrock_installed) {
+        const bHost = net.wan_ip || (isLocal && net.lan_ip && net.lan_ip !== "127.0.0.1" ? net.lan_ip : host);
+        const bPort = net.bedrock_port || 19132;
+        document.getElementById("mcBedrockAddr").textContent = `${bHost}:${bPort}`;
+        document.getElementById("bedrockDeepLink").href = `minecraft://?addExternalServer=${encodeURIComponent(t.world?.name || activeWorld)}|${bHost}:${bPort}`;
+        bRow.classList.remove("hidden");
+      } else {
+        bRow.classList.add("hidden");
+      }
+
+      const workerParams = new URLSearchParams();
+      if (isInspectingChildWorld()) workerParams.set("world", selectedAdminWorld);
+      const wq = workerParams.toString();
+      const hashTok = t.worker_token ? `#worker_token=${encodeURIComponent(t.worker_token)}` : "";
+      document.getElementById("openWorkerBtn").href = (wq ? `/companion?${wq}` : "/companion") + hashTok;
+
+      // Power controls & Idle Auto-Stop Pill
+      const dot = document.getElementById("statusDot");
+      dot.className = "pulse-dot" + (ready ? "" : " standby");
+      const sleepingLbl = t.sleeping ? "SLEEPING" : (t.world_status === "starting" ? "STARTING" : "STANDBY");
+      document.getElementById("liveStateText").textContent = ready ? "ONLINE" : sleepingLbl;
+      document.getElementById("liveStatePill").className = "pill " + (ready ? "st-live" : "st-warn");
+      const dayNum = Math.floor(Number(t.world?.day_number ?? 0)) + 1;
+      document.getElementById("clockUptimePill").textContent = `Day ${dayNum} · ${t.world?.clock_hhmm || "06:00"} · Up ${fmtUptime(t.uptime_secs)}`;
+      document.getElementById("serverStatusBadge").textContent = ready ? "WORLD ONLINE" : (t.sleeping ? "SLEEPING (0 MB RAM)" : "STANDBY (WAKES ON JOIN)");
+      document.getElementById("serverStatusBadge").className = "pill " + (ready ? "st-live" : "st-warn");
+
+      const canPower = hasPerm("power");
+      document.getElementById("wakeBtn").classList.toggle("hidden", !canPower || ready);
+      document.getElementById("restartBtn").classList.toggle("hidden", !canPower || !ready);
+      document.getElementById("stopBtn").classList.toggle("hidden", !canPower || !ready);
+
+      const idlePill = document.getElementById("idleStopPill");
+      if (typeof t.idle_stop_remaining_secs === "number" && t.idle_stop_remaining_secs >= 0) {
+        const m = Math.floor(t.idle_stop_remaining_secs / 60);
+        const s = String(t.idle_stop_remaining_secs % 60).padStart(2, "0");
+        idlePill.textContent = `Auto-Stop: ${m}:${s}`;
+        idlePill.classList.remove("hidden");
+      } else {
+        idlePill.classList.add("hidden");
+      }
+
+      const nTabs = t.compute?.open_tabs ?? 0;
+      const wb = document.getElementById("workersBadge");
+      wb.textContent = nTabs === 1 ? "1 CHUNK WORKER" : `${nTabs} CHUNK WORKERS`;
+      wb.className = "pill " + (nTabs > 0 ? "st-live" : "st-warn");
+
+      // Server List Preview & Icon
+      if (lastIconState !== Boolean(t.has_icon)) {
+        lastIconState = Boolean(t.has_icon);
+        refreshServerIconImgs(lastIconState);
+      }
+      document.getElementById("previewWorldName").textContent = t.world?.name || activeWorld;
+      document.getElementById("previewPlayersCount").textContent = `${(t.players || []).length}/${t.world?.max_players ?? 20}`;
+      document.getElementById("previewMotd").innerHTML = renderMcMotdHtml(t.world?.motd || "Mauve 26.3");
+      currentSeed = t.world?.seed || "";
+      document.getElementById("metaSeed").textContent = currentSeed || "—";
+      const sp = t.world?.spawn || [8, 8];
+      document.getElementById("metaSpawn").textContent = `${sp[0]}, ${sp[1]}`;
+      document.getElementById("metaOnlineMode").textContent = net.online_mode ? "Mojang Online" : "Offline / Cracked";
+      document.getElementById("metaViewSim").textContent = `View ${t.server?.outer_view ?? 10} / Sim ${t.server?.sim_distance ?? 4}`;
+      const cm = document.getElementById("connectModePill");
+      cm.textContent = t.access_mode === "allowlist" ? "ALLOWLIST ONLY" : "OPEN";
+      cm.className = "pill " + (t.access_mode === "allowlist" ? "st-purple" : "st-live");
+
+      // 6 KPI Cards
+      const srv = t.server || {}, comp = t.compute || {}, aud = t.audit || {}, stor = t.storage || {};
+      document.getElementById("kpiTps").textContent = ready ? `${srv.tps} TPS` : "Standby";
+      document.getElementById("kpiMspt").textContent = ready ? `MSPT: ${srv.mspt} / 50ms` : "Zero-tick standby";
+      drawSparkline("sparkMspt", srv.mspt_history || [], "#10b981", 50);
+
+      document.getElementById("kpiMem").textContent = `${srv.pss_mb || srv.heap_used_mb || 0} MB`;
+      const softTag = (srv.soft_max_heap_mb && srv.soft_max_heap_mb < srv.heap_max_mb)
+        ? `${srv.soft_max_heap_mb}M elastic (max ${srv.heap_max_mb}M)`
+        : `${srv.heap_max_mb}M`;
+      document.getElementById("kpiMemSub").textContent = `Heap ${srv.heap_used_mb}/${softTag} · Old ${srv.old_gen_pct}% · Sim ${srv.resident_chunks} ch`;
+
+      document.getElementById("kpiOffload").textContent = `${comp.applied_chunks ?? 0} ch`;
+      document.getElementById("kpiOffloadSub").textContent = `${comp.chunks_per_sec ?? 0}/s · Outer ${comp.passthrough_chunks ?? 0} · Hits ${comp.cache_hits ?? 0}`;
+      drawSparkline("sparkCps", comp.chunks_per_sec_history || [], "#945f87", 10);
+
+      document.getElementById("kpiWorkers").textContent = `${nTabs} ${nTabs === 1 ? "tab" : "tabs"}`;
+      document.getElementById("kpiWorkersSub").textContent = `${comp.donated_cores ?? 0} cores · ${comp.pending_chunks ?? 0} q · ${comp.avg_gen_ms ?? 0} ms`;
+
+      document.getElementById("kpiAudit").textContent = t.test_mode ? "Test Mode" : (aud.enabled ? `${aud.passed ?? 0} OK` : "Off");
+      document.getElementById("kpiAuditSub").textContent = t.test_mode
+        ? "Chunk integrity checks disabled (--test)"
+        : `${aud.cheats_confirmed ?? 0} cheats · ${aud.disputed ?? 0} disp · ${aud.unaudited_chunks ?? 0} unchk`;
+
+      document.getElementById("kpiDisk").textContent = `${stor.total_mb ?? 0} MB`;
+      document.getElementById("kpiDiskSub").textContent = `${stor.region_files ?? 0}r/${stor.entity_files ?? 0}e .mca · ${comp.compression_ratio ?? 0}x · ${comp.mcpz_rx_kb ?? 0} KB`;
+
+      document.getElementById("simActivityPill").textContent = `${srv.loaded_entities ?? 0} entities`;
+      document.getElementById("simBreakdownBar").textContent =
+        `Hostile: ${srv.mobs_hostile ?? 0} · Passive: ${srv.mobs_passive ?? 0} · Villagers: ${srv.mobs_villager ?? 0} · Items: ${srv.items ?? 0} · Sim Chunks: ${srv.resident_chunks ?? 0}`;
+
+      // Worker Tabs Table
+      const tabs = t.tabs || [];
+      const tabsWrap = document.getElementById("tabsTableWrap");
+      tabsWrap.innerHTML = !tabs.length
+        ? `<div class="empty">No chunk worker tabs connected. Click <strong>Open Field Book Tab</strong> above or join in-game.</div>`
+        : `<div class="table-wrap"><table><thead><tr><th>Worker / Player</th><th>Role</th><th>Threads</th><th>Built</th><th>Avg</th><th>Status</th></tr></thead><tbody>`
+          + tabs.map((tb) => `<tr>
+              <td><strong>${esc(tb.player)}</strong><div class="muted mono" style="font-size:10.5px;">${esc(tb.remote_ip)}</div></td>
+              <td><span class="pill ${tb.trusted ? "st-info" : "st-purple"}">${tb.trusted ? "TRUSTED" : "PLAYER"}</span></td>
+              <td class="mono">${tb.threads}</td>
+              <td class="mono">${tb.chunks_generated}${tb.inflight ? ` (+${tb.inflight})` : ""}</td>
+              <td class="mono">${tb.avg_gen_ms}ms</td>
+              <td><span class="pill ${tb.quarantined ? "st-danger" : "st-live"}">${tb.quarantined ? "QUARANTINED" : "ACTIVE"}</span></td>
+            </tr>`).join("") + `</tbody></table></div>`;
+
+      // Online Players Table (zero inline onclick — delegated click handler below)
+      const pls = t.players || [];
+      const hasTrustedSidecar = Array.isArray(t.tabs) && t.tabs.some((x) => x.trusted);
+      const plWrap = document.getElementById("overviewPlayersWrap");
+      const canPl = hasPerm("players");
+      plWrap.innerHTML = !pls.length
+        ? `<div class="empty">No Minecraft players currently online.</div>`
+        : `<div class="table-wrap"><table><thead><tr><th>Player</th><th>Status &amp; Mode</th><th>Coords / Chunk</th><th>Pair Code</th><th>Actions</th></tr></thead><tbody>`
+          + pls.map((p) => {
+              const stCls = p.in_playground ? "st-warn" : (p.paired ? "st-live" : (hasTrustedSidecar ? "st-info" : "st-warn"));
+              const stTxt = p.in_playground ? "PLAYGROUND" : (p.paired ? "PAIRED" : (hasTrustedSidecar ? "SIDECAR" : "NO TAB"));
+              return `<tr>
+              <td><strong>${esc(p.name)}</strong><div class="muted mono" style="font-size:10.5px;">${esc(p.uuid)}</div></td>
+              <td><span class="pill ${stCls}">${stTxt}</span> <span class="muted mono" style="font-size:11px;">${esc(p.gamemode)}${p.flying ? " · flying" : ""}</span></td>
+              <td class="mono">${p.pos ? `${p.pos[0]}, ${p.pos[1]}, ${p.pos[2]}` : "—"} <span class="muted">(${p.chunk ? `${p.chunk[0]},${p.chunk[1]}` : "—"})</span></td>
+              <td class="mono" style="font-weight:700;color:var(--wt-accent-fg);">${esc(p.pair_code || "—")}</td>
+              <td style="display:flex;gap:5px;flex-wrap:wrap;">
+                ${p.pair_url ? `<button type="button" class="secondary btn-sm" data-action="copy-url" data-url="${esc(p.pair_url)}">Pair URL</button>` : ""}
+                ${canPl ? `<button type="button" class="ok btn-sm" data-action="allow" data-name="${esc(p.name)}" data-uuid="${esc(p.uuid || "")}">Allow</button>
+                <button type="button" class="secondary btn-sm" data-action="op" data-name="${esc(p.name)}">OP</button>
+                <button type="button" class="secondary btn-sm" data-action="kick" data-name="${esc(p.name)}">Kick</button>
+                <button type="button" class="danger btn-sm" data-action="ban" data-name="${esc(p.name)}" data-uuid="${esc(p.uuid || "")}">Ban</button>` : ""}
+              </td>
+            </tr>`;
+            }).join("") + `</tbody></table></div>`;
+
+      radarState.chunks = t.chunk_radar || [];
+      radarState.chunkSet = new Set(radarState.chunks.map((r) => `${r[0]},${r[1]}`));
+      radarState.pending = t.pending_coords || [];
+      radarState.players = pls;
+      radarState.spawn = sp;
+      document.getElementById("radarCounts").textContent = `${radarState.chunks.length} chunks · ${radarState.pending.length} pending`;
+      drawRadar();
+
+      if (t.rules) syncRulesUi(t.rules);
+    }
+
+    async function pollTelemetry() {
+      if (pollPaused || document.hidden || document.getElementById("dash").classList.contains("hidden")) return;
+      const mySeq = switchSeq;
+      try {
+        const data = await api("GET", "/api/admin/telemetry");
+        if (mySeq !== switchSeq) return;
+        if (consecutivePollErrors >= 2) {
+          showMsg("Reconnected to Mauve server.", true);
+        }
+        consecutivePollErrors = 0;
+        renderTelemetry(data);
+      } catch (e) {
+        if (e && e.status === 401) { handleUnauthorized(); return; }
+        consecutivePollErrors++;
+        if (consecutivePollErrors >= 2) {
+          const pill = document.getElementById("liveStatePill");
+          const txt = document.getElementById("liveStateText");
+          if (pill && txt) {
+            txt.textContent = "OFFLINE · RECONNECTING";
+            pill.className = "pill st-danger";
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // Real-Time Paper Console Stream & Log Archive Viewer
+    // =========================================================================
+    function renderLiveConsole() {
+      const box = document.getElementById("consoleLogBox");
+      if (!box) return;
+      const q = (document.getElementById("consoleSearch")?.value || "").trim().toLowerCase();
+      const filtered = liveLogLines.filter((l) => {
+        if (logLevelFilter === "WARN" && l.level === "INFO") return false;
+        if (logLevelFilter === "ERROR" && l.level !== "ERROR") return false;
+        if (q && !l.text.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const atBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 42;
+      if (!filtered.length) {
+        box.innerHTML = `<div class="muted">Waiting for server output...</div>`;
+        return;
+      }
+      box.innerHTML = filtered.slice(-600).map((l) => {
+        const ts = new Date(l.ts_ms || Date.now()).toLocaleTimeString([], { hour12: false });
+        const cls = l.level === "ERROR" ? "st-danger" : (l.level === "WARN" ? "st-warn" : "st-info");
+        return `<div class="log-line"><span class="log-ts">${esc(ts)}</span><span class="log-tag ${cls}">${esc(l.level)}</span><span>${esc(l.text)}</span></div>`;
+      }).join("");
+      if (atBottom) box.scrollTop = box.scrollHeight;
+    }
+
+    async function pollLiveLogs() {
+      if (pollPaused || document.hidden || !hasPerm("logs")
+          || document.getElementById("dash").classList.contains("hidden")
+          || document.getElementById("panel-console").classList.contains("hidden")) return;
+      const mySeq = switchSeq;
+      try {
+        const d = await api("GET", `/api/admin/logs/live?since=${lastLogId}&limit=400`);
+        if (mySeq !== switchSeq) return;
+        if (Array.isArray(d.lines) && d.lines.length) {
+          for (const l of d.lines) {
+            liveLogLines.push(l);
+            if (l.id > lastLogId) lastLogId = l.id;
+          }
+          if (liveLogLines.length > 1200) liveLogLines = liveLogLines.slice(-1200);
+          renderLiveConsole();
+        }
+      } catch (e) {
+        if (e && e.status === 401) handleUnauthorized();
+      }
+    }
+
+    async function loadLogFilesList() {
+      if (!hasPerm("logs")) return;
+      const mySeq = switchSeq;
+      try {
+        const d = await api("GET", "/api/admin/logs/list");
+        if (mySeq !== switchSeq) return;
+        const wrap = document.getElementById("logFilesListWrap");
+        const files = d.files || [];
+        wrap.innerHTML = !files.length
+          ? `<div class="empty">No log files found yet in logs/.</div>`
+          : `<div class="table-wrap"><table><thead><tr><th>Log File</th><th>Size</th><th>Modified</th><th>Actions</th></tr></thead><tbody>`
+            + files.map((f) => `<tr>
+                <td class="mono"><strong>${esc(f.name)}</strong></td>
+                <td class="mono muted">${fmtBytes(f.size)}</td>
+                <td class="mono muted">${new Date(f.mtime_ms).toLocaleString()}</td>
+                <td style="display:flex;gap:6px;">
+                  <button type="button" class="secondary btn-sm" data-action="view-log" data-name="${esc(f.name)}">View</button>
+                  <button type="button" class="secondary btn-sm" data-action="dl-file" data-url="${esc(withWorldParam(`/api/admin/logs/download?name=${encodeURIComponent(f.name)}`))}" data-filename="${esc(f.name)}">Download</button>
+                </td>
+              </tr>`).join("") + `</tbody></table></div>`;
+      } catch (e) { showMsg(e.message); }
+    }
+
+    async function viewLogFile(name) {
+      try {
+        const d = await api("GET", `/api/admin/logs/file?name=${encodeURIComponent(name)}&tail=600`);
+        document.getElementById("logViewerTitle").textContent = `${d.name} (${d.total_lines} lines${d.truncated ? ", showing last 600" : ""})`;
+        document.getElementById("logViewerDownload").href = withWorldParam(`/api/admin/logs/download?name=${encodeURIComponent(name)}`);
+        document.getElementById("logViewerContent").textContent = d.content || "(empty)";
+        document.getElementById("logFileViewerWrap").classList.remove("hidden");
+      } catch (e) { showMsg(e.message); }
+    }
+
+    // =========================================================================
+    // Server Options & Icon Loader/Saver
+    // =========================================================================
+    const asBool = (v) => v === true || v === "true";
+
+    async function loadOptions() {
+      if (!hasPerm("options")) return;
+      const mySeq = switchSeq;
+      try {
+        const d = await api("GET", "/api/admin/options");
+        if (mySeq !== switchSeq) return;
+        const o = d.options || {};
+        document.getElementById("optMotd").value = o.motd || "";
+        document.getElementById("motdPreviewBox").innerHTML = renderMcMotdHtml(o.motd || "");
+        document.getElementById("optMaxPlayers").value = o["max-players"] ?? 20;
+        document.getElementById("optSpawnProt").value = o["spawn-protection"] ?? 0;
+        document.getElementById("optIdleStop").value = String(o["idle-stop-minutes"] ?? 0);
+        document.getElementById("optOnlineMode").checked = asBool(o["online-mode"]);
+        document.getElementById("optAllowFlight").checked = asBool(o["allow-flight"]);
+        document.getElementById("optForceGamemode").checked = asBool(o["force-gamemode"]);
+        document.getElementById("optUpnp").checked = asBool(o["upnp-enabled"]);
+        document.getElementById("optRpUrl").value = o["resource-pack"] || "";
+        document.getElementById("optRpSha1").value = o["resource-pack-sha1"] || "";
+        document.getElementById("optRpPrompt").value = o["resource-pack-prompt"] || "";
+        document.getElementById("optRpReq").checked = asBool(o["require-resource-pack"]);
+        refreshServerIconImgs(asBool(o["has-icon"]));
+      } catch (e) { showMsg(e.message); }
+    }
+
+    // =========================================================================
+    // Players: Allowlist, OPs, Banned Players, Banned IPs
+    // =========================================================================
+    function renderAccess(d) {
+      const mb = document.getElementById("modeBadge");
+      mb.textContent = d.mode === "allowlist" ? "ALLOWLIST ONLY" : "OPEN";
+      mb.className = "pill " + (d.mode === "allowlist" ? "st-purple" : "st-live");
+
+      const allowWrap = document.getElementById("allowTableWrap");
+      allowWrap.innerHTML = !d.allowlist.length
+        ? `<div class="empty">No players on the allowlist for '${esc(d.world)}'.</div>`
+        : `<div class="table-wrap"><table><thead><tr><th>Player</th><th>UUID</th><th>Note</th><th>Added By</th><th></th></tr></thead><tbody>`
+          + d.allowlist.map((a) => `<tr>
+              <td><strong>${esc(a.name)}</strong></td>
+              <td class="mono muted">${esc(a.uuid || "pending join")}</td>
+              <td>${esc(a.note || "")}</td>
+              <td>${esc(a.addedBy || "")}</td>
+              <td><button type="button" class="secondary btn-sm" data-action="remove-allow" data-name="${esc(a.name)}">Remove</button></td>
+            </tr>`).join("") + `</tbody></table></div>`;
+
+      const disWrap = document.getElementById("disallowTableWrap");
+      disWrap.innerHTML = !d.disallowlist.length
+        ? `<div class="empty">No banned players on '${esc(d.world)}'.</div>`
+        : `<div class="table-wrap"><table><thead><tr><th>Player</th><th>Reason</th><th>UUID</th><th>Added By</th><th></th></tr></thead><tbody>`
+          + d.disallowlist.map((b) => `<tr>
+              <td><span class="pill st-danger">${esc(b.name)}</span></td>
+              <td>${esc(b.reason || "")}</td>
+              <td class="mono muted">${esc(b.uuid || "—")}</td>
+              <td>${esc(b.addedBy || "")}</td>
+              <td><button type="button" class="secondary btn-sm" data-action="remove-disallow" data-name="${esc(b.name)}">Unban</button></td>
+            </tr>`).join("") + `</tbody></table></div>`;
+    }
+
+    async function loadAccess() {
+      if (!hasPerm("players")) return;
+      const mySeq = switchSeq;
+      try {
+        const d = await api("GET", `/api/access?world=${encodeURIComponent(activeWorld)}`);
+        if (mySeq !== switchSeq) return;
+        renderAccess(d);
+      } catch (e) { showMsg(e.message); }
+    }
+
+    function renderOps(d) {
+      const wrap = document.getElementById("opsTableWrap");
+      const ops = d.ops || [];
+      wrap.innerHTML = !ops.length
+        ? `<div class="empty">No server operators configured.</div>`
+        : `<div class="table-wrap"><table><thead><tr><th>Operator</th><th>Level</th><th>UUID</th><th></th></tr></thead><tbody>`
+          + ops.map((o) => `<tr>
+              <td><strong>${esc(o.name)}</strong></td>
+              <td><span class="pill st-purple">Level ${o.level ?? 4}</span></td>
+              <td class="mono muted">${esc(o.uuid || "")}</td>
+              <td><button type="button" class="danger btn-sm" data-action="remove-op" data-name="${esc(o.name)}">De-OP</button></td>
+            </tr>`).join("") + `</tbody></table></div>`;
+    }
+    async function loadOps() {
+      if (!hasPerm("players")) return;
+      const mySeq = switchSeq;
+      try {
+        const d = await api("GET", "/api/admin/ops");
+        if (mySeq !== switchSeq) return;
+        renderOps(d);
+      } catch (e) { showMsg(e.message); }
+    }
+
+    function renderBannedIps(d) {
+      const wrap = document.getElementById("bannedIpsTableWrap");
+      const list = d.bannedIps || [];
+      wrap.innerHTML = !list.length
+        ? `<div class="empty">No IP addresses are banned.</div>`
+        : `<div class="table-wrap"><table><thead><tr><th>IP Address</th><th>Reason</th><th>By</th><th></th></tr></thead><tbody>`
+          + list.map((b) => `<tr>
+              <td class="mono"><strong>${esc(b.ip)}</strong></td>
+              <td>${esc(b.reason || "")}</td>
+              <td class="muted">${esc(b.source || "")}</td>
+              <td><button type="button" class="secondary btn-sm" data-action="unban-ip" data-ip="${esc(b.ip)}">Unban IP</button></td>
+            </tr>`).join("") + `</tbody></table></div>`;
+    }
+    async function loadBannedIps() {
+      if (!hasPerm("players")) return;
+      const mySeq = switchSeq;
+      try {
+        const d = await api("GET", "/api/admin/banned-ips");
+        if (mySeq !== switchSeq) return;
+        renderBannedIps(d);
+      } catch (e) { showMsg(e.message); }
+    }
+
+    // =========================================================================
+    // Plugins Manager + Modrinth/Hangar + Bedrock
+    // =========================================================================
+    function renderPlugins(d) {
+      const badge = document.getElementById("bedrockInstallBadge");
+      badge.textContent = d.bedrockInstalled ? "INSTALLED (RESTART IF NEW)" : "NOT INSTALLED";
+      badge.className = "pill " + (d.bedrockInstalled ? "st-live" : "st-warn");
+      document.getElementById("bedrockPortLabel").textContent = String(d.bedrockPort || 19132);
+
+      const wrap = document.getElementById("installedPluginsWrap");
+      const list = d.plugins || [];
+      wrap.innerHTML = !list.length
+        ? `<div class="empty">No plugins installed yet. Upload a <code class="mono">.jar</code> or install from Modrinth / Hangar below.</div>`
+        : `<div class="table-wrap"><table><thead><tr><th>Plugin</th><th>Version</th><th>File</th><th>Status</th><th>Actions</th></tr></thead><tbody>`
+          + list.map((p) => `<tr>
+              <td><strong>${esc(p.name)}</strong>${p.description ? `<div class="muted" style="font-size:11px;">${esc(p.description)}</div>` : ""}</td>
+              <td class="mono">${esc(p.version || "—")}</td>
+              <td class="mono muted">${esc(p.fileName)} (${fmtBytes(p.sizeBytes)})</td>
+              <td><span class="pill ${p.enabled ? "st-live" : "st-warn"}">${p.enabled ? "ENABLED" : "DISABLED"}</span></td>
+              <td style="display:flex;gap:5px;">
+                <button type="button" class="secondary btn-sm" data-action="toggle-plugin" data-file="${esc(p.fileName)}">${p.enabled ? "Disable" : "Enable"}</button>
+                <button type="button" class="danger btn-sm" data-action="delete-plugin" data-file="${esc(p.fileName)}">Delete</button>
+              </td>
+            </tr>`).join("") + `</tbody></table></div>`;
+    }
+    async function loadPlugins() {
+      if (!hasPerm("plugins")) return;
+      const mySeq = switchSeq;
+      try {
+        const d = await api("GET", "/api/admin/plugins");
+        if (mySeq !== switchSeq) return;
+        renderPlugins(d);
+      } catch (e) { showMsg(e.message); }
+    }
+
+    // =========================================================================
+    // Sandboxed File Browser & Config Editor
+    // =========================================================================
+    async function loadFiles(relPath = "") {
+      if (!hasPerm("files")) return;
+      const mySeq = switchSeq;
+      try {
+        const d = await api("GET", `/api/admin/files?path=${encodeURIComponent(relPath)}`);
+        if (mySeq !== switchSeq) return;
+        currentFilesPath = d.path || "";
+        document.getElementById("filesBreadcrumb").textContent = "/" + currentFilesPath;
+        const wrap = document.getElementById("filesTableWrap");
+        const list = d.entries || [];
+        wrap.innerHTML = !list.length
+          ? `<div class="empty">Folder is empty.</div>`
+          : `<div class="table-wrap"><table><thead><tr><th>Name</th><th>Size</th><th>Modified</th><th>Actions</th></tr></thead><tbody>`
+            + list.map((e) => `<tr>
+                <td>
+                  ${e.isDir
+                    ? `<button type="button" class="secondary btn-sm" data-action="open-dir" data-path="${esc(e.path)}">${MauveUI.iconSvg("folder", "ico-sm")} ${esc(e.name)}</button>`
+                    : `<span class="mono" style="display:inline-flex;align-items:center;gap:6px;">${MauveUI.iconSvg(e.editable ? "file" : "package", "ico-sm")} ${esc(e.name)}</span>`}
+                </td>
+                <td class="mono muted">${e.isDir ? "—" : fmtBytes(e.size)}</td>
+                <td class="mono muted">${new Date(e.mtimeMs).toLocaleString()}</td>
+                <td style="display:flex;gap:5px;">
+                  ${e.editable ? `<button type="button" class="primary btn-sm" data-action="edit-file" data-path="${esc(e.path)}">Edit</button>` : ""}
+                  <button type="button" class="danger btn-sm" data-action="delete-file" data-path="${esc(e.path)}">Delete</button>
+                </td>
+              </tr>`).join("") + `</tbody></table></div>`;
+      } catch (e) { showMsg(e.message); }
+    }
+    async function openFileEditor(path) {
+      try {
+        const d = await api("GET", `/api/admin/files/read?path=${encodeURIComponent(path)}`);
+        openEditorPath = d.path;
+        document.getElementById("fileEditorPath").textContent = "/" + d.path;
+        document.getElementById("fileEditorArea").value = d.content || "";
+        document.getElementById("fileEditorCard").classList.remove("hidden");
+        document.getElementById("fileEditorCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } catch (e) { showMsg(e.message); }
+    }
+    async function deleteFileEntry(path) {
+      if (!confirm(`Delete '/${path}'? This cannot be undone.`)) return;
+      try {
+        await api("DELETE", "/api/admin/files", { path });
+        if (openEditorPath === path) document.getElementById("fileEditorCard").classList.add("hidden");
+        await loadFiles(currentFilesPath);
+        showMsg(`Deleted /${path}.`, true);
+      } catch (e) { showMsg(e.message); }
+    }
+
+    // =========================================================================
+    // Backups & Restore
+    // =========================================================================
+    function renderBackups(d) {
+      document.getElementById("backupInterval").value = String(d.intervalMinutes ?? 0);
+      document.getElementById("backupRetention").value = String(d.retention ?? 5);
+      const wrap = document.getElementById("backupsTableWrap");
+      const list = d.backups || [];
+      wrap.innerHTML = !list.length
+        ? `<div class="empty">No snapshots saved yet. Click <strong>Create Snapshot</strong> above to take your first backup.</div>`
+        : `<div class="table-wrap"><table><thead><tr><th>Snapshot</th><th>Type</th><th>Created</th><th>Size</th><th>Actions</th></tr></thead><tbody>`
+          + list.map((b) => `<tr>
+              <td><strong>${esc(b.label)}</strong><div class="mono muted" style="font-size:10.5px;">${esc(b.id)}</div></td>
+              <td><span class="pill ${b.auto ? "st-info" : "st-purple"}">${b.auto ? "AUTO" : "MANUAL"}</span></td>
+              <td class="mono muted">${new Date(b.createdAtMs).toLocaleString()}</td>
+              <td class="mono">${fmtBytes(b.sizeBytes)}</td>
+              <td style="display:flex;gap:5px;flex-wrap:wrap;">
+                <button type="button" class="secondary btn-sm" data-action="dl-backup" data-url="${esc(withWorldParam(`/api/admin/backups/download?id=${encodeURIComponent(b.id)}`))}" data-filename="${esc(b.fileName || (b.id + '.zip'))}">Download</button>
+                <button type="button" class="warn-btn btn-sm" data-action="restore-backup" data-id="${esc(b.id)}">Restore</button>
+                <button type="button" class="danger btn-sm" data-action="delete-backup" data-id="${esc(b.id)}">Delete</button>
+              </td>
+            </tr>`).join("") + `</tbody></table></div>`;
+    }
+    async function loadBackups() {
+      if (!hasPerm("backups")) return;
+      const mySeq = switchSeq;
+      try {
+        const d = await api("GET", "/api/admin/backups");
+        if (mySeq !== switchSeq) return;
+        renderBackups(d);
+      } catch (e) { showMsg(e.message); }
+    }
+
+    // =========================================================================
+    // Shared Users (Granular Permissions)
+    // =========================================================================
+    async function loadUsers() {
+      try {
+        const d = await api("GET", "/api/auth/users");
+        cachedUsers = d.users || [];
+        const wrap = document.getElementById("usersTableWrap");
+        wrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Username</th><th>Role</th><th>Worlds</th><th>Permissions</th><th>Actions</th></tr></thead><tbody>`
+          + cachedUsers.map((u) => {
+              const pText = u.role === "owner" ? "All permissions (*)" : ((u.permissions || []).join(", ") || "None");
+              const wrKeys = u.role === "owner" ? ["All worlds (*)"] : Object.keys(u.worldRoles || {});
+              const wrText = wrKeys.length ? wrKeys.join(", ") : "—";
+              const actions = u.username === currentUser
+                ? `<span class="muted" style="font-size:11px;">(you)</span>`
+                : `<button type="button" class="secondary btn-sm" data-action="edit-user" data-username="${esc(u.username)}">Edit</button>
+                   <button type="button" class="danger btn-sm" data-action="delete-user" data-username="${esc(u.username)}">Delete</button>`;
+              return `<tr>
+                <td><strong>${esc(u.username)}</strong></td>
+                <td><span class="pill ${u.role === "owner" ? "st-purple" : "st-info"}">${esc(u.role.toUpperCase())}</span></td>
+                <td class="mono muted" style="font-size:11px;">${esc(wrText)}</td>
+                <td class="mono muted" style="font-size:11px;">${esc(pText)}</td>
+                <td style="display:flex;gap:5px;">${actions}</td>
+              </tr>`;
+            }).join("") + `</tbody></table></div>`;
+      } catch (e) { showMsg(e.message); }
+    }
+    function editUser(username) {
+      const u = cachedUsers.find((x) => x.username === username);
+      if (!u) return;
+      document.getElementById("newUser").value = u.username;
+      document.getElementById("newPass").value = "";
+      document.getElementById("newRole").value = u.role;
+      setPermBoxes(u.permissions || []);
+      document.getElementById("permPickerWrap").classList.toggle("hidden", u.role === "owner");
+    }
+
+    // =========================================================================
+    // Boot & Permission-Aware UI Visibility
+    // =========================================================================
+    function applyPermissionVisibility() {
+      document.querySelectorAll("#workbenchNav [data-need-any]").forEach((btn) => {
+        const list = btn.dataset.needAny.split(",");
+        btn.classList.toggle("hidden", !hasAnyPerm(list));
+      });
+      document.querySelectorAll("[data-perm]").forEach((el) => {
+        if (el.id === "wakeBtn" || el.id === "restartBtn" || el.id === "stopBtn") return;
+        el.classList.toggle("hidden", !hasPerm(el.dataset.perm));
+      });
+    }
+
+    async function refreshAdminWorldSwitcher() {
+      try {
+        const data = await api("GET", "/api/admin/worlds/stats");
+        let list = Array.isArray(data.worlds) ? data.worlds : [];
+        if (currentRole !== "owner" && allowedWorlds.length) {
+          const allowSet = new Set(allowedWorlds);
+          list = list.filter((w) => allowSet.has(w.id));
+        }
+        fleetWorlds = list;
+      } catch (_) {
+        if (!fleetWorlds.length) {
+          fleetWorlds = [{ id: primaryWorldName, display_name: primaryWorldName, is_primary: true, status: "live", online_players: 0 }];
+        }
+      }
+      if (!fleetWorlds.length) {
+        fleetWorlds = [{ id: primaryWorldName, display_name: primaryWorldName, is_primary: true, status: "live", online_players: 0 }];
+      }
+      if (!selectedAdminWorld || !fleetWorlds.some((w) => w.id === selectedAdminWorld)) {
+        selectedAdminWorld = fleetWorlds[0].id || primaryWorldName;
+      }
+      activeWorld = selectedAdminWorld;
+      const sw = document.getElementById("adminWorldSwitch");
+      if (sw) {
+        sw.innerHTML = fleetWorlds.map((w) => {
+          const tag = w.is_primary ? "Primary" : (w.status === "live" ? `Live · ${w.online_players || 0}p` : (w.status === "starting" ? "Starting" : "Sleeping"));
+          return `<option value="${esc(w.id)}">${esc(w.display_name || w.id)} (${tag})</option>`;
+        }).join("");
+        sw.value = selectedAdminWorld;
+      }
+      const plSel = document.getElementById("worldSelect");
+      if (plSel) {
+        plSel.innerHTML = fleetWorlds.map((w) => `<option value="${esc(w.id)}">${esc(w.display_name || w.id)}${w.is_primary ? " (Primary)" : ""}</option>`).join("");
+        plSel.value = activeWorld;
+      }
+      const topStats = document.getElementById("topStatsLink");
+      if (topStats) topStats.href = `/stats?world=${encodeURIComponent(selectedAdminWorld)}`;
+      const topFb = document.getElementById("topFieldBookLink");
+      if (topFb) topFb.href = isInspectingChildWorld() ? `/companion?world=${encodeURIComponent(selectedAdminWorld)}` : "/companion";
+    }
+
+    async function switchAdminWorld(worldId) {
+      if (!worldId) worldId = primaryWorldName;
+      switchSeq++;
+      selectedAdminWorld = worldId;
+      activeWorld = worldId;
+      lastLogId = 0;
+      liveLogLines = [];
+      currentFilesPath = "";
+      openEditorPath = "";
+      lastIconState = null;
+      radarState.chunks = [];
+      radarState.chunkSet = new Set();
+      radarState.pending = [];
+      radarState.players = [];
+      radarState.hoverChunk = null;
+      document.getElementById("fileEditorCard")?.classList.add("hidden");
+      document.getElementById("logFileViewerWrap")?.classList.add("hidden");
+      document.getElementById("optionsRestartHint")?.classList.add("hidden");
+      const psr = document.getElementById("pluginSearchResults");
+      if (psr) psr.innerHTML = "";
+      renderLiveConsole();
+      drawRadar();
+      const sw = document.getElementById("adminWorldSwitch");
+      if (sw) sw.value = selectedAdminWorld;
+      const plSel = document.getElementById("worldSelect");
+      if (plSel) plSel.value = activeWorld;
+      const topStats = document.getElementById("topStatsLink");
+      if (topStats) topStats.href = `/stats?world=${encodeURIComponent(selectedAdminWorld)}`;
+      const topFb = document.getElementById("topFieldBookLink");
+      if (topFb) topFb.href = isInspectingChildWorld() ? `/companion?world=${encodeURIComponent(selectedAdminWorld)}` : "/companion";
+      try {
+        const u = new URL(window.location.href);
+        if (isInspectingChildWorld()) u.searchParams.set("world", selectedAdminWorld);
+        else u.searchParams.delete("world");
+        window.history.replaceState({}, "", u.toString());
+      } catch (_) {}
+
+      await pollTelemetry();
+      const activeNav = document.querySelector("#workbenchNav .nav-tab.active");
+      const tab = activeNav ? activeNav.dataset.tab : "overview";
+      if (tab === "overview") setTimeout(drawRadar, 20);
+      if (tab === "console") { renderLiveConsole(); pollLiveLogs(); loadLogFilesList(); }
+      if (tab === "options") { loadOptions(); }
+      if (tab === "players") { loadAccess(); loadOps(); loadBannedIps(); }
+      if (tab === "worlds") { drawDiorama(); }
+      if (tab === "plugins") { loadPlugins(); }
+      if (tab === "files") { loadFiles(""); }
+      if (tab === "backups") { loadBackups(); }
+    }
+
+    async function boot() {
+      showMsg("");
+      stopAllTimers();
+      const me = await api("GET", "/api/auth/me");
+      primaryWorldName = me.world || "world";
+      activeWorld = primaryWorldName;
+      ["setupCard", "loginCard", "dash", "workbenchNav", "logoutBtn", "whoamiBadge", "liveStatePill", "idleStopPill", "clockUptimePill", "pausePollBtn"]
+        .forEach((id) => document.getElementById(id).classList.add("hidden"));
+
+      if (!me.initialized) { document.getElementById("setupCard").classList.remove("hidden"); return; }
+      if (!me.authenticated) { document.getElementById("loginCard").classList.remove("hidden"); return; }
+
+      csrfToken = me.csrfToken || "";
+      currentUser = me.username;
+      currentRole = me.role;
+      userPerms = new Set(me.permissions || []);
+      allowedWorlds = Array.isArray(me.worlds) ? me.worlds : [];
+      applyPermissionVisibility();
+
+      document.getElementById("whoamiBadge").textContent = `${currentUser} (${currentRole})`;
+      ["dash", "workbenchNav", "logoutBtn", "whoamiBadge", "liveStatePill", "clockUptimePill", "pausePollBtn"]
+        .forEach((id) => document.getElementById(id).classList.remove("hidden"));
+
+      await refreshAdminWorldSwitcher();
+
+      const isOwner = currentRole === "owner";
+      document.getElementById("sharedUsersCard").classList.toggle("hidden", !isOwner);
+      if (isOwner) {
+        try { await loadUsers(); } catch (e) { showMsg(e.message); }
+      }
+
+      try { await loadAccess(); } catch (_) {}
+      try { await pollTelemetry(); } catch (_) {}
+      if (!pollTimer) pollTimer = setInterval(pollTelemetry, 1500);
+      if (!logPollTimer) logPollTimer = setInterval(pollLiveLogs, 1200);
+      if (!fleetPollTimer) {
+        fleetPollTimer = setInterval(() => {
+          if (!pollPaused && !document.hidden && !document.getElementById("dash").classList.contains("hidden")) {
+            refreshAdminWorldSwitcher();
+          }
+        }, 6000);
+      }
+      startDioramaLoop();
+    }
+
+    // =========================================================================
+    // Delegated Action Handlers & Button Event Wiring (Zero Inline onclick XSS)
+    // =========================================================================
+    async function removeAllow(name) { try { renderAccess(await api("DELETE", "/api/access/allow", { world: activeWorld, name })); showMsg(`Removed ${name} from allowlist.`, true); } catch (e) { showMsg(e.message); } }
+    async function removeDisallow(name) { try { renderAccess(await api("DELETE", "/api/access/disallow", { world: activeWorld, name })); showMsg(`Unbanned ${name}.`, true); } catch (e) { showMsg(e.message); } }
+    async function quickAllow(name, uuid) { try { renderAccess(await api("POST", "/api/access/allow", { world: activeWorld, name, uuid })); showMsg(`Allowlisted ${name}.`, true); } catch (e) { showMsg(e.message); } }
+    async function quickOp(name) { try { renderOps(await api("POST", "/api/admin/ops", { name, level: 4 })); showMsg(`Granted OP to ${name}.`, true); } catch (e) { showMsg(e.message); } }
+    async function removeOp(name) { try { renderOps(await api("DELETE", "/api/admin/ops", { name })); showMsg(`Revoked OP from ${name}.`, true); } catch (e) { showMsg(e.message); } }
+    async function unbanIp(ip) { try { renderBannedIps(await api("DELETE", "/api/admin/banned-ips", { ip })); showMsg(`Unbanned IP ${ip}.`, true); } catch (e) { showMsg(e.message); } }
+    async function quickDisallow(name, uuid) {
+      const reason = prompt(`Ban reason for ${name}:`, "Banned by administrator");
+      if (reason === null) return;
+      try { renderAccess(await api("POST", "/api/access/disallow", { world: activeWorld, name, uuid, reason })); showMsg(`Banned & kicked ${name}.`, true); pollTelemetry(); } catch (e) { showMsg(e.message); }
+    }
+    async function quickKick(name) {
+      const reason = prompt(`Kick reason for ${name}:`, "Kicked by administrator");
+      if (reason === null) return;
+      try { await api("POST", "/api/admin/kick", { player_name: name, reason }); showMsg(`Kicked ${name}.`, true); pollTelemetry(); } catch (e) { showMsg(e.message); }
+    }
+    async function togglePlugin(fileName) { try { renderPlugins(await api("POST", "/api/admin/plugins/toggle", { fileName })); showMsg(`Toggled ${fileName} (restart to apply).`, true); } catch (e) { showMsg(e.message); } }
+    async function deletePlugin(fileName) { if (!confirm(`Delete plugin '${fileName}'?`)) return; try { renderPlugins(await api("DELETE", "/api/admin/plugins", { fileName })); showMsg(`Deleted ${fileName}.`, true); } catch (e) { showMsg(e.message); } }
+    async function installPlugin(source, id, btn) {
+      if (btn) { btn.disabled = true; btn.textContent = "Installing..."; }
+      try {
+        const res = await api("POST", "/api/admin/plugins/install", { source, id });
+        renderPlugins(res);
+        showMsg(`Installed ${res.uploaded || id}! Restart server to activate.`, true);
+      } catch (e) { showMsg(e.message); }
+      finally { if (btn) { btn.disabled = false; btn.textContent = "Install"; } }
+    }
+    async function restoreBackup(id) {
+      if (!confirm(`Restore backup '${id}'? A safety backup of the current world will be taken first, and the server will restart.`)) return;
+      try {
+        const res = await api("POST", "/api/admin/backups/restore", { id, safetyBackup: true });
+        showMsg(res.message || "Restoring backup...", true);
+      } catch (e) { showMsg(e.message); }
+    }
+    async function deleteBackup(id) {
+      if (!confirm(`Delete backup '${id}'?`)) return;
+      try { renderBackups(await api("DELETE", "/api/admin/backups", { id })); showMsg(`Deleted backup ${id}.`, true); } catch (e) { showMsg(e.message); }
+    }
+    async function deleteUser(username) {
+      if (!confirm(`Delete account '${username}'?`)) return;
+      try { await api("DELETE", "/api/auth/users", { username }); await loadUsers(); showMsg(`Deleted account '${username}'.`, true); } catch (e) { showMsg(e.message); }
+    }
+
+    // Delegated click listeners for all dynamically rendered tables & plugin cards
+    document.getElementById("overviewPlayersWrap").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-action]");
+      if (!btn) return;
+      const act = btn.dataset.action;
+      if (act === "copy-url") copyText(btn.dataset.url || "", btn);
+      else if (act === "allow") quickAllow(btn.dataset.name, btn.dataset.uuid);
+      else if (act === "op") quickOp(btn.dataset.name);
+      else if (act === "kick") quickKick(btn.dataset.name);
+      else if (act === "ban") quickDisallow(btn.dataset.name, btn.dataset.uuid);
+    });
+    document.getElementById("logFilesListWrap").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-action]");
+      if (!btn) return;
+      if (btn.dataset.action === "view-log") viewLogFile(btn.dataset.name);
+      else if (btn.dataset.action === "dl-file") downloadFileSafe(btn.dataset.url, btn.dataset.filename);
+    });
+    document.getElementById("allowTableWrap").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-action='remove-allow']");
+      if (btn) removeAllow(btn.dataset.name);
+    });
+    document.getElementById("disallowTableWrap").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-action='remove-disallow']");
+      if (btn) removeDisallow(btn.dataset.name);
+    });
+    document.getElementById("opsTableWrap").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-action='remove-op']");
+      if (btn) removeOp(btn.dataset.name);
+    });
+    document.getElementById("bannedIpsTableWrap").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-action='unban-ip']");
+      if (btn) unbanIp(btn.dataset.ip);
+    });
+    document.getElementById("installedPluginsWrap").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-action]");
+      if (!btn) return;
+      if (btn.dataset.action === "toggle-plugin") togglePlugin(btn.dataset.file);
+      else if (btn.dataset.action === "delete-plugin") deletePlugin(btn.dataset.file);
+    });
+    document.getElementById("pluginSearchResults").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-action='install-plugin']");
+      if (btn) installPlugin(btn.dataset.source, btn.dataset.id, btn);
+    });
+    document.getElementById("filesTableWrap").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-action]");
+      if (!btn) return;
+      if (btn.dataset.action === "open-dir") loadFiles(btn.dataset.path);
+      else if (btn.dataset.action === "edit-file") openFileEditor(btn.dataset.path);
+      else if (btn.dataset.action === "delete-file") deleteFileEntry(btn.dataset.path);
+    });
+    document.getElementById("backupsTableWrap").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-action]");
+      if (!btn) return;
+      if (btn.dataset.action === "dl-backup") downloadFileSafe(btn.dataset.url, btn.dataset.filename);
+      else if (btn.dataset.action === "restore-backup") restoreBackup(btn.dataset.id);
+      else if (btn.dataset.action === "delete-backup") deleteBackup(btn.dataset.id);
+    });
+    document.getElementById("usersTableWrap").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-action]");
+      if (!btn) return;
+      if (btn.dataset.action === "edit-user") editUser(btn.dataset.username);
+      else if (btn.dataset.action === "delete-user") deleteUser(btn.dataset.username);
+    });
+
+    // Auth forms
+    document.getElementById("setupForm").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      try {
+        showMsg("");
+        await api("POST", "/api/auth/setup", {
+          setupToken: document.getElementById("setupToken").value.trim(),
+          username: document.getElementById("setupUser").value.trim(),
+          password: document.getElementById("setupPass").value,
+        });
+        await boot(); showMsg("Owner account created.", true);
+      } catch (e) { showMsg(e.message); }
+    });
+    document.getElementById("loginForm").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      try {
+        showMsg("");
+        await api("POST", "/api/auth/login", {
+          username: document.getElementById("loginUser").value.trim(),
+          password: document.getElementById("loginPass").value,
+        });
+        await boot();
+      } catch (e) { showMsg(e.message); }
+    });
+    document.getElementById("logoutBtn").onclick = async () => {
+      stopAllTimers();
+      try { await api("POST", "/api/auth/logout", {}); } catch (_) {}
+      csrfToken = "";
+      await boot();
+    };
+
+    // Topbar & Overview Power / Connect buttons
+    document.getElementById("pausePollBtn").onclick = (ev) => {
+      pollPaused = !pollPaused;
+      ev.currentTarget.textContent = pollPaused ? "Paused" : "Live";
+      ev.currentTarget.classList.toggle("st-warn", pollPaused);
+      if (!pollPaused) { pollTelemetry(); pollLiveLogs(); }
+    };
+    document.getElementById("copyAddrBtn").onclick = (ev) => copyText(currentMcAddr, ev.currentTarget);
+    document.getElementById("copyLanBtn").onclick = (ev) => copyText(currentLanAddr, ev.currentTarget);
+    document.getElementById("copyWanBtn").onclick = (ev) => copyText(currentWanAddr, ev.currentTarget);
+    document.getElementById("adminWorldSwitch").onchange = (ev) => switchAdminWorld(ev.target.value);
+    document.getElementById("childBackPrimaryBtn").onclick = () => switchAdminWorld(primaryWorldName);
+    document.getElementById("copyWorkerUrlBtn").onclick = (ev) => {
+      const wUrl = isInspectingChildWorld()
+        ? `${window.location.origin}/companion?world=${encodeURIComponent(selectedAdminWorld)}`
+        : `${window.location.origin}/companion`;
+      copyText(wUrl, ev.currentTarget);
+    };
+    document.getElementById("metaSeed").onclick = () => { if (currentSeed) { copyText(currentSeed); showMsg(`Copied seed: ${currentSeed}`, true); } };
+    document.getElementById("copyDiscordBtn").onclick = (ev) => {
+      const addr = currentWanAddr || currentLanAddr || currentMcAddr;
+      const compUrl = isInspectingChildWorld()
+        ? `${window.location.origin}/companion?world=${encodeURIComponent(selectedAdminWorld)}`
+        : `${window.location.origin}/companion`;
+      const wLabel = (lastTelemetry && lastTelemetry.world && lastTelemetry.world.display_name) || activeWorld;
+      const invite = `**Join my Mauve Minecraft ${currentMcVersion} World (${wLabel})**\n`
+        + `• **Java ${currentMcVersion} Address:** \`${addr}\`\n`
+        + `• **Field Book (Minimap, Chest Search & Chunk Worker):** ${compUrl}\n`
+        + `Join in Minecraft ${currentMcVersion} and click the link in chat (or run \`/mauve link\`) to pair.`;
+      copyText(invite, ev.currentTarget);
+    };
+    ["backupZipBtn", "downloadWorldZipLink", "logViewerDownload"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          downloadFileSafe(el.getAttribute("href") || withWorldParam("/api/admin/backup"), `${activeWorld}-backup.zip`);
+        });
+      }
+    });
+    document.getElementById("wakeBtn").onclick = async () => { try { await api("POST", "/api/admin/power", { action: "wake" }); showMsg(`Waking Paper ${currentMcVersion} server...`, true); setTimeout(pollTelemetry, 1200); } catch (e) { showMsg(e.message); } };
+    document.getElementById("restartBtn").onclick = async () => { if (!confirm("Restart the Minecraft server now?")) return; try { await api("POST", "/api/admin/power", { action: "restart" }); showMsg(`Restarting Paper ${currentMcVersion} cleanly...`, true); } catch (e) { showMsg(e.message); } };
+    document.getElementById("stopBtn").onclick = async () => { if (!confirm("Stop Paper and enter ultra-lean Standby? (/admin stays online while the host portal is running)")) return; try { await api("POST", "/api/admin/power", { action: "stop" }); showMsg("Stopping Paper cleanly into Standby...", true); } catch (e) { showMsg(e.message); } };
+    document.getElementById("upnpMapBtn").onclick = async (ev) => {
+      ev.currentTarget.disabled = true;
+      try {
+        const res = await api("POST", "/api/admin/network/upnp", { enabled: true });
+        showMsg(res.network?.upnp_ok ? `UPnP mapped! WAN: ${res.network.wan_ip || "active"}` : (res.network?.upnp_status || "UPnP failed"), Boolean(res.network?.upnp_ok));
+        pollTelemetry();
+      } catch (e) { showMsg(e.message); }
+      finally { ev.currentTarget.disabled = false; }
+    };
+
+    // Console & Logs
+    const consoleInput = document.getElementById("consoleInput");
+    async function runConsoleCommand(cmd) {
+      const clean = String(cmd || "").trim();
+      if (!clean) return;
+      cmdHistory.unshift(clean); if (cmdHistory.length > 50) cmdHistory.pop(); cmdHistIdx = -1;
+      try { await api("POST", "/api/admin/command", { command: clean }); setTimeout(pollLiveLogs, 250); } catch (e) { showMsg(e.message); }
+    }
+    document.getElementById("consoleForm").addEventListener("submit", (ev) => { ev.preventDefault(); const c = consoleInput.value.trim(); consoleInput.value = ""; runConsoleCommand(c); });
+    consoleInput.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowUp" && cmdHistory.length) { ev.preventDefault(); cmdHistIdx = Math.min(cmdHistory.length - 1, cmdHistIdx + 1); consoleInput.value = cmdHistory[cmdHistIdx]; }
+      else if (ev.key === "ArrowDown") { ev.preventDefault(); cmdHistIdx = Math.max(-1, cmdHistIdx - 1); consoleInput.value = cmdHistIdx >= 0 ? cmdHistory[cmdHistIdx] : ""; }
+    });
+    document.querySelectorAll(".quick-cmd").forEach((b) => { b.onclick = () => runConsoleCommand(b.dataset.cmd); });
+    document.getElementById("consoleSearch").addEventListener("input", renderLiveConsole);
+    document.getElementById("clearConsoleBtn").onclick = () => { liveLogLines = []; renderLiveConsole(); };
+    document.querySelectorAll("[data-log-lvl]").forEach((btn) => {
+      btn.onclick = () => {
+        logLevelFilter = btn.dataset.logLvl;
+        document.querySelectorAll("[data-log-lvl]").forEach((b) => b.classList.toggle("st-info", b === btn));
+        renderLiveConsole();
+      };
+    });
+    document.getElementById("refreshLogsBtn").onclick = loadLogFilesList;
+
+    // Options & MOTD & Server Icon
+    const optMotd = document.getElementById("optMotd");
+    optMotd.addEventListener("input", () => { document.getElementById("motdPreviewBox").innerHTML = renderMcMotdHtml(optMotd.value); });
+    document.querySelectorAll(".motd-code").forEach((b) => {
+      b.onclick = () => { optMotd.value += b.dataset.code; optMotd.dispatchEvent(new Event("input")); optMotd.focus(); };
+    });
+    document.getElementById("saveOptionsBtn").onclick = async () => {
+      try {
+        const res = await api("POST", "/api/admin/options", {
+          "motd": optMotd.value,
+          "max-players": Number(document.getElementById("optMaxPlayers").value),
+          "spawn-protection": Number(document.getElementById("optSpawnProt").value),
+          "idle-stop-minutes": Number(document.getElementById("optIdleStop").value),
+          "online-mode": document.getElementById("optOnlineMode").checked,
+          "allow-flight": document.getElementById("optAllowFlight").checked,
+          "force-gamemode": document.getElementById("optForceGamemode").checked,
+          "upnp-enabled": document.getElementById("optUpnp").checked,
+          "resource-pack": document.getElementById("optRpUrl").value.trim(),
+          "resource-pack-sha1": document.getElementById("optRpSha1").value.trim(),
+          "resource-pack-prompt": document.getElementById("optRpPrompt").value.trim(),
+          "require-resource-pack": document.getElementById("optRpReq").checked,
+        });
+        document.getElementById("optionsRestartHint").classList.toggle("hidden", !res.restartRequired);
+        showMsg(res.restartRequired ? "Options saved! Restart server for boot-time changes." : "Server options saved & applied live!", true);
+        pollTelemetry();
+      } catch (e) { showMsg(e.message); }
+    };
+    document.getElementById("uploadIconBtn").onclick = async () => {
+      const f = document.getElementById("iconFileInput").files[0];
+      if (!f) { showMsg("Choose a PNG, JPEG, or GIF image first."); return; }
+      try {
+        await apiUpload("/api/admin/icon", f, { "Content-Type": f.type || "application/octet-stream" });
+        lastIconState = true; refreshServerIconImgs(true);
+        showMsg("Uploaded 64×64 server-icon.png!", true);
+      } catch (e) { showMsg(e.message); }
+    };
+    document.getElementById("deleteIconBtn").onclick = async () => {
+      try { await api("DELETE", "/api/admin/icon", {}); lastIconState = false; refreshServerIconImgs(false); showMsg("Removed server icon.", true); } catch (e) { showMsg(e.message); }
+    };
+
+    // Players buttons
+    document.getElementById("worldSelect").onchange = async (ev) => { await switchAdminWorld(ev.target.value); };
+    document.getElementById("setOpenBtn").onclick = async () => { try { renderAccess(await api("POST", "/api/access/mode", { world: activeWorld, mode: "open" })); showMsg(`Switched '${activeWorld}' to OPEN mode.`, true); pollTelemetry(); } catch (e) { showMsg(e.message); } };
+    document.getElementById("setAllowlistBtn").onclick = async () => { try { renderAccess(await api("POST", "/api/access/mode", { world: activeWorld, mode: "allowlist", kickExisting: true })); showMsg(`Switched '${activeWorld}' to ALLOWLIST ONLY mode.`, true); pollTelemetry(); } catch (e) { showMsg(e.message); } };
+    document.getElementById("allowAddBtn").onclick = async () => { try { const n = document.getElementById("allowName").value.trim(); renderAccess(await api("POST", "/api/access/allow", { world: activeWorld, name: n, note: document.getElementById("allowNote").value.trim() })); document.getElementById("allowName").value = ""; document.getElementById("allowNote").value = ""; showMsg(`Added ${n} to allowlist.`, true); } catch (e) { showMsg(e.message); } };
+    document.getElementById("opAddBtn").onclick = async () => { try { const n = document.getElementById("opName").value.trim(); renderOps(await api("POST", "/api/admin/ops", { name: n, level: Number(document.getElementById("opLevel").value) })); document.getElementById("opName").value = ""; showMsg(`Granted OP to ${n}.`, true); } catch (e) { showMsg(e.message); } };
+    document.getElementById("disallowAddBtn").onclick = async () => { try { const n = document.getElementById("disallowName").value.trim(); renderAccess(await api("POST", "/api/access/disallow", { world: activeWorld, name: n, reason: document.getElementById("disallowReason").value.trim() })); document.getElementById("disallowName").value = ""; document.getElementById("disallowReason").value = ""; showMsg(`Banned ${n}.`, true); pollTelemetry(); } catch (e) { showMsg(e.message); } };
+    document.getElementById("banIpBtn").onclick = async () => { try { const ip = document.getElementById("banIpInput").value.trim(); renderBannedIps(await api("POST", "/api/admin/banned-ips", { ip, reason: document.getElementById("banIpReason").value.trim() })); document.getElementById("banIpInput").value = ""; document.getElementById("banIpReason").value = ""; showMsg(`Banned IP ${ip}.`, true); } catch (e) { showMsg(e.message); } };
+
+    // Worlds buttons
+    document.getElementById("genRandomSeedBtn").onclick = () => { document.getElementById("genSeed").value = String(Math.floor(Math.random() * 9_000_000_000) - 4_500_000_000); };
+    document.getElementById("generateWorldBtn").onclick = async () => {
+      if (!confirm("Generate a brand-new world? The current world will be replaced (safety backup enabled if checked).")) return;
+      try {
+        const res = await api("POST", "/api/admin/world/generate", {
+          seed: document.getElementById("genSeed").value.trim(),
+          levelType: document.getElementById("genLevelType").value,
+          gamemode: document.getElementById("genGamemode").value,
+          difficulty: document.getElementById("genDifficulty").value,
+          generateStructures: document.getElementById("genStructures").checked,
+          hardcore: document.getElementById("genHardcore").checked,
+          safetyBackup: document.getElementById("genSafetyBackup").checked,
+        });
+        showMsg(res.message || "Generating new world...", true);
+      } catch (e) { showMsg(e.message); }
+    };
+    document.getElementById("uploadWorldBtn").onclick = async (ev) => {
+      const f = document.getElementById("worldZipInput").files[0];
+      if (!f) { showMsg("Select a world .zip file first."); return; }
+      if (!confirm(`Upload and install '${f.name}' as your active world?`)) return;
+      ev.currentTarget.disabled = true; ev.currentTarget.textContent = "Uploading...";
+      try {
+        const safety = document.getElementById("uploadWorldSafety").checked ? "true" : "false";
+        const res = await apiUpload(`/api/admin/world/upload?safetyBackup=${safety}`, f, { "Content-Type": "application/zip" });
+        showMsg(res.message || "World uploaded!", true);
+      } catch (e) { showMsg(e.message); }
+      finally { ev.currentTarget.disabled = false; ev.currentTarget.textContent = "Upload & Install World"; }
+    };
+    document.getElementById("resetNetherBtn").onclick = async () => { if (!confirm("Delete and regenerate The Nether?")) return; try { const r = await api("POST", "/api/admin/world/reset-dim", { dim: "nether" }); showMsg(r.message, true); } catch (e) { showMsg(e.message); } };
+    document.getElementById("resetEndBtn").onclick = async () => { if (!confirm("Delete and regenerate The End?")) return; try { const r = await api("POST", "/api/admin/world/reset-dim", { dim: "end" }); showMsg(r.message, true); } catch (e) { showMsg(e.message); } };
+
+    // Plugins buttons
+    document.getElementById("uploadPluginBtn").onclick = async () => {
+      const f = document.getElementById("pluginFileInput").files[0];
+      if (!f) { showMsg("Choose a .jar file first."); return; }
+      try {
+        const res = await apiUpload(`/api/admin/plugins/upload?name=${encodeURIComponent(f.name)}`, f, { "Content-Type": "application/java-archive" });
+        renderPlugins(res); document.getElementById("pluginFileInput").value = "";
+        showMsg(`Uploaded ${res.uploaded}! Restart server to activate.`, true);
+      } catch (e) { showMsg(e.message); }
+    };
+    document.getElementById("installBedrockBtn").onclick = async (ev) => {
+      ev.currentTarget.disabled = true; ev.currentTarget.textContent = "Downloading Geyser + Floodgate...";
+      try {
+        const res = await api("POST", "/api/admin/bedrock/install", {});
+        renderPlugins(res); pollTelemetry();
+        showMsg("Installed Geyser-Spigot & Floodgate! Restart server to enable Bedrock Cross-Play.", true);
+      } catch (e) { showMsg(e.message); }
+      finally { ev.currentTarget.disabled = false; ev.currentTarget.textContent = "Install Geyser + Floodgate"; }
+    };
+    document.getElementById("pluginSearchForm").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const q = document.getElementById("pluginQuery").value.trim();
+      const src = document.getElementById("pluginSource").value;
+      const box = document.getElementById("pluginSearchResults");
+      box.innerHTML = `<div class="muted">Searching ${esc(src)}...</div>`;
+      try {
+        const d = await api("GET", `/api/admin/plugins/search?q=${encodeURIComponent(q)}&source=${encodeURIComponent(src)}`);
+        const res = d.results || [];
+        box.innerHTML = !res.length
+          ? `<div class="empty">No matching Paper plugins found.</div>`
+          : res.map((r) => {
+              const safeIcon = MauveUI.isSafeHttpUrl(r.iconUrl) ? r.iconUrl : "";
+              const safeProj = MauveUI.isSafeHttpUrl(r.projectUrl) ? r.projectUrl : "";
+              return `
+              <div class="plugin-card">
+                ${safeIcon ? `<img class="plugin-icon" src="${esc(safeIcon)}" alt="" referrerpolicy="no-referrer" />` : `<div class="plugin-icon" style="display:grid;place-items:center;">${MauveUI.iconSvg("package", "ico-lg")}</div>`}
+                <div style="flex:1;min-width:0;">
+                  <div class="row" style="gap:6px;">
+                    <strong>${esc(r.name)}</strong>
+                    <span class="muted mono" style="font-size:10.5px;">${Number(r.downloads || 0).toLocaleString()} dl</span>
+                  </div>
+                  <div class="muted" style="font-size:11px;">by ${esc(r.author || "unknown")}</div>
+                  <div class="muted" style="font-size:11.5px;margin:4px 0 8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${esc(r.description || "")}</div>
+                  <div style="display:flex;gap:6px;">
+                    <button type="button" class="primary btn-sm" data-action="install-plugin" data-source="${esc(r.source)}" data-id="${esc(r.id)}">Install</button>
+                    ${safeProj ? `<a class="mc-btn-secondary btn-sm" href="${esc(safeProj)}" target="_blank" rel="noopener noreferrer">View ↗</a>` : ""}
+                  </div>
+                </div>
+              </div>`;
+            }).join("");
+      } catch (e) { box.innerHTML = `<div class="empty">Search failed: ${esc(e.message)}</div>`; }
+    });
+
+    // Files buttons
+    document.getElementById("filesRefreshBtn").onclick = () => loadFiles(currentFilesPath);
+    document.getElementById("filesUpBtn").onclick = () => {
+      if (!currentFilesPath) return;
+      const parts = currentFilesPath.split("/"); parts.pop();
+      loadFiles(parts.join("/"));
+    };
+    document.getElementById("filesMkdirBtn").onclick = async () => {
+      const name = prompt("New folder name:");
+      if (!name || !name.trim()) return;
+      const rel = currentFilesPath ? `${currentFilesPath}/${name.trim()}` : name.trim();
+      try { await api("POST", "/api/admin/files/mkdir", { path: rel }); await loadFiles(currentFilesPath); showMsg(`Created folder /${rel}`, true); } catch (e) { showMsg(e.message); }
+    };
+    document.getElementById("saveFileBtn").onclick = async () => {
+      if (!openEditorPath) return;
+      try {
+        await api("POST", "/api/admin/files/write", { path: openEditorPath, content: document.getElementById("fileEditorArea").value });
+        showMsg(`Saved /${openEditorPath}!`, true);
+      } catch (e) { showMsg(e.message); }
+    };
+    document.getElementById("closeFileBtn").onclick = () => { document.getElementById("fileEditorCard").classList.add("hidden"); openEditorPath = ""; };
+
+    // Backups buttons
+    document.getElementById("createBackupBtn").onclick = async (ev) => {
+      ev.currentTarget.disabled = true; ev.currentTarget.textContent = "Creating...";
+      try {
+        renderBackups(await api("POST", "/api/admin/backups/create", { label: document.getElementById("backupLabel").value.trim() }));
+        document.getElementById("backupLabel").value = "";
+        showMsg("Backup snapshot created!", true);
+      } catch (e) { showMsg(e.message); }
+      finally { ev.currentTarget.disabled = false; ev.currentTarget.textContent = "Create Snapshot"; }
+    };
+    document.getElementById("saveBackupSchedBtn").onclick = async () => {
+      try {
+        renderBackups(await api("POST", "/api/admin/backups/schedule", {
+          intervalMinutes: Number(document.getElementById("backupInterval").value),
+          retention: Number(document.getElementById("backupRetention").value),
+        }));
+        showMsg("Saved automated backup schedule!", true);
+      } catch (e) { showMsg(e.message); }
+    };
+
+    // Shared Users & Granular Permissions
+    document.getElementById("newRole").addEventListener("change", (ev) => {
+      document.getElementById("permPickerWrap").classList.toggle("hidden", ev.target.value === "owner");
+    });
+    document.getElementById("permPresetAll").onclick = () => setPermBoxes(ALL_PERMS_META.map((x) => x[0]));
+    document.getElementById("permPresetMod").onclick = () => setPermBoxes(["players", "rules", "power", "logs", "backups"]);
+    document.getElementById("permPresetFriend").onclick = () => setPermBoxes(["power"]);
+    document.getElementById("createUserBtn").onclick = async () => {
+      try {
+        await api("POST", "/api/auth/users", {
+          username: document.getElementById("newUser").value.trim(),
+          password: document.getElementById("newPass").value,
+          role: document.getElementById("newRole").value,
+          world: activeWorld,
+          permissions: readPermBoxes(),
+        });
+        document.getElementById("newUser").value = ""; document.getElementById("newPass").value = "";
+        await loadUsers(); showMsg("Saved user account & permissions.", true);
+      } catch (e) { showMsg(e.message); }
+    };
+    document.getElementById("changePassBtn").onclick = async () => {
+      try {
+        await api("POST", "/api/auth/change-password", {
+          currentPassword: document.getElementById("curPass").value,
+          newPassword: document.getElementById("nextPass").value,
+        });
+        document.getElementById("curPass").value = ""; document.getElementById("nextPass").value = "";
+        showMsg("Password updated.", true);
+      } catch (e) { showMsg(e.message); }
+    };
+
+    // Main Topbar Tabs + Sub-Tabs
+    document.querySelectorAll("#workbenchNav .nav-tab").forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll("#workbenchNav .nav-tab").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".wb-panel").forEach((p) => p.classList.add("hidden"));
+        btn.classList.add("active");
+        const tab = btn.dataset.tab;
+        const panel = document.getElementById("panel-" + tab);
+        panel.classList.remove("hidden");
+        // Ensure an active sub-tab inside this panel is visible for the user's permissions
+        const subBar = panel.querySelector(".sub-tabs");
+        if (subBar) {
+          const activeSub = subBar.querySelector(".sub-tab.active:not(.hidden)");
+          if (!activeSub) {
+            const firstVisible = subBar.querySelector(".sub-tab:not(.hidden)");
+            if (firstVisible) firstVisible.click();
+          }
+        }
+        if (tab === "overview") setTimeout(drawRadar, 20);
+        if (tab === "console") { pollLiveLogs(); loadLogFilesList(); }
+        if (tab === "options") { loadOptions(); }
+        if (tab === "players") { loadAccess(); loadOps(); loadBannedIps(); }
+        if (tab === "worlds") { drawDiorama(); }
+        if (tab === "plugins") { loadPlugins(); }
+        if (tab === "files") { loadFiles(currentFilesPath); }
+        if (tab === "backups") { loadBackups(); }
+      };
+    });
+
+    document.querySelectorAll(".sub-tabs").forEach((bar) => {
+      bar.querySelectorAll(".sub-tab").forEach((btn) => {
+        btn.onclick = () => {
+          bar.querySelectorAll(".sub-tab").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          const parent = bar.parentElement;
+          bar.querySelectorAll(".sub-tab").forEach((b) => {
+            const pane = document.getElementById("sub-" + b.dataset.subtab);
+            if (pane) pane.classList.toggle("hidden", b !== btn);
+          });
+          if (btn.dataset.subtab === "con-files") loadLogFilesList();
+          if (btn.dataset.subtab === "pl-ops") loadOps();
+          if (btn.dataset.subtab === "pl-ipbans") loadBannedIps();
+        };
+      });
+    });
+
+    boot().catch((e) => showMsg(e.message));
+  </script>
+</body>
+</html>

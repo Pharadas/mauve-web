@@ -1,0 +1,68 @@
+name: Mauve Web & WASM CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  lint-web:
+    name: Web & Script Hygiene Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check shell script syntax
+        run: bash -n build-wasm.sh
+
+      - name: Check JavaScript syntax
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: |
+          node --check web/mauve-common.js
+          node --check web/worker.js
+
+      - name: Verify zero Mojang/Paper JARs or worldgen bundles committed
+        run: |
+          ! find . -not -path './.git/*' \( -name 'paper-*.jar' -o -name 'mojang_*.jar' -o -name '*.bin.gz' -o -name '*.aot' \) | grep .
+
+  build-wasm:
+    name: Build Rust WASM Engine (wasm32-unknown-unknown)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust + wasm32-unknown-unknown
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Build release WASM module & package bundle
+        run: |
+          chmod +x build-wasm.sh
+          ./build-wasm.sh --package
+
+      - name: Upload release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mauve-web-bundle
+          path: |
+            dist/mauve-web.tar.gz
+            dist/mauve-web.tar.gz.sha256
+
+      - name: Publish GitHub Release (on v* tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            dist/mauve-web.tar.gz \
+            dist/mauve-web.tar.gz.sha256 \
+            --title "Mauve Web & WASM ${GITHUB_REF_NAME}" \
+            --generate-notes

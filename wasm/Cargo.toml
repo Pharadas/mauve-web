@@ -1,0 +1,22 @@
+[package]
+name = "mauve-worldgen-wasm"
+version = "1.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Clean-room Minecraft 1.18.2–26.3+ worldgen, structure, and lighting engine compiled to wasm32-unknown-unknown for Mauve"
+
+[lib]
+name = "mauve_worldgen"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+horizon-core = { path = "vendor/horizon-core" }
+horizon-world = { path = "vendor/horizon-world" }
+flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
