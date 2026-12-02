@@ -711,6 +711,7 @@
 
     const VANILLA_DEFAULTS = {
       name: "My Survival World",
+      loader: "paper",
       mcVersion: "26.3",
       customVersionMode: false,
       gamemode: "survival",
@@ -818,6 +819,12 @@
       csrfLoaded: false,
       loadMySeq: 0,
       loadPubSeq: 0,
+      pendingModFiles: [],
+      worldMods: [],
+      worldModsWorldId: "",
+      worldModsLoading: false,
+      worldModsBusy: false,
+      worldModsError: "",
       consoleLogs: {},
       consoleHistory: [],
       consoleHistIdx: -1,
@@ -845,11 +852,25 @@
       return app.csrfToken;
     }
 
-    async function mutationHeaders() {
-      const headers = { "Content-Type": "application/json" };
+    async function mutationHeaders(contentType = "application/json") {
+      const headers = {};
+      if (contentType) headers["Content-Type"] = contentType;
       if (app.isAdminOwner && !app.csrfToken) await ensureAdminCsrf();
       if (app.csrfToken) headers["X-Mauve-CSRF"] = app.csrfToken;
       return headers;
+    }
+
+    function normalizedLoader(val) {
+      return String(val || "").toLowerCase() === "fabric" ? "fabric" : "paper";
+    }
+    function loaderLabel(val) {
+      return normalizedLoader(val) === "fabric" ? "Fabric" : "Paper";
+    }
+    function formatModSize(bytes) {
+      const b = Number(bytes) || 0;
+      if (b >= 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+      if (b >= 1024) return `${Math.max(1, Math.round(b / 1024))} KB`;
+      return `${b} B`;
     }
 
     let toastTimer = null;
@@ -1022,6 +1043,10 @@
 
     function openCreateWithPrivacy(priv) {
       app.editingWorldId = "";
+      app.pendingModFiles = [];
+      app.worldMods = [];
+      app.worldModsWorldId = "";
+      app.worldModsError = "";
       Object.assign(draft, VANILLA_DEFAULTS);
       draft.privacy = priv === "public" ? "public" : "private";
       draft.slug = makeSlug();
@@ -1032,6 +1057,10 @@
     function goPage(p, keepEdit = false) {
       if (p === "create" && !keepEdit && app.editingWorldId) {
         app.editingWorldId = "";
+        app.pendingModFiles = [];
+        app.worldMods = [];
+        app.worldModsWorldId = "";
+        app.worldModsError = "";
         Object.assign(draft, VANILLA_DEFAULTS);
         draft.slug = makeSlug();
         if (app.configCat === "console") app.configCat = "core";
@@ -1059,7 +1088,14 @@
       }
     }
 
-    function cancelEditWorld() { app.editingWorldId = ""; if (app.configCat === "console") app.configCat = "core"; goPage("hub"); }
+    function cancelEditWorld() {
+      app.editingWorldId = "";
+      app.worldMods = [];
+      app.worldModsWorldId = "";
+      app.worldModsError = "";
+      if (app.configCat === "console") app.configCat = "core";
+      goPage("hub");
+    }
 
     async function openEditWorld(id, initialCat = "core") {
       try {
@@ -1070,6 +1106,7 @@
         const r = c.rules || {};
         Object.assign(draft, VANILLA_DEFAULTS, {
           name: c.display_name || c.id || "My World",
+          loader: normalizedLoader(c.loader),
           mcVersion: c.mc_version || "26.3",
           customVersionMode: false,
           slug: c.slug || makeSlug(),
@@ -1112,7 +1149,13 @@
         });
         app.editingWorldId = id;
         app.configCat = initialCat || "core";
+        app.worldMods = [];
+        app.worldModsWorldId = id;
+        app.worldModsError = "";
         goPage("create", true);
+        if (normalizedLoader(draft.loader) === "fabric") {
+          loadEditingWorldMods(id);
+        }
         if (app.configCat === "console") {
           setTimeout(() => document.getElementById("worldConsoleInput")?.focus(), 40);
         }
@@ -1162,6 +1205,13 @@
     function renderWorldCardHtml(w, opts = {}) {
       const inPublic = Boolean(opts.inPublic);
       const mcVer = w.mc_version || "26.3";
+      const loader = normalizedLoader(w.loader);
+      const loaderTxt = loaderLabel(loader);
+      const isFabric = loader === "fabric";
+      const modCount = Number(w.mod_count) || 0;
+      const modBadge = isFabric
+        ? `<span class="badge st-info">${modCount} ${modCount === 1 ? "mod" : "mods"}</span>`
+        : "";
       const isQueued = Boolean(w.queued && w.status === "sleeping");
       const statusCls = w.status === "live" ? "st-live" : ((w.status === "starting" || isQueued) ? "st-warn" : "st-info");
       const statusLbl = w.status === "live"
@@ -1191,7 +1241,8 @@
               <div style="min-width:0;">
                 <div class="row-gap" style="gap:6px;">
                   <strong class="hand-title" style="font-size:15.5px;font-weight:700;">${esc(w.display_name || w.id)}</strong>
-                  <span class="badge mono">MC ${esc(mcVer)}</span>
+                  <span class="badge mono">${esc(loaderTxt)} ${esc(mcVer)}</span>
+                  ${modBadge}
                   <span class="badge ${statusCls}">${statusLbl}</span>
                   ${prepTag}
                   ${archTag}
@@ -1227,6 +1278,7 @@
             <div class="row-gap">
               ${app.isAdminOwner ? `<a class="mc-btn-secondary btn-sm" href="/stats?world=${encodeURIComponent(w.id)}">Stats</a>` : ""}
               ${app.isAdminOwner ? `<a class="mc-btn-secondary btn-sm" href="/admin?world=${encodeURIComponent(w.id)}">Admin</a>` : ""}
+              ${w.owned && isFabric ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="edit-mods" data-id="${esc(w.id)}">${MauveUI.iconSvg("package", "ico-sm")} Mods</button>` : ""}
               ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="edit-console" data-id="${esc(w.id)}">${MauveUI.iconSvg("terminal", "ico-sm")} Console</button>` : ""}
               ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="edit-core" data-id="${esc(w.id)}">${MauveUI.iconSvg("settings", "ico-sm")} Settings</button>` : ""}
               ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="recovery-key" data-id="${esc(w.id)}" title="Copy secret Recovery Key to restore ownership if cookies are cleared or on another device">${MauveUI.iconSvg("link", "ico-sm")} Key</button>` : ""}
@@ -1466,6 +1518,7 @@
         else if (act === "leave-queue") leaveWakeQueue(btn.dataset.id);
         else if (act === "stop") stopWorld(btn.dataset.id);
         else if (act === "launch") openLaunchFor(btn.dataset.id);
+        else if (act === "edit-mods") openEditWorld(btn.dataset.id, "core");
         else if (act === "edit-console") openEditWorld(btn.dataset.id, "console");
         else if (act === "edit-core") openEditWorld(btn.dataset.id, "core");
         else if (act === "recovery-key") copyRecoveryKey(btn.dataset.id);
@@ -1624,12 +1677,15 @@
       draft.mcVersion = val.trim();
       renderSummary();
       const hint = document.getElementById("customVerHint");
+      const lTxt = loaderLabel(draft.loader);
       if (hint) {
         if (!draft.mcVersion) {
-          hint.textContent = "Enter any Paper 1.18+ release (e.g. 1.21.3, 1.20.2, 1.19.2).";
+          hint.textContent = `Enter any ${lTxt} 1.18+ release (e.g. 1.21.4, 1.21.1, 1.20.4).`;
           hint.style.color = "var(--muted)";
         } else if (isValidMc118Version(draft.mcVersion)) {
-          hint.textContent = `Paper ${draft.mcVersion} is eligible for automatic 1.18+ WASM offloading.`;
+          hint.textContent = normalizedLoader(draft.loader) === "fabric"
+            ? `Fabric ${draft.mcVersion} selected — upload matching .jar mods above.`
+            : `Paper ${draft.mcVersion} is eligible for automatic 1.18+ WASM offloading.`;
           hint.style.color = "var(--muted)";
         } else {
           hint.textContent = "Version must be Minecraft 1.18 or newer (e.g. 1.18.2 through 26.3).";
@@ -1637,15 +1693,277 @@
         }
       }
     }
+    function renderLoaderSelector(isEdit) {
+      const loader = normalizedLoader(draft.loader);
+      const isFabric = loader === "fabric";
+      if (isEdit) {
+        return `<div class="ctrl-row">
+          <div>
+            <div style="font-size:12.5px;font-weight:700;">Server Software</div>
+            <div class="muted" style="font-size:12px;margin-top:2px;">${isFabric
+              ? "Fabric modded world — upload, toggle, or remove .jar mods below."
+              : "Paper world — loader is locked after world creation."}</div>
+          </div>
+          <span class="badge mono">${esc(loaderLabel(loader))} (locked)</span>
+        </div>`;
+      }
+      return `<div class="ctrl-row" style="flex-wrap:wrap;gap:10px;">
+        <div>
+          <div style="font-size:12.5px;font-weight:700;">Server Software</div>
+          <div class="muted" style="font-size:12px;margin-top:2px;">${isFabric
+            ? "Fabric modded world — upload .jar mods now or anytime after creation."
+            : "Paper 1.18.2–26.3+ with browser WASM worldgen offloading &amp; plugins."}</div>
+        </div>
+        <div class="wt-inset seg-group" role="radiogroup" aria-label="Server software loader">
+          <button type="button" data-action="set-draft" data-key="loader" data-val="paper" class="seg-btn ${!isFabric ? "active" : ""}">Paper</button>
+          <button type="button" data-action="set-draft" data-key="loader" data-val="fabric" class="seg-btn ${isFabric ? "active" : ""}">Fabric</button>
+        </div>
+      </div>`;
+    }
+
+    function renderFabricModsSection(isEdit) {
+      if (normalizedLoader(draft.loader) !== "fabric") return "";
+      if (!isEdit) {
+        const staged = app.pendingModFiles || [];
+        const listHtml = staged.length
+          ? `<div class="stack-sm" style="margin-top:10px;">
+              ${staged.map((f, idx) => `
+                <div class="wt-inset row-between" style="padding:7px 10px;gap:8px;">
+                  <div style="min-width:0;">
+                    <div class="mono truncate" style="font-size:12px;font-weight:700;">${esc(f.name)}</div>
+                    <div class="muted" style="font-size:11px;">${esc(formatModSize(f.size))} &middot; Ready to upload on create</div>
+                  </div>
+                  <button type="button" class="mc-btn-secondary btn-sm" data-action="remove-staged-mod" data-idx="${idx}">Remove</button>
+                </div>`).join("")}
+            </div>`
+          : `<div class="muted" style="font-size:12px;margin-top:8px;">No mods queued yet. Select one or more Fabric <code class="mono">.jar</code> files (up to 32 MB each) — you can also upload more later.</div>`;
+        return `
+          <div style="padding:12px 0;">
+            <div class="row-between" style="gap:10px;flex-wrap:wrap;">
+              <div>
+                <div style="font-size:12.5px;font-weight:700;">Fabric Mods (<code class="mono">mods/</code>)</div>
+                <div class="muted" style="font-size:12px;margin-top:2px;">Upload Fabric <code class="mono">.jar</code> mods for this world.</div>
+              </div>
+              <label class="mc-btn btn-sm" style="cursor:pointer;">
+                ${MauveUI.iconSvg("upload", "ico-sm")} Add Mod .jar
+                <input id="fabricModCreateInput" type="file" accept=".jar" multiple style="display:none;" onchange="onPendingModFilesPicked(this)" />
+              </label>
+            </div>
+            ${listHtml}
+          </div>`;
+      }
+
+      const mods = app.worldMods || [];
+      let bodyHtml = "";
+      if (app.worldModsLoading) {
+        bodyHtml = `<div class="muted" style="font-size:12px;margin-top:8px;">Loading installed mods...</div>`;
+      } else if (app.worldModsError) {
+        bodyHtml = `<div class="badge st-danger" style="margin-top:8px;">${esc(app.worldModsError)}</div>`;
+      } else if (!mods.length) {
+        bodyHtml = `<div class="muted" style="font-size:12px;margin-top:8px;">No mods uploaded yet. Upload Fabric <code class="mono">.jar</code> files (up to 32 MB each) into this world&rsquo;s <code class="mono">mods/</code> folder.</div>`;
+      } else {
+        bodyHtml = `<div class="stack-sm" style="margin-top:10px;">
+          ${mods.map((m) => `
+            <div class="wt-inset row-between" style="padding:7px 10px;gap:8px;flex-wrap:wrap;">
+              <div style="min-width:0;">
+                <div class="row-gap" style="gap:6px;">
+                  <span class="mono truncate" style="font-size:12px;font-weight:700;">${esc(m.fileName)}</span>
+                  <span class="badge ${m.enabled ? "st-live" : "st-warn"}">${m.enabled ? "Enabled" : "Disabled"}</span>
+                </div>
+                <div class="muted" style="font-size:11px;">${esc(formatModSize(m.sizeBytes))}</div>
+              </div>
+              <div class="row-gap">
+                <button type="button" class="mc-btn-secondary btn-sm" data-action="toggle-world-mod" data-file="${esc(m.fileName)}" ${app.worldModsBusy ? "disabled" : ""}>${m.enabled ? "Disable" : "Enable"}</button>
+                <button type="button" class="mc-btn danger btn-sm" data-action="delete-world-mod" data-file="${esc(m.fileName)}" ${app.worldModsBusy ? "disabled" : ""}>Delete</button>
+              </div>
+            </div>`).join("")}
+        </div>`;
+      }
+
+      return `
+        <div style="padding:12px 0;">
+          <div class="row-between" style="gap:10px;flex-wrap:wrap;">
+            <div>
+              <div style="font-size:12.5px;font-weight:700;">Fabric Mods (<code class="mono">mods/</code>)</div>
+              <div class="muted" style="font-size:12px;margin-top:2px;">Upload, toggle, or delete <code class="mono">.jar</code> mods stored in this Fabric world.</div>
+            </div>
+            <label class="mc-btn btn-sm" style="cursor:pointer;">
+              ${MauveUI.iconSvg("upload", "ico-sm")} ${app.worldModsBusy ? "Uploading..." : "Upload Mod .jar"}
+              <input id="fabricModEditInput" type="file" accept=".jar" multiple style="display:none;" onchange="onEditModFilesPicked(this)" ${app.worldModsBusy ? "disabled" : ""} />
+            </label>
+          </div>
+          ${bodyHtml}
+        </div>`;
+    }
+
+    function onPendingModFilesPicked(input) {
+      const files = Array.from(input?.files || []);
+      if (input) input.value = "";
+      let added = 0;
+      for (const f of files) {
+        if (!f.name.toLowerCase().endsWith(".jar")) {
+          showToast(`Skipped '${f.name}': only .jar mod files are supported.`);
+          continue;
+        }
+        if (f.size > 32 * 1024 * 1024) {
+          showToast(`Skipped '${f.name}': exceeds 32 MB limit.`);
+          continue;
+        }
+        const existingIdx = app.pendingModFiles.findIndex((x) => x.name === f.name);
+        if (existingIdx >= 0) app.pendingModFiles[existingIdx] = f;
+        else app.pendingModFiles.push(f);
+        added++;
+      }
+      if (added > 0) {
+        showToast(`Queued ${added} Fabric ${added === 1 ? "mod" : "mods"} for upload.`);
+        renderCreatePage();
+      }
+    }
+
+    function removePendingModFile(idx) {
+      const i = Number(idx);
+      if (Number.isInteger(i) && i >= 0 && i < app.pendingModFiles.length) {
+        app.pendingModFiles.splice(i, 1);
+        renderCreatePage();
+      }
+    }
+
+    async function loadEditingWorldMods(worldId) {
+      if (!worldId) return;
+      app.worldModsLoading = true;
+      app.worldModsError = "";
+      if (app.page === "create" && app.editingWorldId === worldId) renderCreatePage();
+      try {
+        const res = await fetch(`/api/worlds/mods?id=${encodeURIComponent(worldId)}`, { credentials: "same-origin" });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Could not load mods");
+        if (app.editingWorldId === worldId) {
+          app.worldMods = d.mods || [];
+          app.worldModsWorldId = worldId;
+        }
+      } catch (e) {
+        if (app.editingWorldId === worldId) app.worldModsError = e.message || "Failed to load mods";
+      } finally {
+        if (app.editingWorldId === worldId) {
+          app.worldModsLoading = false;
+          if (app.page === "create") renderCreatePage();
+        }
+      }
+    }
+
+    async function uploadSingleModFile(worldId, file) {
+      const res = await fetch(
+        `/api/worlds/mods/upload?id=${encodeURIComponent(worldId)}&name=${encodeURIComponent(file.name)}`,
+        {
+          method: "POST",
+          credentials: "same-origin",
+          headers: await mutationHeaders("application/java-archive"),
+          body: file
+        }
+      );
+      const d = await safeJson(res);
+      if (!res.ok || !d.ok) throw new Error(d.error || `Failed to upload ${file.name}`);
+      return d;
+    }
+
+    async function onEditModFilesPicked(input) {
+      const worldId = app.editingWorldId;
+      const files = Array.from(input?.files || []);
+      if (input) input.value = "";
+      if (!worldId || !files.length) return;
+      app.worldModsBusy = true;
+      app.worldModsError = "";
+      renderCreatePage();
+      let uploaded = 0;
+      try {
+        for (const f of files) {
+          if (!f.name.toLowerCase().endsWith(".jar")) {
+            showToast(`Skipped '${f.name}': only .jar mod files are supported.`);
+            continue;
+          }
+          if (f.size > 32 * 1024 * 1024) {
+            showToast(`Skipped '${f.name}': exceeds 32 MB limit.`);
+            continue;
+          }
+          const d = await uploadSingleModFile(worldId, f);
+          app.worldMods = d.mods || app.worldMods;
+          uploaded++;
+        }
+        if (uploaded > 0) {
+          showToast(`Uploaded ${uploaded} Fabric ${uploaded === 1 ? "mod" : "mods"}!`);
+          loadWorlds();
+        }
+      } catch (e) {
+        app.worldModsError = e.message || "Upload failed";
+        showToast(app.worldModsError);
+      } finally {
+        app.worldModsBusy = false;
+        renderCreatePage();
+      }
+    }
+
+    async function toggleWorldMod(fileName) {
+      const worldId = app.editingWorldId;
+      if (!worldId || !fileName || app.worldModsBusy) return;
+      app.worldModsBusy = true;
+      renderCreatePage();
+      try {
+        const res = await fetch("/api/worlds/mods/toggle", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ id: worldId, fileName })
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Could not toggle mod");
+        app.worldMods = d.mods || [];
+        showToast(`Updated ${fileName}`);
+      } catch (e) {
+        showToast(e.message || "Failed to toggle mod");
+      } finally {
+        app.worldModsBusy = false;
+        renderCreatePage();
+      }
+    }
+
+    async function deleteWorldMod(fileName) {
+      const worldId = app.editingWorldId;
+      if (!worldId || !fileName || app.worldModsBusy) return;
+      if (!confirm(`Delete Fabric mod '${fileName}'?`)) return;
+      app.worldModsBusy = true;
+      renderCreatePage();
+      try {
+        const res = await fetch("/api/worlds/mods", {
+          method: "DELETE",
+          credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ id: worldId, fileName })
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Could not delete mod");
+        app.worldMods = d.mods || [];
+        showToast(`Deleted ${fileName}`);
+        loadWorlds();
+      } catch (e) {
+        showToast(e.message || "Failed to delete mod");
+      } finally {
+        app.worldModsBusy = false;
+        renderCreatePage();
+      }
+    }
+
     function renderVersionPicker(isEdit) {
       const curVer = (draft.mcVersion || "26.3").trim();
+      const curLoader = normalizedLoader(draft.loader);
+      const curLoaderTxt = loaderLabel(curLoader);
+      const isFabric = curLoader === "fabric";
       if (isEdit) {
         return `<div class="ctrl-row">
           <div>
             <div style="font-size:12.5px;font-weight:700;">Minecraft Version</div>
             <div class="muted" style="font-size:12px;margin-top:2px;">World chunk format is tied to its Minecraft version.</div>
           </div>
-          <span class="badge mono">Paper ${esc(curVer)} (locked)</span>
+          <span class="badge mono">${esc(curLoaderTxt)} ${esc(curVer)} (locked)</span>
         </div>`;
       }
       const catalog = (app.versions && app.versions.length) ? app.versions : DEFAULT_VERSION_CATALOG;
@@ -1655,7 +1973,9 @@
       const selectVal = showCustomInput ? "__custom__" : curVer;
 
       let statusBadge = "";
-      if (selectedMeta && selectedMeta.ready) {
+      if (isFabric) {
+        statusBadge = `<span class="badge st-info">Fabric ${esc(curVer || "1.18+")} &middot; Mod Uploads</span>`;
+      } else if (selectedMeta && selectedMeta.ready) {
         statusBadge = `<span class="badge st-live">Installed &middot; Instant Wake</span>`;
       } else if (selectedMeta && selectedMeta.preparing) {
         statusBadge = `<span class="badge st-warn">${esc(selectedMeta.stage || "Preparing...")}</span>`;
@@ -1669,7 +1989,7 @@
         statusBadge = `<span class="badge st-live">Native Fast-Path</span>`;
       }
 
-      const unRestartedNote = (!app.versionsApiAvailable && curVer && curVer !== "26.3")
+      const unRestartedNote = (!isFabric && !app.versionsApiAvailable && curVer && curVer !== "26.3")
         ? `<div class="ver-note-banner">This live server session hasn&rsquo;t restarted since multi-version launching was installed. You can pick any version here, and non-26.3 worlds will boot on their chosen Paper version once the server restarts.</div>`
         : "";
 
@@ -1678,15 +1998,17 @@
           <div class="row-between" style="gap:8px;">
             <div>
               <div style="font-size:12.5px;font-weight:700;">Minecraft Game Version</div>
-              <div class="muted" style="font-size:12px;margin-top:2px;">Supports every Paper 1.18.2 through 26.3 release with matching browser WASM worldgen.</div>
+              <div class="muted" style="font-size:12px;margin-top:2px;">${isFabric
+                ? "Pick the Minecraft version matching your Fabric mods (e.g. 26.3, 1.21.4, 1.21.1)."
+                : "Supports every Paper 1.18.2 through 26.3 release with matching browser WASM worldgen."}</div>
             </div>
             ${statusBadge}
           </div>
           <div class="ver-pill-row" role="radiogroup" aria-label="Popular Minecraft versions">
             ${quickPicks.map((v) => {
               const active = !showCustomInput && curVer === v.id;
-              const dotCls = v.ready ? "ready" : (v.preparing ? "prep" : "");
-              return `<button type="button" class="ver-pill ${active ? "active" : ""}" role="radio" aria-checked="${active}" data-action="pick-ver" data-ver="${esc(v.id)}" title="${esc(v.label)}${v.ready ? " (Installed)" : " (Auto-downloads & builds)"}">
+              const dotCls = isFabric ? "ready" : (v.ready ? "ready" : (v.preparing ? "prep" : ""));
+              return `<button type="button" class="ver-pill ${active ? "active" : ""}" role="radio" aria-checked="${active}" data-action="pick-ver" data-ver="${esc(v.id)}" title="${esc(v.label)}${isFabric ? " (Fabric)" : (v.ready ? " (Installed)" : " (Auto-downloads & builds)")}">
                 <span class="ver-dot ${dotCls}"></span>
                 <span>${esc(v.id)}</span>
               </button>`;
@@ -1695,14 +2017,14 @@
           <div class="ver-select-row">
             <select id="mcVersionSelect" class="wt-inset mc-input mono" style="flex:1;min-width:220px;" onchange="onVersionDropdownChange(this.value)">
               ${catalog.map((v) => {
-                const tag = v.ready ? "Installed" : (v.preparing ? "Preparing..." : "Auto-download");
-                return `<option value="${esc(v.id)}" ${selectVal === v.id ? "selected" : ""}>Paper ${esc(v.id)} — ${esc(v.label)} (${tag})</option>`;
+                const tag = isFabric ? "Fabric" : (v.ready ? "Installed" : (v.preparing ? "Preparing..." : "Auto-download"));
+                return `<option value="${esc(v.id)}" ${selectVal === v.id ? "selected" : ""}>${esc(curLoaderTxt)} ${esc(v.id)} — ${esc(v.label)} (${tag})</option>`;
               }).join("")}
-              <option value="__custom__" ${selectVal === "__custom__" ? "selected" : ""}>Custom 1.18+ Paper version...</option>
+              <option value="__custom__" ${selectVal === "__custom__" ? "selected" : ""}>Custom 1.18+ ${esc(curLoaderTxt)} version...</option>
             </select>
-            ${showCustomInput ? `<input id="customMcVersionInput" type="text" class="wt-inset mc-input mono" style="width:170px;" maxlength="16" placeholder="e.g. 1.21.3" value="${esc(draft.mcVersion || "")}" oninput="onCustomVersionInput(this.value)" />` : ""}
+            ${showCustomInput ? `<input id="customMcVersionInput" type="text" class="wt-inset mc-input mono" style="width:170px;" maxlength="16" placeholder="e.g. 1.21.4" value="${esc(draft.mcVersion || "")}" oninput="onCustomVersionInput(this.value)" />` : ""}
           </div>
-          ${showCustomInput ? `<div id="customVerHint" class="muted" style="font-size:11.5px;">Enter any Paper 1.18+ release (e.g. 1.21.3, 1.20.2, 1.19.2).</div>` : ""}
+          ${showCustomInput ? `<div id="customVerHint" class="muted" style="font-size:11.5px;">Enter any ${esc(curLoaderTxt)} 1.18+ release (e.g. 1.21.4, 1.21.1, 1.20.4).</div>` : ""}
           ${unRestartedNote}
         </div>`;
     }
@@ -1766,10 +2088,11 @@
           ? `You've used all ${app.maxWorldsPerUser || 12} of your world slots. Delete an unused world in My Worlds first.`
           : `Your worlds: ${app.myWorldCount || 0} / ${app.maxWorldsPerUser || 12} · Ownership is stored in this browser's session cookie.`);
 
+      const curLoaderTxt = loaderLabel(draft.loader);
       document.getElementById("dioramaCaption").textContent =
-        `MC ${mcVer} · ${(draft.levelType || "normal").replace("_", " ")} · ${draft.hardcore ? "Hardcore" : draft.gamemode} · ${draft.difficulty}`;
+        `${curLoaderTxt} ${mcVer} · ${(draft.levelType || "normal").replace("_", " ")} · ${draft.hardcore ? "Hardcore" : draft.gamemode} · ${draft.difficulty}`;
       document.getElementById("heroSpecStrip").innerHTML = [
-        ["Version", `Paper ${mcVer}`],
+        ["Software", `${curLoaderTxt} ${mcVer}`],
         ["Mode", `${draft.hardcore ? "Hardcore" : draft.gamemode} · ${draft.difficulty}`],
         ["Generator", `${(draft.levelType || "normal").replace("_", " ")} · ${draft.renderDistance}ch`],
         ["Privacy", draft.privacy === "public" ? "Public Lobby" : "Private"]
@@ -1802,6 +2125,8 @@
       const box = document.getElementById("workbenchControls");
       if (app.configCat === "core") {
         box.innerHTML = `<div class="divide-rows">
+          ${renderLoaderSelector(isEdit)}
+          ${renderFabricModsSection(isEdit)}
           ${renderVersionPicker(isEdit)}
           ${segRow("Default Gamemode", "gamemode", [{ v: "survival", l: "Survival" }, { v: "creative", l: "Creative" }, { v: "adventure", l: "Adventure" }, { v: "spectator", l: "Spectator" }])}
           ${segRow("Difficulty", "difficulty", [{ v: "peaceful", l: "Peaceful" }, { v: "easy", l: "Easy" }, { v: "normal", l: "Normal" }, { v: "hard", l: "Hard" }])}
@@ -1929,7 +2254,7 @@
             <label for="allowlistInput" class="field-lbl">Allowlisted Minecraft Usernames (comma-separated)</label>
             <input id="allowlistInput" type="text" class="wt-inset mc-input mono" placeholder="Steve, Alex, Builder42" value="${esc(draft.allowlistText || "")}" oninput="draft.allowlistText=this.value;" />
           </div>` : ""}
-          ${isEdit ? "" : switchRow("autoWake", "Start World Immediately After Creating", `Boot Paper ${esc(mcVer)} right away instead of starting in zero-RAM sleep.`, "autoWake")}
+          ${isEdit || normalizedLoader(draft.loader) === "fabric" ? "" : switchRow("autoWake", "Start World Immediately After Creating", `Boot Paper ${esc(mcVer)} right away instead of starting in zero-RAM sleep.`, "autoWake")}
           ${switchRow("commandBlocks", "Enable Command Blocks", "Allow command blocks in-world.", "commandBlocks")}
           ${switchRow("announceAdvancements", "Announce Advancements", "Broadcast advancement unlocks in chat.", "announceAdvancements")}
           ${switchRow("showDeathMessages", "Show Death Messages", "Broadcast player deaths in chat.", "showDeathMessages")}
@@ -1970,6 +2295,9 @@
       else if (act === "set-draft") setDraft(el.dataset.key, el.dataset.val);
       else if (act === "pick-seed") pickSeed(el.dataset.seed || "", el.dataset.label || "Seed");
       else if (act === "set-privacy") { draft.privacy = el.dataset.privacy; renderCreatePage(); }
+      else if (act === "remove-staged-mod") removePendingModFile(el.dataset.idx);
+      else if (act === "toggle-world-mod") toggleWorldMod(el.dataset.file);
+      else if (act === "delete-world-mod") deleteWorldMod(el.dataset.file);
     });
     document.getElementById("workbenchControls").addEventListener("keydown", (ev) => {
       const sw = ev.target.closest("[data-action='toggle-draft']");
@@ -2184,6 +2512,7 @@
       const allowlist = String(draft.allowlistText || "").split(/[\s,;]+/).map((s) => s.trim()).filter((s) => /^[A-Za-z0-9_]{1,16}$/.test(s));
       return {
         name: (draft.name || "").trim() || "My Survival World",
+        loader: normalizedLoader(draft.loader),
         mc_version: (draft.mcVersion || "26.3").trim() || "26.3",
         slug: draft.slug || makeSlug(),
         gamemode: draft.hardcore ? "survival" : draft.gamemode,
@@ -2235,8 +2564,13 @@
       document.getElementById("sumHost").textContent = previewAddr;
       const sd = document.getElementById("slugDisplay");
       if (sd) sd.textContent = previewAddr;
+      const pLoaderTxt = loaderLabel(p.loader);
+      const isFabric = normalizedLoader(p.loader) === "fabric";
       const rows = [
-        ["Version", `Paper ${p.mc_version}`],
+        ["Software", `${pLoaderTxt} ${p.mc_version}`],
+        ...(isFabric ? [["Fabric Mods", app.editingWorldId
+          ? `${(app.worldMods || []).length} installed`
+          : `${(app.pendingModFiles || []).length} queued`]] : []),
         ["Gamemode", p.hardcore ? "Hardcore" : p.gamemode],
         ["Difficulty", p.difficulty],
         ["Generator", p.level_type.replace("_", " ")],
@@ -2249,6 +2583,7 @@
         <div class="ledger-row"><span class="muted">${esc(k)}</span><span style="font-weight:700;text-transform:capitalize;">${esc(v)}</span></div>`).join("");
 
       const mods = [];
+      if (isFabric) mods.push("Fabric");
       if (p.mc_version !== "26.3") mods.push(`MC ${p.mc_version}`);
       if (p.hardcore) mods.push("Hardcore");
       if (p.keep_inventory) mods.push("Keep Inventory");
@@ -2322,14 +2657,34 @@
         if (!res.ok || !data.ok) throw new Error(data.error || "Could not create world");
         const w = data.world;
         app.launchWorldId = w.id;
+        let uploadedMods = 0;
+        const failedMods = [];
+        if (normalizedLoader(payload.loader) === "fabric" && app.pendingModFiles.length) {
+          const filesToUpload = [...app.pendingModFiles];
+          for (let i = 0; i < filesToUpload.length; i++) {
+            btn.textContent = `Uploading mods (${i + 1}/${filesToUpload.length})...`;
+            try {
+              await uploadSingleModFile(w.id, filesToUpload[i]);
+              uploadedMods++;
+            } catch (modErr) {
+              failedMods.push(`${filesToUpload[i].name}: ${modErr.message}`);
+            }
+          }
+          app.pendingModFiles = [];
+        }
         draft.slug = makeSlug();
         draft.seed = "";
         await loadWorlds();
         loadVersions();
-        if (!w.mc_version && payload.mc_version !== "26.3") {
+        const createdLoaderTxt = loaderLabel(w.loader || payload.loader);
+        if (failedMods.length) {
+          showToast(`Created '${w.display_name}' (${createdLoaderTxt} ${w.mc_version || payload.mc_version}), uploaded ${uploadedMods} mod(s); ${failedMods.length} failed.`);
+        } else if (uploadedMods > 0) {
+          showToast(`Created '${w.display_name}' (${createdLoaderTxt} ${w.mc_version || payload.mc_version}) with ${uploadedMods} mod${uploadedMods === 1 ? "" : "s"}!`);
+        } else if (!w.mc_version && payload.mc_version !== "26.3") {
           showToast(`Created '${w.display_name}' on active 26.3 runtime (restart server to launch MC ${payload.mc_version}).`);
         } else {
-          showToast(`Created '${w.display_name}' (MC ${w.mc_version || payload.mc_version}) on ${w.join_ip}`);
+          showToast(`Created '${w.display_name}' (${createdLoaderTxt} ${w.mc_version || payload.mc_version}) on ${w.join_ip}`);
         }
         goPage("launch");
       } catch (e) {
@@ -2370,8 +2725,15 @@
     function copyDirectAddr() { const w = getLaunchWorld(); if (w) copyText(w.direct_ip || w.join_ip, `Copied fallback: ${w.direct_ip || w.join_ip}`); }
     function buildDiscordText(w) {
       const mcVer = w.mc_version || "26.3";
+      const loader = normalizedLoader(w.loader);
+      const loaderTxt = loaderLabel(loader);
+      const isFabric = loader === "fabric";
+      const modCount = Number(w.mod_count) || 0;
+      const modBadge = isFabric
+        ? `<span class="badge st-info">${modCount} ${modCount === 1 ? "mod" : "mods"}</span>`
+        : "";
       const lines = [
-        `**${w.display_name || w.id}** — Paper ${mcVer} (${w.hardcore ? "Hardcore" : (w.gamemode || "Survival")})`,
+        `**${w.display_name || w.id}** — ${loaderTxt} ${mcVer} (${w.hardcore ? "Hardcore" : (w.gamemode || "Survival")})`,
       ];
       if (w.description && w.description.trim()) {
         lines.push(`> ${w.description.trim().replace(/\n+/g, "\n> ")}`);
@@ -2435,11 +2797,18 @@
       drawPixelIcon(document.getElementById("mcSlotIconCanvas"), iconKind);
 
       const mcVer = w.mc_version || "26.3";
+      const loader = normalizedLoader(w.loader);
+      const loaderTxt = loaderLabel(loader);
+      const isFabric = loader === "fabric";
+      const modCount = Number(w.mod_count) || 0;
+      const modBadge = isFabric
+        ? `<span class="badge st-info">${modCount} ${modCount === 1 ? "mod" : "mods"}</span>`
+        : "";
       document.getElementById("launchName").textContent = w.display_name || w.id;
       const verB = document.getElementById("launchVersionBadge");
-      if (verB) verB.textContent = `MC ${mcVer}`;
+      if (verB) verB.textContent = `${loaderTxt} ${mcVer}`;
       const jt = document.getElementById("launchJoinTitle");
-      if (jt) jt.textContent = `Join in Minecraft Java ${mcVer}`;
+      if (jt) jt.textContent = `Join in Minecraft Java ${mcVer} (${loaderTxt})`;
       const stB = document.getElementById("launchStatusBadge");
       stB.textContent = w.status === "live" ? "Online" : (w.status === "starting" ? "Waking..." : "Sleeping");
       stB.className = "badge " + (w.status === "live" ? "st-live" : (w.status === "starting" ? "st-warn" : "st-info"));
@@ -2454,7 +2823,7 @@
       }
 
       document.getElementById("launchMetaLine").textContent =
-        `Paper ${mcVer} · ${w.hardcore ? "Hardcore" : w.gamemode} · ${w.difficulty} · ${(w.level_type || "normal").replace("_", " ")} · ${w.render_distance || 12}ch`;
+        `${loaderTxt} ${mcVer}${isFabric ? ` (${modCount} ${modCount === 1 ? "mod" : "mods"})` : ""} · ${w.hardcore ? "Hardcore" : w.gamemode} · ${w.difficulty} · ${(w.level_type || "normal").replace("_", " ")} · ${w.render_distance || 12}ch`;
       const dlEl = document.getElementById("launchDescLine");
       if (dlEl) {
         const dTxt = (w.description || "").trim();
@@ -2465,19 +2834,20 @@
       document.getElementById("javaDirectCode").textContent = w.direct_ip || w.join_ip;
       document.getElementById("mcSlotTitle").textContent = w.display_name || w.id;
       document.getElementById("mcSlotPlayers").textContent = `${w.online_players ?? 0}/${w.max_players || 20}`;
-      document.getElementById("mcSlotMotd1").textContent = w.motd || `Mauve · Paper ${mcVer} ${w.hardcore ? "Hardcore" : w.gamemode}`;
+      document.getElementById("mcSlotMotd1").textContent = w.motd || `Mauve · ${loaderTxt} ${mcVer} ${w.hardcore ? "Hardcore" : w.gamemode}`;
       document.getElementById("mcSlotMotd2").textContent = w.status === "live"
         ? "Online & ready to play!"
         : (w.version_preparing
-          ? (w.version_stage || `Preparing Paper ${mcVer}...`)
+          ? (w.version_stage || `Preparing ${loaderTxt} ${mcVer}...`)
           : "Sleeping at 0 MB RAM — wakes automatically on join!");
       document.getElementById("discordPreview").textContent = buildDiscordText(w);
       document.getElementById("launchCompanionLink").href = `/?world=${encodeURIComponent(w.id)}`;
-      if (w.owned) { bk.href = `/api/worlds/backup?id=${encodeURIComponent(w.id)}`; bk.classList.remove("hidden"); ed.classList.remove("hidden"); cn.classList.remove("hidden"); }
+      if (w.owned) { bk.href = `/api/worlds/backup?id=${encodeURIComponent(w.id)}`; bk.classList.remove("hidden"); ed.classList.remove("hidden"); ed.textContent = isFabric ? "Settings & Mods" : "Edit Settings"; cn.classList.remove("hidden"); }
       else { bk.classList.add("hidden"); ed.classList.add("hidden"); cn.classList.add("hidden"); }
 
       const rules = [
-        ["Version", `Paper ${mcVer}`],
+        ["Software", `${loaderTxt} ${mcVer}`],
+        ...(isFabric ? [["Fabric Mods", `${modCount} uploaded`]] : []),
         ["Mode", w.hardcore ? "Hardcore" : w.gamemode],
         ["Difficulty", w.difficulty],
         ["Generator", (w.level_type || "normal").replace("_", " ")],
