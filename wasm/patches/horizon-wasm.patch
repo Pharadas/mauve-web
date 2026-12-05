@@ -1,0 +1,2981 @@
+diff --git a/horizon-core/Cargo.toml b/horizon-core/Cargo.toml
+index 97c9356..a36a1a7 100644
+--- a/horizon-core/Cargo.toml
++++ b/horizon-core/Cargo.toml
+@@ -1,9 +1,9 @@
+ [package]
+ name = "horizon-core"
+ version = "0.1.0"
+-edition.workspace = true
+-license.workspace = true
+-rust-version.workspace = true
++edition = "2024"
++license = "MIT"
++rust-version = "1.95"
+ description = "Horizon simulation foundations for the pinned vanilla Java Edition target"
+ 
+ [features]
+@@ -13,29 +13,8 @@ rng-trace = []
+ [dependencies]
+ libm = "=0.2.16"
+ 
+-[[bin]]
+-name = "horizon-parity"
+-path = "src/bin/parity.rs"
+-
+-[[bin]]
+-name = "horizon-tick-parity"
+-path = "src/bin/tick_parity.rs"
+-
+-[[bin]]
+-name = "horizon-geometry-parity"
+-path = "src/bin/geometry_parity.rs"
+-
+-[[bin]]
+-name = "horizon-noise-parity"
+-path = "src/bin/noise_parity.rs"
+-
+-[[bin]]
+-name = "horizon-density-parity"
+-path = "src/bin/density_parity.rs"
+-
+-[[bin]]
+-name = "horizon-float-log-parity"
+-path = "src/bin/float_log_parity.rs"
+-
+-[lints]
+-workspace = true
++[lints.clippy]
++too_many_arguments = "allow"
++type_complexity = "allow"
++needless_range_loop = "allow"
++large_enum_variant = "allow"
+diff --git a/horizon-core/src/random/ordered.rs b/horizon-core/src/random/ordered.rs
+index b5220ff..4a4fb82 100644
+--- a/horizon-core/src/random/ordered.rs
++++ b/horizon-core/src/random/ordered.rs
+@@ -30,6 +30,7 @@ pub struct OrderedDraws {
+ /// Spins a wait makes before it yields its core.
+ const SPINS: u32 = 200;
+ /// How long a wait yields its core before it sleeps.
++#[cfg(not(target_arch = "wasm32"))]
+ const YIELD_FOR: std::time::Duration = std::time::Duration::from_micros(20);
+ 
+ /// A lane's hold on the shared stream, inside its [`LegacyRandom`].
+@@ -96,11 +97,14 @@ impl OrderedDraws {
+                 return;
+             }
+         }
+-        let until = std::time::Instant::now() + YIELD_FOR;
+-        while std::time::Instant::now() < until {
+-            std::thread::yield_now();
+-            if ready() {
+-                return;
++        #[cfg(not(target_arch = "wasm32"))]
++        {
++            let until = std::time::Instant::now() + YIELD_FOR;
++            while std::time::Instant::now() < until {
++                std::thread::yield_now();
++                if ready() {
++                    return;
++                }
+             }
+         }
+         self.sleepers.fetch_add(1, Ordering::SeqCst);
+diff --git a/horizon-core/src/storage.rs b/horizon-core/src/storage.rs
+index 62e0ef8..24f42cb 100644
+--- a/horizon-core/src/storage.rs
++++ b/horizon-core/src/storage.rs
+@@ -21,7 +21,11 @@ pub(crate) const MAGIC_LEN: usize = 1 << 14;
+ /// is as cheap as the table lookup: measured on an Apple M-series CPU, 65k
+ /// reads took 1.5 ms with the division and 2.5 ms with the table (bits 4-16),
+ /// so only the x86 targets take the table.
+-const MAGIC_BEATS_DIVISION: bool = cfg!(any(target_arch = "x86", target_arch = "x86_64"));
++const MAGIC_BEATS_DIVISION: bool = cfg!(any(
++    target_arch = "x86",
++    target_arch = "x86_64",
++    target_arch = "wasm32"
++));
+ /// The word and bit shift of entry `i`; exact for `i < MAGIC_LEN`.
+ #[inline]
+ pub(crate) fn locate(bits: u8, i: usize) -> (usize, u32) {
+@@ -157,7 +161,11 @@ impl PackedStorage {
+     /// The word and bit shift of an in-range index.
+     #[inline]
+     fn slot(&self, index: usize) -> (usize, u32) {
+-        if self.wide || !MAGIC_BEATS_DIVISION {
++        if self.bits.is_power_of_two() {
++            let log = self.bits.trailing_zeros();
++            let word = index >> (6 - log);
++            (word, ((index & ((64 >> log) - 1)) as u32) << log)
++        } else if self.wide || !MAGIC_BEATS_DIVISION {
+             (
+                 index / self.per_word,
+                 ((index % self.per_word) * usize::from(self.bits)) as u32,
+diff --git a/horizon-threads/Cargo.toml b/horizon-threads/Cargo.toml
+index 53ae291..24084ae 100644
+--- a/horizon-threads/Cargo.toml
++++ b/horizon-threads/Cargo.toml
+@@ -1,12 +1,14 @@
+ [package]
+ name = "horizon-threads"
+ version = "0.1.0"
+-edition.workspace = true
+-license.workspace = true
+-rust-version.workspace = true
++edition = "2024"
++license = "MIT"
++rust-version = "1.95"
+ description = "Scheduling hints for the game's threads and its allocator, and the other OS calls the crates that forbid unsafe code can't make"
+ 
+ [dependencies]
++
++[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ mimalloc = { version = "0.1.52", default-features = false }
+ libmimalloc-sys = { version = "0.1.49", default-features = false, features = ["extended"] }
+ 
+@@ -31,5 +33,8 @@ alloc-count = []
+ # Counts live heap bytes by startup step and thread (`CensusAllocator`); for measuring only.
+ alloc-census = ["alloc-count"]
+ 
+-[lints]
+-workspace = true
++[lints.clippy]
++too_many_arguments = "allow"
++type_complexity = "allow"
++needless_range_loop = "allow"
++large_enum_variant = "allow"
+diff --git a/horizon-threads/src/alloc_count.rs b/horizon-threads/src/alloc_count.rs
+index 5e2e8b6..bf0892e 100644
+--- a/horizon-threads/src/alloc_count.rs
++++ b/horizon-threads/src/alloc_count.rs
+@@ -130,15 +130,20 @@ pub fn process() -> Counts {
+     total
+ }
+ 
++#[cfg(not(target_arch = "wasm32"))]
++use mimalloc::MiMalloc as BackingAlloc;
++#[cfg(target_arch = "wasm32")]
++use std::alloc::System as BackingAlloc;
++
+ /// mimalloc that counts every block; a `realloc` counts as a free plus an allocation.
+ pub struct CountingAllocator;
+ 
+-// SAFETY: forwards every call to mimalloc; counting never allocates.
++// SAFETY: forwards every call to the backing allocator; counting never allocates.
+ unsafe impl GlobalAlloc for CountingAllocator {
+     #[inline]
+     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+         // SAFETY: the caller's contract.
+-        let block = unsafe { mimalloc::MiMalloc.alloc(layout) };
++        let block = unsafe { BackingAlloc.alloc(layout) };
+         if !block.is_null() {
+             on_alloc(layout.size());
+         }
+@@ -147,7 +152,7 @@ unsafe impl GlobalAlloc for CountingAllocator {
+     #[inline]
+     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+         // SAFETY: the caller's contract.
+-        let block = unsafe { mimalloc::MiMalloc.alloc_zeroed(layout) };
++        let block = unsafe { BackingAlloc.alloc_zeroed(layout) };
+         if !block.is_null() {
+             on_alloc(layout.size());
+         }
+@@ -157,12 +162,12 @@ unsafe impl GlobalAlloc for CountingAllocator {
+     unsafe fn dealloc(&self, block: *mut u8, layout: Layout) {
+         on_free(layout.size());
+         // SAFETY: the caller's contract.
+-        unsafe { mimalloc::MiMalloc.dealloc(block, layout) }
++        unsafe { BackingAlloc.dealloc(block, layout) }
+     }
+     #[inline]
+     unsafe fn realloc(&self, block: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+         // SAFETY: the caller's contract.
+-        let moved = unsafe { mimalloc::MiMalloc.realloc(block, layout, new_size) };
++        let moved = unsafe { BackingAlloc.realloc(block, layout, new_size) };
+         if !moved.is_null() {
+             on_free(layout.size());
+             on_alloc(new_size);
+diff --git a/horizon-threads/src/allocator_stats.rs b/horizon-threads/src/allocator_stats.rs
+index 16a50fa..f823cd4 100644
+--- a/horizon-threads/src/allocator_stats.rs
++++ b/horizon-threads/src/allocator_stats.rs
+@@ -23,6 +23,7 @@ fn in_use(json: &str) -> Option<usize> {
+     Some(total)
+ }
+ 
++#[cfg(not(target_arch = "wasm32"))]
+ fn stats_json() -> Option<String> {
+     // SAFETY: a null buffer asks mimalloc for one of its own, freed below with its `mi_free`.
+     let raw = unsafe { libmimalloc_sys::mi_stats_get_json(0, std::ptr::null_mut()) };
+@@ -38,6 +39,11 @@ fn stats_json() -> Option<String> {
+     Some(text)
+ }
+ 
++#[cfg(target_arch = "wasm32")]
++fn stats_json() -> Option<String> {
++    None
++}
++
+ /// The bytes of the pages holding allocations now: the heap in use, counting each page whole.
+ pub fn live_bytes() -> Option<usize> {
+     in_use(&stats_json()?)
+@@ -63,6 +69,7 @@ mod tests {
+         assert_eq!(in_use(json), Some(1000 + 3 * 65536));
+     }
+ 
++    #[cfg(not(target_arch = "wasm32"))]
+     #[test]
+     fn live_bytes_follow_a_large_allocation() {
+         let before = live_bytes().unwrap();
+diff --git a/horizon-threads/src/heap_census.rs b/horizon-threads/src/heap_census.rs
+index b3a4222..2322e12 100644
+--- a/horizon-threads/src/heap_census.rs
++++ b/horizon-threads/src/heap_census.rs
+@@ -183,9 +183,9 @@ pub fn census() -> Vec<(&'static str, isize)> {
+     by_name
+ }
+ 
+-#[cfg(not(miri))]
++#[cfg(not(any(miri, target_arch = "wasm32")))]
+ use mimalloc::MiMalloc as BackingAlloc;
+-#[cfg(miri)]
++#[cfg(any(miri, target_arch = "wasm32"))]
+ use std::alloc::System as BackingAlloc;
+ 
+ /// mimalloc with a tag in front of each block (see the module).
+diff --git a/horizon-threads/src/lib.rs b/horizon-threads/src/lib.rs
+index 13619b2..981e227 100644
+--- a/horizon-threads/src/lib.rs
++++ b/horizon-threads/src/lib.rs
+@@ -75,31 +75,41 @@ pub fn par_chunks_mut_with<T: Send>(
+ ) {
+     let chunk = chunk.max(1);
+     let count = items.len().div_ceil(chunk);
+-    if !parallel || count < 2 {
++    #[cfg(target_arch = "wasm32")]
++    {
++        let _ = (parallel, count);
+         for slice in items.chunks_mut(chunk) {
+             f(slice);
+         }
+-        return;
+-    }
+-    // A helper takes a chunk whole, so no thread sees another's half of one;
+-    // the lock is only held while a chunk is taken, never while it runs.
+-    let pending: std::sync::Mutex<Vec<&mut [T]>> =
+-        std::sync::Mutex::new(items.chunks_mut(chunk).collect());
+-    let work = || {
+-        while let Some(slice) = pending.lock().unwrap_or_else(|e| e.into_inner()).pop() {
+-            f(slice);
+-        }
+-    };
+-    std::thread::scope(|scope| {
+-        let helpers = worker_count().saturating_sub(1).clamp(1, count - 1);
+-        let threads: Vec<_> = (0..helpers)
+-            .filter_map(|_| std::thread::Builder::new().spawn_scoped(scope, work).ok())
+-            .collect();
+-        work();
+-        for t in threads {
+-            t.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
++    }
++    #[cfg(not(target_arch = "wasm32"))]
++    {
++        if !parallel || count < 2 {
++            for slice in items.chunks_mut(chunk) {
++                f(slice);
++            }
++            return;
+         }
+-    });
++        // A helper takes a chunk whole, so no thread sees another's half of one;
++        // the lock is only held while a chunk is taken, never while it runs.
++        let pending: std::sync::Mutex<Vec<&mut [T]>> =
++            std::sync::Mutex::new(items.chunks_mut(chunk).collect());
++        let work = || {
++            while let Some(slice) = pending.lock().unwrap_or_else(|e| e.into_inner()).pop() {
++                f(slice);
++            }
++        };
++        std::thread::scope(|scope| {
++            let helpers = worker_count().saturating_sub(1).clamp(1, count - 1);
++            let threads: Vec<_> = (0..helpers)
++                .filter_map(|_| std::thread::Builder::new().spawn_scoped(scope, work).ok())
++                .collect();
++            work();
++            for t in threads {
++                t.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
++            }
++        });
++    }
+ }
+ 
+ #[cfg(test)]
+@@ -525,10 +535,15 @@ pub fn catch_stop_signals() {}
+ /// On Linux it samples allocations while a capture runs (`heap_sample`).
+ #[cfg(target_os = "linux")]
+ pub type Allocator = heap_sample::SamplingAllocator;
+-#[cfg(not(target_os = "linux"))]
++#[cfg(target_arch = "wasm32")]
++pub type Allocator = std::alloc::System;
++#[cfg(all(not(target_os = "linux"), not(target_arch = "wasm32")))]
+ pub type Allocator = mimalloc::MiMalloc;
+ /// The game's mimalloc allocator.
++#[cfg(not(target_arch = "wasm32"))]
+ pub const ALLOCATOR: Allocator = Allocator {};
++#[cfg(target_arch = "wasm32")]
++pub const ALLOCATOR: Allocator = std::alloc::System;
+ 
+ /// The game's global allocator: the census, else counting mimalloc, else [`Allocator`].
+ #[cfg(feature = "alloc-census")]
+@@ -538,7 +553,10 @@ pub type GameAllocator = alloc_count::CountingAllocator;
+ #[cfg(not(feature = "alloc-count"))]
+ pub type GameAllocator = Allocator;
+ /// The value of [`GameAllocator`].
++#[cfg(feature = "alloc-count")]
+ pub const GAME_ALLOCATOR: GameAllocator = GameAllocator {};
++#[cfg(not(feature = "alloc-count"))]
++pub const GAME_ALLOCATOR: GameAllocator = ALLOCATOR;
+ 
+ /// The global allocator of a build with the `alloc-census` feature: live
+ /// heap bytes by startup step and thread, for `horizon-ctl memory`.
+@@ -552,23 +570,58 @@ pub fn heap_tag(name: &'static str) -> Option<heap_census::Tag> {
+     HEAP_CENSUS.then(|| heap_census::tag(name))
+ }
+ 
+-/// `mi_option_purge_delay` in mimalloc.h (index 15 in v2 and v3); the bindings
+-/// don't name it.
++/// `mi_option_t` constants in mimalloc v3 (`mimalloc.h`).
++#[cfg(not(target_arch = "wasm32"))]
++const ARENA_EAGER_COMMIT: libmimalloc_sys::mi_option_t = 4;
++#[cfg(not(target_arch = "wasm32"))]
++const PURGE_DECOMMITS: libmimalloc_sys::mi_option_t = 5;
++#[cfg(not(target_arch = "wasm32"))]
+ const PURGE_DELAY: libmimalloc_sys::mi_option_t = 15;
++#[cfg(not(target_arch = "wasm32"))]
++const ARENA_PURGE_MULT: libmimalloc_sys::mi_option_t = 24;
++#[cfg(not(target_arch = "wasm32"))]
++const PAGE_RECLAIM_ON_FREE: libmimalloc_sys::mi_option_t = 35;
++#[cfg(not(target_arch = "wasm32"))]
++const PAGE_COMMIT_ON_DEMAND: libmimalloc_sys::mi_option_t = 40;
++#[cfg(not(target_arch = "wasm32"))]
++const ALLOW_THP: libmimalloc_sys::mi_option_t = 43;
++#[cfg(not(target_arch = "wasm32"))]
++const MINIMAL_PURGE_SIZE: libmimalloc_sys::mi_option_t = 44;
+ 
+ /// Set the allocator up, first thing in `main`: free pages go back to the OS
+-/// at once instead of a second later. With mimalloc's delay the game held a
+-/// quarter more memory than with the system heap; without it a few percent,
+-/// and generation keeps most of its speed-up.
++/// at once instead of a second later, arenas commit on demand instead of
++/// pre-committing whole slabs, and Linux Transparent Huge Pages are disabled
++/// unless requested so mimalloc's minimum purge granularity drops from 2 MiB
++/// to 64 KiB and abandoned/freed pages reclaim cleanly. With mimalloc's delay
++/// the game held a quarter more memory than with the system heap; without it a
++/// few percent, and generation keeps most of its speed-up.
++#[cfg(not(target_arch = "wasm32"))]
+ pub fn configure_allocator() {
+-    // SAFETY: sets one integer option, which mimalloc reads at each purge.
++    // SAFETY: sets integer options in mimalloc, read at each commit/purge.
+     unsafe {
++        if std::env::var_os("MIMALLOC_ARENA_EAGER_COMMIT").is_none() {
++            libmimalloc_sys::mi_option_set(ARENA_EAGER_COMMIT, 0);
++        }
++        libmimalloc_sys::mi_option_set(PURGE_DECOMMITS, 1);
+         libmimalloc_sys::mi_option_set(PURGE_DELAY, 0);
++        libmimalloc_sys::mi_option_set(ARENA_PURGE_MULT, 1);
++        libmimalloc_sys::mi_option_set(PAGE_RECLAIM_ON_FREE, 1);
++        libmimalloc_sys::mi_option_set(PAGE_COMMIT_ON_DEMAND, 1);
++        if std::env::var_os("MIMALLOC_ALLOW_THP").is_none() {
++            libmimalloc_sys::mi_option_set(ALLOW_THP, 0);
++        }
++        if std::env::var_os("MIMALLOC_MINIMAL_PURGE_SIZE").is_none() {
++            libmimalloc_sys::mi_option_set(MINIMAL_PURGE_SIZE, 64);
++        }
+     }
+ }
+ 
++#[cfg(target_arch = "wasm32")]
++pub fn configure_allocator() {}
++
+ /// The bytes the allocator has committed now and at its peak (mimalloc's
+ /// process info), for `horizon-ctl memory`.
++#[cfg(not(target_arch = "wasm32"))]
+ pub fn allocator_commit() -> (usize, usize) {
+     let mut info = [0usize; 8];
+     let [
+@@ -597,11 +650,17 @@ pub fn allocator_commit() -> (usize, usize) {
+     (info[5], info[6])
+ }
+ 
++#[cfg(target_arch = "wasm32")]
++pub fn allocator_commit() -> (usize, usize) {
++    (0, 0)
++}
++
+ /// Give back to the OS the memory the allocator holds free, after something
+ /// large was dropped: mimalloc's free pages, then the system heap's, which
+ /// native libraries still use: glibc keeps freed pages in the arena of the
+ /// thread that allocated them, and macOS in its zones until memory runs short.
+ pub fn release_free_memory() {
++    #[cfg(not(target_arch = "wasm32"))]
+     // SAFETY: frees only pages no allocation uses (this thread's heap, shared arenas).
+     unsafe {
+         libmimalloc_sys::mi_collect(true);
+@@ -633,6 +692,236 @@ fn release() {
+ #[cfg(not(any(all(target_os = "linux", target_env = "gnu"), target_vendor = "apple")))]
+ fn release() {}
+ 
++/// Detailed Linux `/proc/self/status` + `/proc/self/smaps_rollup` process memory breakdown (in KiB).
++#[derive(Clone, Copy, Debug, Default)]
++pub struct LinuxProcMemoryKb {
++    pub rss_kb: u64,
++    pub hwm_kb: u64,
++    pub pss_kb: u64,
++    pub pss_anon_kb: u64,
++    pub pss_file_kb: u64,
++    pub shared_kb: u64,
++    pub private_dirty_kb: u64,
++    pub swap_kb: u64,
++    pub threads: u64,
++}
++
++/// Reads Linux `/proc/self/status` and `/proc/self/smaps_rollup` for full RAM attribution
++/// (RSS, kernel `VmHWM` peak RSS, PSS, anonymous heap PSS, file-backed binary/mmap PSS, CoW shared, swap, threads).
++pub fn linux_proc_memory_kb() -> Option<LinuxProcMemoryKb> {
++    #[cfg(target_os = "linux")]
++    {
++        let mut out = LinuxProcMemoryKb::default();
++        let mut got_any = false;
++
++        if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
++            for line in status.lines() {
++                let mut parts = line.split_whitespace();
++                let Some(key) = parts.next() else {
++                    continue;
++                };
++                let Some(val) = parts.next().and_then(|v| v.parse::<u64>().ok()) else {
++                    continue;
++                };
++                match key {
++                    "VmRSS:" => {
++                        out.rss_kb = val;
++                        got_any = true;
++                    }
++                    "VmHWM:" => out.hwm_kb = val,
++                    "VmSwap:" => out.swap_kb = val,
++                    "Threads:" => out.threads = val,
++                    _ => {}
++                }
++            }
++        }
++
++        if let Ok(rollup) = std::fs::read_to_string("/proc/self/smaps_rollup") {
++            let mut shared_clean = 0u64;
++            let mut shared_dirty = 0u64;
++            for line in rollup.lines() {
++                let mut parts = line.split_whitespace();
++                let Some(key) = parts.next() else {
++                    continue;
++                };
++                let Some(val) = parts.next().and_then(|v| v.parse::<u64>().ok()) else {
++                    continue;
++                };
++                match key {
++                    "Rss:" => {
++                        out.rss_kb = val;
++                        got_any = true;
++                    }
++                    "Pss:" => out.pss_kb = val,
++                    "Pss_Anon:" => out.pss_anon_kb = val,
++                    "Pss_File:" => out.pss_file_kb = val,
++                    "Shared_Clean:" => shared_clean = val,
++                    "Shared_Dirty:" => shared_dirty = val,
++                    "Private_Dirty:" => out.private_dirty_kb = val,
++                    "SwapPss:" if val > 0 => out.swap_kb = val,
++                    _ => {}
++                }
++            }
++            out.shared_kb = shared_clean + shared_dirty;
++        }
++
++        if !got_any {
++            return None;
++        }
++        if out.pss_kb == 0 {
++            out.pss_kb = out.rss_kb;
++        }
++        if out.hwm_kb < out.rss_kb {
++            out.hwm_kb = out.rss_kb;
++        }
++        Some(out)
++    }
++    #[cfg(not(target_os = "linux"))]
++    {
++        let rss = process_memory::resident_bytes().map(|b| b / 1024)?;
++        Some(LinuxProcMemoryKb {
++            rss_kb: rss,
++            hwm_kb: rss,
++            pss_kb: rss,
++            ..LinuxProcMemoryKb::default()
++        })
++    }
++}
++
++/// Reads Linux `/proc/self/smaps_rollup` and returns `(rss_kb, pss_kb, shared_kb)`
++/// so Copy-on-Write Zygote workers can report true proportional RAM alongside RSS.
++pub fn pss_and_shared_kb() -> Option<(u64, u64, u64)> {
++    #[cfg(target_os = "linux")]
++    {
++        let text = std::fs::read_to_string("/proc/self/smaps_rollup").ok()?;
++        let mut rss: Option<u64> = None;
++        let mut pss: Option<u64> = None;
++        let mut shared_clean: u64 = 0;
++        let mut shared_dirty: u64 = 0;
++        for line in text.lines() {
++            let mut parts = line.split_whitespace();
++            let Some(key) = parts.next() else {
++                continue;
++            };
++            let Some(val) = parts.next().and_then(|v| v.parse::<u64>().ok()) else {
++                continue;
++            };
++            match key {
++                "Rss:" => rss = Some(val),
++                "Pss:" => pss = Some(val),
++                "Shared_Clean:" => shared_clean = val,
++                "Shared_Dirty:" => shared_dirty = val,
++                _ => {}
++            }
++        }
++        Some((rss?, pss?, shared_clean + shared_dirty))
++    }
++    #[cfg(not(target_os = "linux"))]
++    {
++        None
++    }
++}
++
++/// Outcome of [`zygote_fork`].
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum ForkOutcome {
++    Parent(u32),
++    Child,
++}
++
++/// Forks the current **single-threaded** Zygote process so child world workers
++/// inherit all read-only static registries via OS Copy-on-Write (`Shared_Clean`).
++#[cfg(unix)]
++pub fn zygote_fork(die_with_parent: bool) -> std::io::Result<ForkOutcome> {
++    use std::io::Write;
++    let _ = std::io::stdout().flush();
++    let _ = std::io::stderr().flush();
++    release_free_memory();
++    // SAFETY: Caller invokes `zygote_fork` only in the single-threaded Zygote template process.
++    let pid = unsafe { libc::fork() };
++    if pid < 0 {
++        return Err(std::io::Error::last_os_error());
++    }
++    if pid == 0 {
++        STOP_REQUESTS.store(0, Ordering::SeqCst);
++        #[cfg(target_os = "linux")]
++        if die_with_parent {
++            // SAFETY: requests SIGTERM delivery to this child if its parent exits.
++            unsafe {
++                let _ = libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
++            }
++        }
++        Ok(ForkOutcome::Child)
++    } else {
++        Ok(ForkOutcome::Parent(pid as u32))
++    }
++}
++
++/// Non-blocking check whether child `pid` has exited; returns `Some(exit_code)` once reaped.
++#[cfg(unix)]
++pub fn try_wait_child(pid: u32) -> Option<i32> {
++    let mut status: libc::c_int = 0;
++    // SAFETY: `waitpid` with `WNOHANG` writes into local `status` without blocking.
++    let rc = unsafe { libc::waitpid(pid as libc::pid_t, &mut status, libc::WNOHANG) };
++    if rc == pid as libc::pid_t {
++        if libc::WIFEXITED(status) {
++            Some(libc::WEXITSTATUS(status))
++        } else if libc::WIFSIGNALED(status) {
++            Some(128 + libc::WTERMSIG(status))
++        } else {
++            Some(1)
++        }
++    } else {
++        None
++    }
++}
++
++/// Reaps any exited child processes (`waitpid(-1, WNOHANG)`) and returns `(pid, status)` pairs.
++#[cfg(unix)]
++pub fn reap_any_children() -> Vec<(u32, i32)> {
++    let mut out = Vec::new();
++    loop {
++        let mut status: libc::c_int = 0;
++        // SAFETY: `waitpid(-1, WNOHANG)` reaps any terminated child of this process.
++        let rc = unsafe { libc::waitpid(-1, &mut status, libc::WNOHANG) };
++        if rc <= 0 {
++            break;
++        }
++        let code = if libc::WIFEXITED(status) {
++            libc::WEXITSTATUS(status)
++        } else if libc::WIFSIGNALED(status) {
++            128 + libc::WTERMSIG(status)
++        } else {
++            1
++        };
++        out.push((rc as u32, code));
++    }
++    out
++}
++
++/// Sends `SIGTERM` to a forked child so its dedicated server loop saves `.mca` regions and exits cleanly.
++#[cfg(unix)]
++pub fn terminate_child(pid: u32) -> bool {
++    // SAFETY: sends SIGTERM to a child PID tracked by the caller.
++    unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) == 0 }
++}
++
++/// Sets per-worker MCP2P environment variables in a freshly forked single-threaded Zygote child.
++#[cfg(unix)]
++pub fn configure_forked_worker_env(public_port: u16, idle_secs: u64) {
++    // SAFETY: Called immediately after `zygote_fork` while the child process is still single-threaded.
++    unsafe {
++        std::env::remove_var("MCP2P_ZYGOTE");
++        std::env::remove_var("MCP2P_ZYGOTE_WORLDS");
++        std::env::set_var("MCP2P_INTERNAL_BIND", "127.0.0.1");
++        std::env::set_var("MCP2P_PUBLIC_PORT", public_port.to_string());
++        std::env::set_var("MCP2P_SKIP_UPNP", "1");
++        std::env::set_var("MCP2P_NO_STDIN_CONSOLE", "1");
++        std::env::set_var("MCP2P_OPEN_DASHBOARD", "0");
++        std::env::set_var("MCP2P_HIBERNATE_IDLE_SECS", idle_secs.to_string());
++    }
++}
++
+ /// The REPARSE_DATA_BUFFER of a mount point naming `name` (UTF-16, `\??\` prefixed). The length
+ /// fields are 16 bits: a name too long for them is an error, so the caller copies instead.
+ #[cfg(windows)]
+diff --git a/horizon-threads/src/work.rs b/horizon-threads/src/work.rs
+index 2092422..3808222 100644
+--- a/horizon-threads/src/work.rs
++++ b/horizon-threads/src/work.rs
+@@ -94,7 +94,7 @@ fn id_of(space: Space, name: &str, verify: bool) -> u16 {
+         return 0;
+     }
+     let (names, key) = (&NAMES[space as usize], name.as_ptr() as usize);
+-    let slot = (key >> 3).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> (usize::BITS - 10);
++    let slot = ((key as u64 >> 3).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 54) as usize;
+     let hit = CACHE.with(|c| c[space as usize][slot].get());
+     if hit.0 == key && hit.1 != 0 && (!verify || names.name(hit.1) == Some(name)) {
+         return hit.1;
+diff --git a/horizon-world/Cargo.toml b/horizon-world/Cargo.toml
+index b5335c1..9b4af78 100644
+--- a/horizon-world/Cargo.toml
++++ b/horizon-world/Cargo.toml
+@@ -1,9 +1,9 @@
+ [package]
+ name = "horizon-world"
+ version = "0.1.0"
+-edition.workspace = true
+-license.workspace = true
+-rust-version.workspace = true
++edition = "2024"
++license = "MIT"
++rust-version = "1.95"
+ description = "Horizon vanilla world data, NBT, regions and chunk storage"
+ 
+ [dependencies]
+@@ -19,18 +19,8 @@ flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs",
+ lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode", "checked-decode"] }
+ xxhash-rust = { version = "0.8.19", features = ["xxh32"] }
+ 
+-[[bin]]
+-name = "horizon-world"
+-path = "src/main.rs"
+-
+-[[bin]]
+-name = "horizon-worldgen-parity"
+-path = "src/bin/worldgen_parity.rs"
+-
+-# Its own name, not `probe`: Cargo copies every crate's examples into one target/<profile>/examples.
+-[[example]]
+-name = "world_probe"
+-path = "examples/probe/main.rs"
+-
+-[lints]
+-workspace = true
++[lints.clippy]
++too_many_arguments = "allow"
++type_complexity = "allow"
++needless_range_loop = "allow"
++large_enum_variant = "allow"
+diff --git a/horizon-world/build.rs b/horizon-world/build.rs
+index fd0cdf2..a94fe69 100644
+--- a/horizon-world/build.rs
++++ b/horizon-world/build.rs
+@@ -15,7 +15,7 @@ use std::{
+ fn main() {
+     let manifest = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
+     let core = manifest.join("../horizon-core");
+-    let lock = manifest.join("../../Cargo.lock");
++    let lock = manifest.join("../../../Cargo.lock");
+ 
+     let mut files = Vec::new();
+     for dir in [manifest.join("src"), core.join("src")] {
+diff --git a/horizon-world/src/block_properties.rs b/horizon-world/src/block_properties.rs
+index 98e06f7..87a8a51 100644
+--- a/horizon-world/src/block_properties.rs
++++ b/horizon-world/src/block_properties.rs
+@@ -243,4 +243,64 @@ impl<'r> BlockPropertiesRegistry<'r> {
+             mask: CAN_OCCLUDE,
+         }
+     }
++    /// Compact binary serialization for WASM worldgen bundles.
++    pub fn encode_binary(&self, out: &mut Vec<u8>) {
++        out.extend_from_slice(&(self.definitions.len() as u32).to_le_bytes());
++        for (name, def) in &self.definitions {
++            out.extend_from_slice(&(name.len() as u16).to_le_bytes());
++            out.extend_from_slice(name.as_bytes());
++            let flags = u8::from(def.force_solid_on)
++                | (u8::from(def.force_solid_off) << 1)
++                | (u8::from(def.replaceable) << 2)
++                | (u8::from(def.liquid) << 3)
++                | (u8::from(def.can_occlude) << 4);
++            out.push(flags);
++        }
++        out.extend_from_slice(&(self.states.len() as u32).to_le_bytes());
++        out.extend_from_slice(&self.states);
++        out.extend_from_slice(&self.occlusion_faces.states);
++    }
++    /// Decode compact binary representation produced by [`Self::encode_binary`].
++    pub fn decode_binary(registry: &'r BlockRegistry, cur: &mut &[u8]) -> io::Result<Self> {
++        let take = |cur: &mut &[u8], n: usize| -> io::Result<Vec<u8>> {
++            if cur.len() < n {
++                return Err(invalid("truncated binary BlockPropertiesRegistry"));
++            }
++            let (head, tail) = cur.split_at(n);
++            *cur = tail;
++            Ok(head.to_vec())
++        };
++        let def_count = u32::from_le_bytes(take(cur, 4)?.try_into().unwrap()) as usize;
++        if def_count > cur.len() / 3 {
++            return Err(invalid("truncated BlockPropertiesRegistry definitions"));
++        }
++        let mut definitions = BTreeMap::new();
++        for _ in 0..def_count {
++            let nlen = u16::from_le_bytes(take(cur, 2)?.try_into().unwrap()) as usize;
++            let name = String::from_utf8(take(cur, nlen)?).map_err(|e| invalid(e.to_string()))?;
++            let flags = take(cur, 1)?[0];
++            definitions.insert(
++                name,
++                BlockDefinitionProperties {
++                    force_solid_on: flags & 1 != 0,
++                    force_solid_off: flags & 2 != 0,
++                    replaceable: flags & 4 != 0,
++                    liquid: flags & 8 != 0,
++                    can_occlude: flags & 16 != 0,
++                },
++            );
++        }
++        let state_len = u32::from_le_bytes(take(cur, 4)?.try_into().unwrap()) as usize;
++        if state_len != registry.len() {
++            return Err(invalid("BlockPropertiesRegistry state length mismatch"));
++        }
++        let states: Arc<[u8]> = take(cur, state_len)?.into();
++        let faces: Arc<[u8]> = take(cur, state_len)?.into();
++        Ok(Self {
++            registry,
++            definitions,
++            states,
++            occlusion_faces: BoundOcclusionFaces { states: faces },
++        })
++    }
+ }
+diff --git a/horizon-world/src/chunk.rs b/horizon-world/src/chunk.rs
+index 3b896ca..426d550 100644
+--- a/horizon-world/src/chunk.rs
++++ b/horizon-world/src/chunk.rs
+@@ -442,6 +442,7 @@ fn int_or_zero(tag: &Tag, name: &str) -> i32 {
+ fn out_of_bounds() -> io::Error {
+     invalid("section index out of bounds")
+ }
++#[derive(Clone)]
+ pub struct BlockSection<'r> {
+     palette: Vec<BlockStateId>,
+     last: Option<(BlockStateId, u32)>,
+@@ -483,6 +484,74 @@ impl<'r> BlockSection<'r> {
+             extra: Compound::new(),
+         })
+     }
++    /// Construct a `BlockSection` in one pass from 4,096 `BlockStateId`s without
++    /// intermediate palette growth/repacking.
++    pub fn from_states(states: &[u32; 4096], registry: &'r BlockRegistry) -> io::Result<Self> {
++        let first = states[0];
++        if states.iter().all(|&s| s == first) {
++            return Self::uniform(BlockStateId(first), registry);
++        }
++        let reg_len = registry.len() as u32;
++        let mut palette: Vec<BlockStateId> = Vec::with_capacity(16);
++        let mut counts: Vec<u16> = Vec::with_capacity(16);
++        let mut ids = [0u32; 4096];
++        let mut last_state = u32::MAX;
++        let mut last_idx = 0u32;
++        let mut map: Option<HashMap<u32, u32>> = None;
++        for (i, &raw) in states.iter().enumerate() {
++            if raw == last_state {
++                ids[i] = last_idx;
++                counts[last_idx as usize] += 1;
++                continue;
++            }
++            if raw >= reg_len {
++                return Err(invalid("state ID outside registry"));
++            }
++            let idx = if let Some(m) = &mut map {
++                if let Some(&existing) = m.get(&raw) {
++                    existing
++                } else {
++                    let next = palette.len() as u32;
++                    palette.push(BlockStateId(raw));
++                    counts.push(0);
++                    m.insert(raw, next);
++                    next
++                }
++            } else if let Some(pos) = palette.iter().position(|p| p.0 == raw) {
++                pos as u32
++            } else {
++                let next = palette.len() as u32;
++                palette.push(BlockStateId(raw));
++                counts.push(0);
++                if palette.len() == 32 {
++                    let mut m = HashMap::with_capacity(64);
++                    for (k, p) in palette.iter().enumerate() {
++                        m.insert(p.0, k as u32);
++                    }
++                    map = Some(m);
++                }
++                next
++            };
++            ids[i] = idx;
++            counts[idx as usize] += 1;
++            last_state = raw;
++            last_idx = idx;
++        }
++        let bits = bits_for_palette(palette.len(), 4);
++        let mut storage = PackedStorage::new(bits, 4096).map_err(|e| invalid(e.to_string()))?;
++        for (i, &id) in ids.iter().enumerate() {
++            storage.write(i, id);
++        }
++        Ok(Self {
++            last: Some((palette[0], 0)),
++            palette,
++            counts,
++            free: Vec::new(),
++            storage: Some(storage),
++            registry,
++            extra: Compound::new(),
++        })
++    }
+     pub fn from_nbt(tag: &Tag, registry: &'r BlockRegistry) -> io::Result<Self> {
+         let container = PalettedContainer::from_nbt(tag, 4096, 4)?;
+         let resolved = container
+@@ -522,7 +591,7 @@ impl<'r> BlockSection<'r> {
+     }
+     /// Every state in index order, as [`state`](Self::state) reads them one by
+     /// one, unpacked word by word.
+-    pub(crate) fn fill_states(&self, out: &mut [u32; 4096]) {
++    pub fn fill_states(&self, out: &mut [u32; 4096]) {
+         match &self.storage {
+             None => out.fill(self.palette[0].0),
+             Some(storage) => {
+@@ -543,9 +612,20 @@ impl<'r> BlockSection<'r> {
+     /// The state of every block, when the section stores only one (no
+     /// word array).
+     #[inline]
+-    pub(crate) fn uniform_state(&self) -> Option<BlockStateId> {
++    pub fn uniform_state(&self) -> Option<BlockStateId> {
+         self.storage.is_none().then(|| self.palette[0])
+     }
++    /// Direct read-only view of `(palette, counts, free_slots, packed_storage)`
++    /// for zero-unpack wire serialization when the palette has no unused slots.
++    #[inline]
++    pub fn raw_palette_parts(&self) -> (&[BlockStateId], &[u16], &[u32], Option<&PackedStorage>) {
++        (
++            &self.palette,
++            &self.counts,
++            &self.free,
++            self.storage.as_ref(),
++        )
++    }
+     pub fn set(&mut self, index: usize, state: BlockStateId) -> io::Result<BlockStateId> {
+         if index >= 4096 {
+             return Err(invalid("section index out of bounds"));
+diff --git a/horizon-world/src/collision.rs b/horizon-world/src/collision.rs
+index 2db87f9..d98ecfe 100644
+--- a/horizon-world/src/collision.rs
++++ b/horizon-world/src/collision.rs
+@@ -73,6 +73,12 @@ impl<'r> CachedCollisionRegistry<'r> {
+         Self::from_table(BlockTable::check(tag, registry, "collision")?)
+     }
+     pub fn from_table(table: BlockTable<'_, 'r>) -> io::Result<Self> {
++        Self::from_table_with_edges(table, true)
++    }
++    pub fn from_table_with_edges(
++        table: BlockTable<'_, 'r>,
++        include_outline_edges: bool,
++    ) -> io::Result<Self> {
+         let (tag, registry) = (table.tag(), table.registry());
+         if tag.get("DataVersion") != Some(&Tag::Int(DATA_VERSION)) {
+             return Err(invalid("collision DataVersion mismatch"));
+@@ -268,7 +274,7 @@ impl<'r> CachedCollisionRegistry<'r> {
+                         return Err(invalid("context shape reference outside shapes"));
+                     }
+                     ids[i] = Some(*id as usize);
+-                    if i < 4 {
++                    if include_outline_edges && i < 4 {
+                         outline_edges
+                             .entry(*id as usize)
+                             .or_insert_with(|| shapes[*id as usize].edges());
+diff --git a/horizon-world/src/registry.rs b/horizon-world/src/registry.rs
+index 5e0efe0..bdc9824 100644
+--- a/horizon-world/src/registry.rs
++++ b/horizon-world/src/registry.rs
+@@ -272,6 +272,140 @@ impl BlockRegistry {
+         self.defaults.get(name).copied()
+     }
+ 
++    /// Compact binary encoding of `(BlockRegistry, block_flags)` for `/mcp2p_worldgen.bin`.
++    pub(crate) fn encode_binary(&self, flags: &[(bool, bool)], out: &mut Vec<u8>) -> io::Result<()> {
++        if flags.len() != self.states.len() {
++            return Err(invalid("block_flags length mismatch"));
++        }
++        let mut table_ids: HashMap<&str, u32> = HashMap::new();
++        let mut table_vec: Vec<&str> = Vec::new();
++        for s in &self.states {
++            if !table_ids.contains_key(s.name.as_str()) {
++                let id = table_vec.len() as u32;
++                table_vec.push(s.name.as_str());
++                table_ids.insert(s.name.as_str(), id);
++            }
++            for (k, v) in &s.properties {
++                if !table_ids.contains_key(k.as_str()) {
++                    let id = table_vec.len() as u32;
++                    table_vec.push(k.as_str());
++                    table_ids.insert(k.as_str(), id);
++                }
++                if !table_ids.contains_key(v.as_str()) {
++                    let id = table_vec.len() as u32;
++                    table_vec.push(v.as_str());
++                    table_ids.insert(v.as_str(), id);
++                }
++            }
++        }
++        out.extend_from_slice(&(table_vec.len() as u32).to_le_bytes());
++        for s in &table_vec {
++            let b = s.as_bytes();
++            let len = u16::try_from(b.len()).map_err(|_| invalid("string too long"))?;
++            out.extend_from_slice(&len.to_le_bytes());
++            out.extend_from_slice(b);
++        }
++        out.extend_from_slice(&(self.states.len() as u32).to_le_bytes());
++        for (i, s) in self.states.iter().enumerate() {
++            let name_id = table_ids[s.name.as_str()];
++            out.extend_from_slice(&name_id.to_le_bytes());
++            let f = u8::from(flags[i].0) | (u8::from(flags[i].1) << 1);
++            out.push(f);
++            let pcount = u8::try_from(s.properties.len()).map_err(|_| invalid("too many props"))?;
++            out.push(pcount);
++            for (k, v) in &s.properties {
++                out.extend_from_slice(&table_ids[k.as_str()].to_le_bytes());
++                out.extend_from_slice(&table_ids[v.as_str()].to_le_bytes());
++            }
++        }
++        out.extend_from_slice(&(self.defaults.len() as u32).to_le_bytes());
++        for (name, id) in &self.defaults {
++            out.extend_from_slice(&table_ids[name.as_str()].to_le_bytes());
++            out.extend_from_slice(&id.0.to_le_bytes());
++        }
++        Ok(())
++    }
++
++    pub(crate) fn decode_binary(cur: &mut &[u8]) -> io::Result<(Self, Vec<(bool, bool)>)> {
++        let take = |cur: &mut &[u8], n: usize| -> io::Result<Vec<u8>> {
++            if cur.len() < n {
++                return Err(invalid("truncated binary BlockRegistry"));
++            }
++            let (head, tail) = cur.split_at(n);
++            *cur = tail;
++            Ok(head.to_vec())
++        };
++        let u32_le = |cur: &mut &[u8]| -> io::Result<u32> {
++            let b = take(cur, 4)?;
++            Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
++        };
++        let u16_le = |cur: &mut &[u8]| -> io::Result<u16> {
++            let b = take(cur, 2)?;
++            Ok(u16::from_le_bytes([b[0], b[1]]))
++        };
++        let str_count = u32_le(cur)? as usize;
++        if str_count > cur.len() / 2 {
++            return Err(invalid("truncated BlockRegistry string table"));
++        }
++        let mut strings = Vec::with_capacity(str_count);
++        for _ in 0..str_count {
++            let len = u16_le(cur)? as usize;
++            let bytes = take(cur, len)?;
++            let s = String::from_utf8(bytes).map_err(|e| invalid(e.to_string()))?;
++            strings.push(s);
++        }
++        let state_count = u32_le(cur)? as usize;
++        if state_count > cur.len() / 6 {
++            return Err(invalid("truncated BlockRegistry state table"));
++        }
++        let mut states = Vec::with_capacity(state_count);
++        let mut flags = Vec::with_capacity(state_count);
++        for _ in 0..state_count {
++            let name_id = u32_le(cur)? as usize;
++            let name = strings
++                .get(name_id)
++                .ok_or_else(|| invalid("bad state name idx"))?
++                .clone();
++            let fb = take(cur, 2)?;
++            let f = fb[0];
++            let pcount = fb[1] as usize;
++            if pcount > cur.len() / 8 {
++                return Err(invalid("truncated BlockRegistry state properties"));
++            }
++            flags.push(((f & 1) != 0, (f & 2) != 0));
++            let mut props = Vec::with_capacity(pcount);
++            for _ in 0..pcount {
++                let kid = u32_le(cur)? as usize;
++                let vid = u32_le(cur)? as usize;
++                let k = strings
++                    .get(kid)
++                    .ok_or_else(|| invalid("bad prop key idx"))?
++                    .clone();
++                let v = strings
++                    .get(vid)
++                    .ok_or_else(|| invalid("bad prop val idx"))?
++                    .clone();
++                props.push((k, v));
++            }
++            states.push(BlockState {
++                name,
++                properties: props.into_iter().collect(),
++            });
++        }
++        let def_count = u32_le(cur)? as usize;
++        let mut defaults = BTreeMap::new();
++        for _ in 0..def_count {
++            let name_id = u32_le(cur)? as usize;
++            let state_id = u32_le(cur)?;
++            let name = strings
++                .get(name_id)
++                .ok_or_else(|| invalid("bad default name idx"))?
++                .clone();
++            defaults.insert(name, i64::from(state_id));
++        }
++        Ok((Self::from_states(states, defaults)?, flags))
++    }
++
+     /// The values `property` takes on `block`, in `Property.getPossibleValues`
+     /// order. The state list is in `StateDefinition` order (properties sorted
+     /// by name, values in their own order), so a value's first appearance is
+diff --git a/horizon-world/src/worldgen/biome_chunk.rs b/horizon-world/src/worldgen/biome_chunk.rs
+index 7654e06..61997b7 100644
+--- a/horizon-world/src/worldgen/biome_chunk.rs
++++ b/horizon-world/src/worldgen/biome_chunk.rs
+@@ -53,6 +53,24 @@ impl<T: Clone> BiomeChunk<T> {
+     pub fn section(&self, index: usize) -> Option<&[T; 64]> {
+         self.sections.get(index)
+     }
++    /// Construct a `BiomeChunk` directly from its 4x4x4 quart sections.
++    pub fn from_sections(
++        position: ChunkPos,
++        min_y: i32,
++        height: i32,
++        sections: Vec<[T; 64]>,
++    ) -> Result<Self, HeightmapError> {
++        Heightmap::new(HeightmapType::WorldSurfaceWg, min_y, height)?;
++        if sections.len() != (height / 16) as usize {
++            return Err(HeightmapError::InvalidBounds);
++        }
++        Ok(Self {
++            position,
++            min_y,
++            height,
++            sections,
++        })
++    }
+     /// Vanilla clamps quart Y to the chunk and wraps X/Z to the local 4×4 grid.
+     /// The caller is responsible for selecting the chunk containing X/Z.
+     pub fn noise_biome(&self, quart: [i32; 3]) -> &T {
+diff --git a/horizon-world/src/worldgen/generator.rs b/horizon-world/src/worldgen/generator.rs
+index 968df28..76c1606 100644
+--- a/horizon-world/src/worldgen/generator.rs
++++ b/horizon-world/src/worldgen/generator.rs
+@@ -195,6 +195,9 @@ pub struct GeneratorData {
+     bound_block_tags: std::sync::OnceLock<super::block_feature::BoundBlockTags>,
+     pub(super) biome_tags: BTreeMap<String, Vec<String>>,
+     pub(super) feature_resources: Option<FeatureResources>,
++    /// Standalone block properties table loaded from a compact WASM worldgen bundle.
++    pub(super) wasm_block_properties:
++        Option<Arc<crate::block_properties::BlockPropertiesRegistry<'static>>>,
+     /// Templates, processor lists and per-state template transforms.
+     pub(super) structures: Option<Arc<super::structure::StructureResources>>,
+     pub(super) structure_resources: Option<StructureBundles>,
+@@ -333,6 +336,7 @@ pub(crate) fn quantize_parameter_report(json: &str) -> Result<String, GeneratorE
+     Ok(Value::Array(entries).to_string())
+ }
+ /// `load` on a thread of its own ("Worldgen loader").
++#[cfg(not(target_arch = "wasm32"))]
+ fn loading<T: Send + 'static>(
+     load: impl FnOnce() -> T + Send + 'static,
+ ) -> io::Result<std::thread::JoinHandle<T>> {
+@@ -341,11 +345,20 @@ fn loading<T: Send + 'static>(
+         .spawn(load)
+ }
+ /// A loading thread's result; its panic goes on in this thread.
++#[cfg(not(target_arch = "wasm32"))]
+ fn joined<T>(thread: std::thread::JoinHandle<T>) -> T {
+     thread
+         .join()
+         .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+ }
++#[cfg(target_arch = "wasm32")]
++fn loading<T: Send + 'static>(load: impl FnOnce() -> T + Send + 'static) -> io::Result<T> {
++    Ok(load())
++}
++#[cfg(target_arch = "wasm32")]
++fn joined<T>(val: T) -> T {
++    val
++}
+ impl GeneratorData {
+     /// Load a worldgen bundle directory. Required files are JSON objects mapping
+     /// resource identifiers to the resource's JSON text: `noises`, `densities`,
+@@ -561,6 +574,7 @@ impl GeneratorData {
+             block_tags,
+             biome_tags,
+             feature_resources,
++            wasm_block_properties: None,
+             ring_cache: Mutex::new(Vec::new()),
+             decorations: Mutex::new(Vec::new()),
+             old_chunk_facts: OnceLock::new(),
+@@ -776,6 +790,472 @@ impl GeneratorData {
+         };
+         FeatureBlockBindings::with_bound_tags(self.registry, self.integers.clone(), bound)
+     }
++    pub(super) fn block_properties(
++        &self,
++    ) -> Option<&crate::block_properties::BlockPropertiesRegistry<'static>> {
++        self.wasm_block_properties.as_deref().or_else(|| {
++            self.feature_resources
++                .as_ref()
++                .and_then(|r| r.blocks.as_ref())
++                .map(|b| &b.properties)
++        })
++    }
++    /// Encode a self-contained binary Overworld worldgen bundle (`HWGB` v1) for
++    /// `wasm32-unknown-unknown` browser workers (`mcp2p-wasm-node`).
++    pub fn encode_wasm_bundle(
++        &self,
++        dir: &Path,
++        gen_biome_to_net: &[u16],
++        net_biome_bits: u8,
++    ) -> Result<Vec<u8>, GeneratorError> {
++        fn put_str(out: &mut Vec<u8>, s: &str) {
++            out.extend_from_slice(&(s.len() as u32).to_le_bytes());
++            out.extend_from_slice(s.as_bytes());
++        }
++        fn put_bundle(out: &mut Vec<u8>, map: &BTreeMap<String, String>) {
++            out.extend_from_slice(&(map.len() as u32).to_le_bytes());
++            for (k, v) in map {
++                put_str(out, k);
++                put_str(out, v);
++            }
++        }
++        fn put_tags(out: &mut Vec<u8>, map: &BTreeMap<String, Vec<String>>) {
++            out.extend_from_slice(&(map.len() as u32).to_le_bytes());
++            for (k, vals) in map {
++                put_str(out, k);
++                out.extend_from_slice(&(vals.len() as u32).to_le_bytes());
++                for v in vals {
++                    put_str(out, v);
++                }
++            }
++        }
++        fn walk_nbt_files(
++            base: &Path,
++            cur: &Path,
++            out: &mut Vec<String>,
++        ) -> io::Result<()> {
++            if !cur.is_dir() {
++                return Ok(());
++            }
++            for entry in fs::read_dir(cur)? {
++                let path = entry?.path();
++                if path.is_dir() {
++                    walk_nbt_files(base, &path, out)?;
++                } else if path.extension().is_some_and(|e| e == "nbt")
++                    && let Ok(rel) = path.strip_prefix(base)
++                {
++                    let rel_str = rel
++                        .components()
++                        .map(|c| c.as_os_str().to_string_lossy().into_owned())
++                        .collect::<Vec<_>>()
++                        .join("/");
++                    out.push(rel_str);
++                }
++            }
++            Ok(())
++        }
++
++        let ov = WorldgenOverrides::default();
++        let conditions_raw = read_bundle(dir, &ov, "conditions")?;
++        let carvers_raw = read_bundle(dir, &ov, "carvers")?;
++        let biomes_map: BTreeMap<String, String> = self
++            .biome_names
++            .iter()
++            .zip(&self.biome_json)
++            .map(|(n, j)| (n.to_string(), j.clone()))
++            .collect();
++
++        let mut out = Vec::with_capacity(5 * 1024 * 1024);
++        out.extend_from_slice(b"HWGB");
++        out.extend_from_slice(&1u32.to_le_bytes());
++
++        let flags: Vec<(bool, bool)> = (0..self.registry.len())
++            .map(|i| {
++                let s = self.states.get(BlockStateId(i as u32));
++                (s.air, s.fluid)
++            })
++            .collect();
++        self.registry.encode_binary(&flags, &mut out)?;
++
++        if let Some(props) = self.block_properties() {
++            out.push(1);
++            props.encode_binary(&mut out);
++        } else {
++            out.push(0);
++        }
++
++        put_tags(&mut out, &self.block_tags);
++        put_tags(&mut out, &self.biome_tags);
++        put_bundle(&mut out, &self.noises);
++        put_bundle(&mut out, &self.densities);
++        put_bundle(&mut out, &self.rules);
++        put_bundle(&mut out, &conditions_raw);
++        put_bundle(&mut out, &self.settings);
++        put_bundle(&mut out, &self.presets);
++        put_bundle(&mut out, &self.world_presets);
++        put_bundle(&mut out, &carvers_raw);
++        put_bundle(&mut out, &biomes_map);
++
++        if let (Some(res), Some(bundles)) = (&self.structures, &self.structure_resources) {
++            out.push(1);
++            res.transforms.encode_binary(&mut out);
++            put_bundle(&mut out, &res.processor_lists);
++            put_bundle(&mut out, &bundles.structures);
++            put_bundle(&mut out, &bundles.sets);
++            put_bundle(&mut out, &bundles.pools);
++
++            let struct_dir = dir.join("structure");
++            let mut rel_files = match horizon_core::prepared_files::files_under(&struct_dir) {
++                Some(list) => list,
++                None => {
++                    let mut walked = Vec::new();
++                    walk_nbt_files(&struct_dir, &struct_dir, &mut walked)?;
++                    walked.sort();
++                    walked
++                }
++            };
++            rel_files.retain(|rel| rel.ends_with(".nbt"));
++            let mut templates = Vec::with_capacity(rel_files.len());
++            for rel in rel_files {
++                let Some(stem) = rel.strip_suffix(".nbt") else {
++                    continue;
++                };
++                let Some((ns, rest)) = stem.split_once('/') else {
++                    continue;
++                };
++                let file_path = struct_dir.join(&rel);
++                if let Ok(bytes) = horizon_core::prepared_files::read(&file_path) {
++                    templates.push((format!("{ns}:{rest}"), bytes));
++                }
++            }
++            out.extend_from_slice(&(templates.len() as u32).to_le_bytes());
++            for (id, bytes) in templates {
++                put_str(&mut out, &id);
++                out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
++                out.extend_from_slice(&bytes);
++            }
++        } else {
++            out.push(0);
++        }
++
++        out.push(net_biome_bits);
++        out.extend_from_slice(&(gen_biome_to_net.len() as u32).to_le_bytes());
++        for &net_id in gen_biome_to_net {
++            out.extend_from_slice(&net_id.to_le_bytes());
++        }
++
++        let blocks_dir = dir.join("blocks");
++        if let Some(feat) = &self.feature_resources
++            && blocks_dir.join("block-properties.nbt").is_file()
++        {
++            out.push(1);
++            put_bundle(&mut out, &feat.features);
++            put_bundle(&mut out, &feat.placed);
++            put_bundle(&mut out, &feat.feature_tags);
++            put_bundle(&mut out, &feat.state_providers);
++            put_tags(&mut out, &feat.fluid_tags);
++            for fname in [
++                "block-properties.nbt",
++                "cached-collision.nbt",
++                "cached-support.nbt",
++                "survival-rules.json",
++                "survival-extra-definitions.json",
++                "placement-definitions.json",
++            ] {
++                let bytes = horizon_core::prepared_files::read(&blocks_dir.join(fname))
++                    .or_else(|_| fs::read(blocks_dir.join(fname)))?;
++                out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
++                out.extend_from_slice(&bytes);
++            }
++        } else {
++            out.push(0);
++        }
++        Ok(out)
++    }
++
++    /// Decode a self-contained binary Overworld worldgen bundle (`HWGB` v1)
++    /// without filesystem or thread dependencies.
++    pub fn from_wasm_bundle(
++        bytes: &[u8],
++    ) -> Result<(Arc<Self>, Vec<u16>, u8), GeneratorError> {
++        fn take<'a>(cur: &mut &'a [u8], n: usize) -> Result<&'a [u8], GeneratorError> {
++            if cur.len() < n {
++                return Err(resource("truncated HWGB worldgen bundle"));
++            }
++            let (head, tail) = cur.split_at(n);
++            *cur = tail;
++            Ok(head)
++        }
++        fn get_u32(cur: &mut &[u8]) -> Result<u32, GeneratorError> {
++            Ok(u32::from_le_bytes(take(cur, 4)?.try_into().unwrap()))
++        }
++        fn get_str(cur: &mut &[u8]) -> Result<String, GeneratorError> {
++            let len = get_u32(cur)? as usize;
++            std::str::from_utf8(take(cur, len)?)
++                .map(str::to_owned)
++                .map_err(|e| resource(format!("invalid UTF-8 in HWGB bundle: {e}")))
++        }
++        fn get_bundle(cur: &mut &[u8]) -> Result<BTreeMap<String, String>, GeneratorError> {
++            let count = get_u32(cur)? as usize;
++            if count > cur.len() / 8 {
++                return Err(resource("truncated HWGB bundle map"));
++            }
++            let mut map = BTreeMap::new();
++            for _ in 0..count {
++                let k = get_str(cur)?;
++                let v = get_str(cur)?;
++                map.insert(k, v);
++            }
++            Ok(map)
++        }
++        fn get_tags(cur: &mut &[u8]) -> Result<BTreeMap<String, Vec<String>>, GeneratorError> {
++            let count = get_u32(cur)? as usize;
++            if count > cur.len() / 8 {
++                return Err(resource("truncated HWGB tag map"));
++            }
++            let mut map = BTreeMap::new();
++            for _ in 0..count {
++                let k = get_str(cur)?;
++                let vcount = get_u32(cur)? as usize;
++                if vcount > cur.len() / 4 {
++                    return Err(resource("truncated HWGB tag entries"));
++                }
++                let mut vals = Vec::with_capacity(vcount);
++                for _ in 0..vcount {
++                    vals.push(get_str(cur)?);
++                }
++                map.insert(k, vals);
++            }
++            Ok(map)
++        }
++
++        let mut cur = bytes;
++        if take(&mut cur, 4)? != b"HWGB" {
++            return Err(resource("invalid HWGB magic"));
++        }
++        if get_u32(&mut cur)? != 1 {
++            return Err(resource("unsupported HWGB version"));
++        }
++
++        let reg_start = cur;
++        let (decoded_reg, flags) = BlockRegistry::decode_binary(&mut cur)
++            .map_err(|e| resource(format!("registry decode: {e}")))?;
++        let reg_bytes_len = reg_start.len() - cur.len();
++        let reg_hash: [u8; 32] = {
++            use sha2::{Digest, Sha256};
++            Sha256::digest(&reg_start[..reg_bytes_len]).into()
++        };
++        // Deduplicate leaked `&'static BlockRegistry` by exact content hash so repeated
++        // bundle initializations / reloads never leak additional registries.
++        let registry: &'static BlockRegistry = {
++            static REGISTRY_CACHE: std::sync::OnceLock<
++                std::sync::Mutex<HashMap<[u8; 32], &'static BlockRegistry>>,
++            > = std::sync::OnceLock::new();
++            let cache = REGISTRY_CACHE.get_or_init(|| std::sync::Mutex::new(HashMap::new()));
++            let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
++            if let Some(&existing) = guard.get(&reg_hash) {
++                drop(decoded_reg);
++                existing
++            } else {
++                let leaked: &'static BlockRegistry = Box::leak(Box::new(decoded_reg));
++                guard.insert(reg_hash, leaked);
++                leaked
++            }
++        };
++
++        let wasm_block_properties = if take(&mut cur, 1)?[0] != 0 {
++            Some(Arc::new(
++                crate::block_properties::BlockPropertiesRegistry::decode_binary(
++                    registry, &mut cur,
++                )
++                .map_err(|e| resource(format!("block properties decode: {e}")))?,
++            ))
++        } else {
++            None
++        };
++
++        let block_tags = get_tags(&mut cur)?;
++        let biome_tags = get_tags(&mut cur)?;
++        let noises = get_bundle(&mut cur)?;
++        let densities = get_bundle(&mut cur)?;
++        let rules = get_bundle(&mut cur)?;
++        let conditions_raw = get_bundle(&mut cur)?;
++        let settings = get_bundle(&mut cur)?;
++        let presets = get_bundle(&mut cur)?;
++        let world_presets = get_bundle(&mut cur)?;
++        let carvers_raw = get_bundle(&mut cur)?;
++        let biomes = get_bundle(&mut cur)?;
++
++        let (structures, structure_resources) = if take(&mut cur, 1)?[0] != 0 {
++            let transforms = super::structure::StateTransforms::decode_binary(&mut cur, registry.len())?;
++            let processor_lists = get_bundle(&mut cur)?;
++            let structures_map = get_bundle(&mut cur)?;
++            let sets_map = get_bundle(&mut cur)?;
++            let pools_map = get_bundle(&mut cur)?;
++            let tcount = get_u32(&mut cur)? as usize;
++            if tcount > cur.len() / 8 {
++                return Err(resource("truncated HWGB structure template list"));
++            }
++            let mut pack_templates = BTreeMap::new();
++            for _ in 0..tcount {
++                let id = get_str(&mut cur)?;
++                let blen = get_u32(&mut cur)? as usize;
++                let raw = take(&mut cur, blen)?;
++                pack_templates.insert(id, Arc::<[u8]>::from(raw));
++            }
++            let res = Arc::new(
++                super::structure::StructureResources::new(
++                    registry,
++                    transforms,
++                    Path::new(""),
++                    processor_lists,
++                    &block_tags,
++                )
++                .with_pack_templates(pack_templates),
++            );
++            let bundles = StructureBundles {
++                structures: structures_map,
++                sets: sets_map,
++                pools: pools_map,
++            };
++            (Some(res), Some(bundles))
++        } else {
++            (None, None)
++        };
++
++        let net_biome_bits = take(&mut cur, 1)?[0];
++        let bmap_len = get_u32(&mut cur)? as usize;
++        if bmap_len > cur.len() / 2 {
++            return Err(resource("truncated HWGB biome map"));
++        }
++        let mut gen_biome_to_net = Vec::with_capacity(bmap_len);
++        for _ in 0..bmap_len {
++            gen_biome_to_net.push(u16::from_le_bytes(take(&mut cur, 2)?.try_into().unwrap()));
++        }
++
++        let feature_resources = if !cur.is_empty() && take(&mut cur, 1)?[0] != 0 {
++            let features = get_bundle(&mut cur)?;
++            let placed = get_bundle(&mut cur)?;
++            let feature_tags = get_bundle(&mut cur)?;
++            let state_providers = get_bundle(&mut cur)?;
++            let fluid_tags = get_tags(&mut cur)?;
++            let mut raw_files = Vec::with_capacity(6);
++            for _ in 0..6 {
++                let len = get_u32(&mut cur)? as usize;
++                raw_files.push(take(&mut cur, len)?);
++            }
++            let blocks = super::generator_blocks::BlockBehavior::from_bytes(
++                raw_files[0],
++                raw_files[1],
++                raw_files[2],
++                raw_files[3],
++                raw_files[4],
++                raw_files[5],
++                registry,
++                &block_tags,
++                &fluid_tags,
++            )?;
++            Some(FeatureResources {
++                features,
++                placed,
++                feature_tags,
++                fluid_tags,
++                state_providers,
++                blocks,
++            })
++        } else {
++            None
++        };
++
++        let tag_set = |name: &str| -> Result<BTreeSet<&str>, GeneratorError> {
++            Ok(block_tags
++                .get(name)
++                .ok_or_else(|| resource(format!("missing block tag {name}")))?
++                .iter()
++                .map(String::as_str)
++                .collect())
++        };
++        let motion = tag_set("minecraft:blocks_motion_in_heightmap")?;
++        let no_leaves = tag_set("minecraft:blocks_motion_in_heightmap_no_leaves")?;
++        let states = (0..registry.len())
++            .map(|i| {
++                let state = registry.state(BlockStateId(i as u32)).unwrap();
++                GenBlockState {
++                    air: flags[i].0,
++                    air_block: state.name == "minecraft:air",
++                    fluid: flags[i].1,
++                    motion: motion.contains(state.name.as_str()),
++                    no_leaves: no_leaves.contains(state.name.as_str()),
++                }
++            })
++            .collect::<Vec<_>>();
++        let integers = super::block_feature::integer_properties(registry);
++        let biome_set = biomes.keys().cloned().collect::<BTreeSet<_>>();
++        let conditions = MaterialConditionRegistry::from_json_with_biome_tags(
++            &conditions_raw,
++            &biome_set,
++            &biome_tags,
++        )?;
++        let source_catalog =
++            BiomeSourceCatalog::new(&biome_set, &biome_tags, &presets.keys().cloned().collect())?;
++        let carvers = CarverCatalog::from_json(&carvers_raw)?;
++        let mut biome_names = Vec::new();
++        let mut biome_ids = BTreeMap::new();
++        let mut biome_json = Vec::new();
++        let mut temperatures = Vec::new();
++        let mut biome_carvers = Vec::new();
++        for (name, json) in &biomes {
++            biome_ids.insert(name.clone(), BiomeId(biome_names.len() as u32));
++            biome_names.push(Arc::<str>::from(name.as_str()));
++            temperatures.push(BiomeTemperatureSettings::from_json(json)?);
++            let value: Value = serde_json::from_str(json)?;
++            biome_carvers.push(carvers.decode_set(&value["carvers"].to_string())?);
++            biome_json.push(json.clone());
++        }
++        let carving_blocks = CarvingBlocks::from_registry(
++            registry,
++            &tag_set("minecraft:uncarvable")?
++                .into_iter()
++                .map(str::to_owned)
++                .collect(),
++        )
++        .map_err(|e| resource(format!("carving blocks: {e}")))?;
++
++        let data = Arc::new(Self {
++            behaviours: None,
++            structure_resources,
++            structures,
++            registry,
++            states: GenBlockStates(states.into()),
++            integers,
++            noises,
++            densities,
++            rules,
++            settings,
++            world_presets,
++            dimensions: BTreeMap::new(),
++            dimension_types: BTreeMap::new(),
++            warnings: Vec::new(),
++            presets,
++            conditions,
++            source_catalog,
++            biome_names,
++            biome_ids,
++            biome_json,
++            temperatures,
++            biome_carvers,
++            carving_blocks,
++            block_tags,
++            biome_tags,
++            feature_resources,
++            wasm_block_properties,
++            ring_cache: Mutex::new(Vec::new()),
++            decorations: Mutex::new(Vec::new()),
++            old_chunk_facts: OnceLock::new(),
++            bound_block_tags: std::sync::OnceLock::new(),
++        });
++        Ok((data, gen_biome_to_net, net_biome_bits))
++    }
+ }
+ 
+ /// A generated chunk with its quart biomes. Blocks and heightmaps live in
+@@ -783,6 +1263,7 @@ impl GeneratorData {
+ /// WORLD_SURFACE(_WG), OCEAN_FLOOR(_WG) and MOTION_BLOCKING(_NO_LEAVES)
+ /// heightmaps primed. Fluid positions scheduled for postprocessing are kept in
+ /// `terrain.postprocessing()`.
++#[derive(Clone)]
+ pub struct ProtoChunk {
+     pub terrain: TerrainChunk<'static, GenBlockStates>,
+     biomes: BiomeChunk<BiomeId>,
+@@ -897,6 +1378,70 @@ impl ProtoChunk {
+             .and_then(|map| map.first_available(x & 15, z & 15).ok())
+             .unwrap_or(self.terrain.min_y())
+     }
++    /// Reconstruct an undecorated `TERRAIN`-stage `ProtoChunk` from unpacked
++    /// section block states, quart biome sections, `WorldSurfaceWg` / `OceanFloorWg`
++    /// heightmap words, per-section postprocessing marks, and structure references/starts.
++    #[allow(clippy::too_many_arguments)]
++    pub fn from_reconstructed_parts(
++        pos: ChunkPos,
++        min_y: i32,
++        height: i32,
++        data: Arc<GeneratorData>,
++        section_states: &[[u32; 4096]],
++        biome_sections: Vec<[BiomeId; 64]>,
++        world_surface_wg: &[u64],
++        ocean_floor_wg: &[u64],
++        postprocessing: Vec<Vec<u16>>,
++        structure_starts: Vec<Arc<super::structure::start::StructureStart>>,
++        own_starts: Arc<Vec<Arc<super::structure::start::StructureStart>>>,
++    ) -> Result<Self, GeneratorError> {
++        let mut chunk = TerrainChunk::new(
++            pos,
++            min_y,
++            height,
++            data.registry,
++            data.states.clone(),
++        )
++        .map_err(stage("reconstruct terrain"))?;
++        if section_states.len() != (height >> 4) as usize {
++            return Err(resource("reconstructed section count mismatch"));
++        }
++        for (sec, states) in section_states.iter().enumerate() {
++            chunk
++                .set_section(sec, states)
++                .map_err(stage("reconstruct section"))?;
++        }
++        chunk
++            .set_heightmap_words(HeightmapType::WorldSurfaceWg, world_surface_wg)
++            .map_err(stage("reconstruct WorldSurfaceWg"))?;
++        chunk
++            .set_heightmap_words(HeightmapType::OceanFloorWg, ocean_floor_wg)
++            .map_err(stage("reconstruct OceanFloorWg"))?;
++        chunk
++            .prime_heightmaps(&[
++                HeightmapType::MotionBlocking,
++                HeightmapType::MotionBlockingNoLeaves,
++                HeightmapType::OceanFloor,
++                HeightmapType::WorldSurface,
++            ])
++            .map_err(stage("reconstruct heightmaps"))?;
++        chunk.set_postprocessing(postprocessing);
++        chunk.set_generation_stage(PreLightChunkStage::Terrain);
++        let biomes = BiomeChunk::from_sections(pos, min_y, height, biome_sections)
++            .map_err(stage("reconstruct biomes"))?;
++        Ok(Self {
++            terrain: chunk,
++            biomes,
++            data,
++            decorated: false,
++            block_entities: Vec::new(),
++            structure_starts,
++            own_starts,
++            entities: Vec::new(),
++            features: true,
++            full: false,
++        })
++    }
+ }
+ 
+ /// Per-noise-settings values resolved from the dimension's generator JSON.
+@@ -1048,6 +1593,27 @@ where
+     R::Positional: Clone + Send + Sync,
+ {
+     fn new(
++        data: Arc<GeneratorData>,
++        seed: i64,
++        random: R,
++        generator: &Value,
++        settings_json: &Value,
++        with_structures: bool,
++        level: Option<(i32, i32)>,
++    ) -> Result<Self, GeneratorError> {
++        Self::new_with_spawn(
++            data,
++            seed,
++            random,
++            generator,
++            settings_json,
++            with_structures,
++            level,
++            None,
++        )
++    }
++
++    fn new_with_spawn(
+         data: Arc<GeneratorData>,
+         seed: i64,
+         mut random: R,
+@@ -1055,6 +1621,7 @@ where
+         settings_json: &Value,
+         with_structures: bool,
+         level: Option<(i32, i32)>,
++        known_spawn: Option<[i32; 2]>,
+     ) -> Result<Self, GeneratorError> {
+         let registry = data.registry;
+         let noise = &settings_json["noise"];
+@@ -1243,7 +1810,13 @@ where
+             spawn_target,
+             old_world: std::sync::OnceLock::new(),
+             debug_density,
+-            spawn_position: std::sync::OnceLock::new(),
++            spawn_position: {
++                let lock = std::sync::OnceLock::new();
++                if let Some(pos) = known_spawn {
++                    let _ = lock.set(pos);
++                }
++                lock
++            },
+             flat: None,
+             dimension: "minecraft:overworld".to_owned(),
+         };
+@@ -1551,7 +2124,7 @@ where
+             self.settings.noise_height,
+             self.settings.sea_level,
+         );
+-        let mut clock = std::time::Instant::now();
++        let mut clock = clock_now();
+         let mut neighbors = Vec::with_capacity(9);
+         // The biome ids present, as a bitset: ascending like a sorted set. The
+         // registry's ordinary ids fit in the stack array; retain a spill only
+@@ -2458,12 +3031,29 @@ impl<R: RandomSource> MaterialSurfaceQueries for SurfaceQueries<'_, '_, R> {
+     }
+ }
+ 
+-fn lap(clock: &mut std::time::Instant) -> std::time::Duration {
++#[cfg(not(target_arch = "wasm32"))]
++type Clock = std::time::Instant;
++#[cfg(not(target_arch = "wasm32"))]
++fn clock_now() -> Clock {
++    std::time::Instant::now()
++}
++#[cfg(not(target_arch = "wasm32"))]
++fn lap(clock: &mut Clock) -> std::time::Duration {
+     let now = std::time::Instant::now();
+     let elapsed = now - *clock;
+     *clock = now;
+     elapsed
+ }
++#[cfg(target_arch = "wasm32")]
++struct Clock;
++#[cfg(target_arch = "wasm32")]
++fn clock_now() -> Clock {
++    Clock
++}
++#[cfg(target_arch = "wasm32")]
++fn lap(_clock: &mut Clock) -> std::time::Duration {
++    std::time::Duration::ZERO
++}
+ /// Cumulative wall time spent by one worker in each proto-chunk stage.
+ #[derive(Clone, Copy, Debug, Default)]
+ pub struct StageTimings {
+@@ -2540,6 +3130,8 @@ trait SeededPipeline: Send + Sync {
+     }
+     /// Empty the caches that only spare work ([`OverworldGenerator::release_caches`]).
+     fn release_caches(&self) {}
++    /// Empty the structure start cache when zero chunks/players are resident.
++    fn release_idle_starts(&self) {}
+     /// The exact `end_island_decorated` origins in a chunk, without terrain.
+     fn end_island_origins(&self, chunk: ChunkPos) -> Vec<[i32; 3]>;
+     fn sea_level(&self) -> i32;
+@@ -2564,6 +3156,15 @@ trait SeededPipeline: Send + Sync {
+         side: usize,
+         approximate: bool,
+     ) -> Result<Vec<LodColumn>, GeneratorError>;
++    fn minimap_tile_heights_biomes(
++        &self,
++        worker: &mut WorkerState,
++        cx: i32,
++        cz: i32,
++        gen_to_net: &[u16],
++        sea_fallback_u8: u8,
++        out: &mut [u8; 512],
++    ) -> Result<(), GeneratorError>;
+     fn structure_starts(
+         &self,
+         worker: &mut WorkerState,
+@@ -2609,6 +3210,9 @@ trait SeededPipeline: Send + Sync {
+     ) -> Option<(String, [i32; 3])>;
+     /// The chunks an older version generated, for `Blender.of`.
+     fn set_old_world(&self, world: Arc<dyn super::blending::OldWorld>);
++    fn has_old_blending_at(&self, _pos: ChunkPos) -> bool {
++        false
++    }
+     /// `NoiseBasedChunkGenerator.addDebugScreenInfo`.
+     fn debug_density_line(&self, feet: [i32; 3]) -> Option<String>;
+     fn find_closest_biome(
+@@ -2623,6 +3227,15 @@ trait SeededPipeline: Send + Sync {
+         worker: &mut WorkerState,
+         query: &JigsawQuery<'_>,
+     ) -> Option<JigsawPieces>;
++    fn references_and_starts(
++        &self,
++        worker: &mut WorkerState,
++        pos: ChunkPos,
++    ) -> (
++        Vec<Arc<super::structure::start::StructureStart>>,
++        Starts,
++    );
++    fn preview_structures_in_chunk(&self, proto: &mut ProtoChunk) -> Vec<(u32, BlockStateId)>;
+ }
+ impl<R: RandomSource + 'static> SeededPipeline for Pipeline<R>
+ where
+@@ -2668,6 +3281,11 @@ where
+         let carvers = std::mem::take(&mut *self.carver_cache.lock().unwrap());
+         drop((biomes, carvers));
+     }
++    fn release_idle_starts(&self) {
++        if let Some(structures) = &self.structures {
++            structures.clear_starts();
++        }
++    }
+     fn cache_census(&self) -> CacheCensus {
+         let biomes = self.biome_cache.lock().unwrap();
+         let (start_chunks, start_lists) = self
+@@ -2830,6 +3448,12 @@ where
+     fn set_old_world(&self, world: Arc<dyn super::blending::OldWorld>) {
+         let _ = self.old_world.set(world);
+     }
++    fn has_old_blending_at(&self, pos: ChunkPos) -> bool {
++        let Some(world) = self.old_world.get() else {
++            return false;
++        };
++        world.old_biomes(pos.x, pos.z).is_some() || !self.blender_at(pos).is_empty()
++    }
+     /// `NoiseBasedChunkGenerator.addDebugScreenInfo`: the labelled values of
+     /// the settings' `debug_functions` at `feet`, three decimals each.
+     fn debug_density_line(&self, feet: [i32; 3]) -> Option<String> {
+@@ -3308,6 +3932,172 @@ where
+         }
+         Ok(result)
+     }
++    fn minimap_tile_heights_biomes(
++        &self,
++        worker: &mut WorkerState,
++        cx: i32,
++        cz: i32,
++        gen_to_net: &[u16],
++        sea_fallback_u8: u8,
++        out: &mut [u8; 512],
++    ) -> Result<(), GeneratorError> {
++        let x = cx * 16;
++        let z = cz * 16;
++        let min_y = self.settings.level_min_y;
++        if self.flat.is_some() {
++            for dz in 0..16usize {
++                for dx in 0..16usize {
++                    let idx = dz * 16 + dx;
++                    if let Some(s) = SeededPipeline::surface_sample(
++                        self,
++                        worker,
++                        x + dx as i32,
++                        z + dz as i32,
++                        None,
++                    ) {
++                        out[idx] = (s.height - 1 - min_y).clamp(0, 255) as u8;
++                        out[256 + idx] = gen_to_net
++                            .get(s.biome.0 as usize)
++                            .copied()
++                            .unwrap_or(0)
++                            .min(255) as u8;
++                    } else {
++                        out[idx] = sea_fallback_u8;
++                        out[256 + idx] = 0;
++                    }
++                }
++            }
++            return Ok(());
++        }
++
++        let mut context = SamplerContext::sparse().with_planes();
++        let (min, height) = (self.settings.noise_min_y, self.settings.noise_height);
++        const STEP_XZ: i32 = 4;
++        const STEP_Y: i32 = 8;
++        const NX: i32 = 5;
++        const NZ: i32 = 5;
++        const COARSE: i32 = 64;
++
++        let final_density = self.router.get(RouterField::FinalDensity);
++        let coarse_layers = (height + COARSE - 1) / COARSE + 1;
++        let coarse = DensityVolume::new(
++            [NX, coarse_layers, NZ],
++            [x, min, z],
++            [STEP_XZ, COARSE, STEP_XZ],
++        )
++        .map_err(stage("far density"))?;
++        let mut coarse_densities = [0.0f32; 5 * 8 * 5];
++        let coarse_slice = &mut coarse_densities[..coarse.size()];
++        final_density
++            .sample_volume(&mut context, coarse_slice, coarse)
++            .map_err(stage("far density"))?;
++
++        let (mut lowest, mut highest) = (i32::MAX, i32::MIN);
++        for iz in 0..NZ as usize {
++            for ix in 0..NX as usize {
++                let solid = (0..coarse_layers as usize)
++                    .rev()
++                    .find(|&iy| coarse_slice[coarse.index([ix, iy, iz]).unwrap()] > 0.0);
++                if let Some(iy) = solid {
++                    let y = min + iy as i32 * COARSE;
++                    lowest = lowest.min(y - COARSE);
++                    highest = highest.max(y + 2 * COARSE);
++                }
++            }
++        }
++        let (band_min, band_max) = if lowest > highest {
++            (min, min + height)
++        } else {
++            let lowest = lowest.max(min);
++            (
++                min + (lowest - min) / STEP_Y * STEP_Y,
++                highest
++                    .max(self.settings.sea_level + COARSE)
++                    .min(min + height),
++            )
++        };
++
++        let ny = ((band_max - band_min + STEP_Y - 1) / STEP_Y + 1).max(2);
++        let volume = DensityVolume::new([NX, ny, NZ], [x, band_min, z], [STEP_XZ, STEP_Y, STEP_XZ])
++            .map_err(stage("far density"))?;
++        let mut densities = vec![0.0f32; volume.size()];
++        final_density
++            .sample_volume(&mut context, &mut densities, volume)
++            .map_err(stage("far density"))?;
++
++        let ny_u = ny as usize;
++        let mut profile = vec![0.0f32; ny_u];
++        let mut resolver = self.source.resolver(
++            &self.climate,
++            self.router.get(RouterField::Erosion).as_ref(),
++        );
++        let mut biome_memo = BiomeMemo {
++            biomes: HashMap::with_capacity(24),
++            cell: 4,
++        };
++
++        for dz in 0..16usize {
++            let iz = dz >> 2;
++            let tz = (dz & 3) as f32 * 0.25;
++            let wz = z + dz as i32;
++            for dx in 0..16usize {
++                let ix = dx >> 2;
++                let tx = (dx & 3) as f32 * 0.25;
++                let wx = x + dx as i32;
++                for (iy, dst) in profile.iter_mut().enumerate() {
++                    let c00 = densities[volume.index([ix, iy, iz]).unwrap()];
++                    let c10 = densities[volume.index([ix + 1, iy, iz]).unwrap()];
++                    let c01 = densities[volume.index([ix, iy, iz + 1]).unwrap()];
++                    let c11 = densities[volume.index([ix + 1, iy, iz + 1]).unwrap()];
++                    let a = c00 + (c10 - c00) * tx;
++                    let b = c01 + (c11 - c01) * tx;
++                    *dst = a + (b - a) * tz;
++                }
++
++                let mut solid_y: Option<i32> = None;
++                'cell_scan: for iy in (0..(ny_u - 1)).rev() {
++                    let d0 = profile[iy];
++                    let d1 = profile[iy + 1];
++                    if d0 <= 0.0 && d1 <= 0.0 {
++                        continue;
++                    }
++                    let base_y = band_min + (iy as i32) * STEP_Y;
++                    let slope = (d1 - d0) * (1.0 / STEP_Y as f32);
++                    for k in (0..STEP_Y).rev() {
++                        if d0 + slope * (k as f32) > 0.0 {
++                            solid_y = Some(base_y + k);
++                            break 'cell_scan;
++                        }
++                    }
++                }
++                if solid_y.is_none() && band_min > min {
++                    solid_y = Some(band_min - 1);
++                }
++
++                let col_idx = dz * 16 + dx;
++                if let Some(sy) = solid_y {
++                    out[col_idx] = (sy - min_y).clamp(0, 255) as u8;
++                    let biome = memo_biome(
++                        &self.data,
++                        &mut resolver,
++                        &mut worker.biome_context,
++                        &mut biome_memo,
++                        self.zoom.quart_at_block(BlockPos::new(wx, sy, wz)),
++                    )
++                    .unwrap_or(BiomeId(0));
++                    out[256 + col_idx] = gen_to_net
++                        .get(biome.0 as usize)
++                        .copied()
++                        .unwrap_or(0)
++                        .min(255) as u8;
++                } else {
++                    out[col_idx] = sea_fallback_u8;
++                    out[256 + col_idx] = 0;
++                }
++            }
++        }
++        Ok(())
++    }
+     fn noise_biomes(&self, worker: &mut WorkerState, quarts: &[[i32; 3]]) -> Vec<Option<String>> {
+         let mut resolver = self.source.resolver(
+             &self.climate,
+@@ -3366,6 +4156,454 @@ where
+             resources: structures.resources.clone(),
+         })
+     }
++    fn references_and_starts(
++        &self,
++        worker: &mut WorkerState,
++        pos: ChunkPos,
++    ) -> (
++        Vec<Arc<super::structure::start::StructureStart>>,
++        Starts,
++    ) {
++        match &self.structures {
++            Some(structures) => {
++                let mut queries = StructureQueries {
++                    pipeline: self,
++                    worker,
++                    valid: BTreeSet::new(),
++                };
++                (
++                    structures.references(&mut queries, pos),
++                    structures.starts_at(&mut queries, pos),
++                )
++            }
++            None => (Vec::new(), Starts::default()),
++        }
++    }
++    fn preview_structures_in_chunk(&self, proto: &mut ProtoChunk) -> Vec<(u32, BlockStateId)> {
++        let Some(structures) = &self.structures else {
++            return Vec::new();
++        };
++        if proto.structure_starts.is_empty() {
++            return Vec::new();
++        }
++        let pos = proto.position();
++        let (min_y, height) = (self.settings.level_min_y, self.settings.level_height);
++        let chunk_box = super::structure::BoundingBox::new(
++            [pos.x * 16, min_y + 1, pos.z * 16],
++            [pos.x * 16 + 15, min_y + height - 1, pos.z * 16 + 15],
++        );
++        let starts = proto.structure_starts.clone();
++        let air = self
++            .data
++            .registry
++            .default_state("minecraft:air")
++            .unwrap_or(BlockStateId(0));
++        let bedrock = self.data.registry.default_state("minecraft:bedrock");
++        let water = self.data.registry.default_state("minecraft:water");
++        let lava = self.data.registry.default_state("minecraft:lava");
++        let fluids = crate::fluid::FluidStateTable::new(self.data.registry).ok();
++        let solid_render = PreviewSolidRender {
++            data: &self.data,
++        };
++        let mut world = SingleChunkPreviewWorld {
++            terrain: &mut proto.terrain,
++            biomes: &proto.biomes,
++            data: &self.data,
++            resources: &structures.resources,
++            pos,
++            min_y,
++            height,
++            sea_level: self.settings.sea_level,
++            seed: self.seed,
++            generation: self.generation(),
++            region_random: self.region_random_at(pos),
++            air,
++            bedrock,
++            water,
++            lava,
++            fluids,
++            seen: std::collections::HashSet::new(),
++            reverts: Vec::new(),
++        };
++        let mut random = horizon_core::random::WorldgenRandom::new(XoroshiroRandom::new(0));
++        let decoration_seed = random.set_decoration_seed(self.seed, pos.x * 16, pos.z * 16);
++        for (step, in_step) in structures.by_step.iter().enumerate() {
++            for (index, &structure) in in_step.iter().enumerate() {
++                random.set_feature_seed(decoration_seed, index as i32, step as i32);
++                for start in starts.iter().filter(|s| s.structure == structure) {
++                    let mut no_feature =
++                        |_: &mut SingleChunkPreviewWorld<'_, R>,
++                         _: &mut horizon_core::random::WorldgenRandom<XoroshiroRandom>,
++                         _: &str,
++                         _: [i32; 3]| Ok(false);
++                    let _ = super::structure::start::place_in_chunk(
++                        start,
++                        &mut world,
++                        &structures.resources,
++                        &solid_render,
++                        &mut random,
++                        chunk_box,
++                        &mut no_feature,
++                    );
++                }
++            }
++        }
++        world.reverts
++    }
++}
++
++struct PreviewSolidRender<'a> {
++    data: &'a GeneratorData,
++}
++impl super::structure::legacy::SolidRender for PreviewSolidRender<'_> {
++    fn solid_render(&self, state: BlockStateId) -> bool {
++        if let Some(props) = self.data.block_properties() {
++            props
++                .property(state, crate::block_properties::BlockProperty::SolidRender)
++                .unwrap_or(false)
++        } else {
++            self.data.states.get(state).blocks_motion_in_heightmap_no_leaves()
++        }
++    }
++}
++
++struct SingleChunkPreviewWorld<'a, R: RandomSource> {
++    terrain: &'a mut TerrainChunk<'static, GenBlockStates>,
++    biomes: &'a BiomeChunk<BiomeId>,
++    data: &'a GeneratorData,
++    resources: &'a super::structure::StructureResources,
++    pos: ChunkPos,
++    min_y: i32,
++    height: i32,
++    sea_level: i32,
++    seed: i64,
++    generation: WorldGenerationContext,
++    region_random: R,
++    air: BlockStateId,
++    bedrock: Option<BlockStateId>,
++    water: Option<BlockStateId>,
++    lava: Option<BlockStateId>,
++    fluids: Option<crate::fluid::FluidStateTable>,
++    seen: std::collections::HashSet<u32>,
++    reverts: Vec<(u32, BlockStateId)>,
++}
++impl<R: RandomSource> SingleChunkPreviewWorld<'_, R> {
++    fn read_cell(&self, p: [i32; 3]) -> BlockStateId {
++        if p[1] < self.min_y || p[1] >= self.min_y + self.height {
++            return self.air;
++        }
++        let cx = p[0].clamp(self.pos.x * 16, self.pos.x * 16 + 15);
++        let cz = p[2].clamp(self.pos.z * 16, self.pos.z * 16 + 15);
++        self.terrain.block(cx, p[1], cz)
++    }
++    fn write_cell(
++        &mut self,
++        p: [i32; 3],
++        state: BlockStateId,
++    ) -> Result<bool, super::placement::PlacementQueryError> {
++        if (p[0] >> 4) != self.pos.x
++            || (p[2] >> 4) != self.pos.z
++            || p[1] < self.min_y
++            || p[1] >= self.min_y + self.height
++        {
++            return Ok(false);
++        }
++        let old = self.terrain.block(p[0], p[1], p[2]);
++        if old == state {
++            return Ok(false);
++        }
++        let sec = ((p[1] - self.min_y) >> 4) as u32;
++        let ly = ((p[1] - self.min_y) & 15) as u32;
++        let lz = (p[2] & 15) as u32;
++        let lx = (p[0] & 15) as u32;
++        let cell_idx = (sec << 12) | (ly << 8) | (lz << 4) | lx;
++        if self.seen.insert(cell_idx) {
++            self.reverts.push((cell_idx, old));
++        }
++        self.terrain
++            .set_block_raw(p[0], p[1], p[2], state)
++            .map_err(|e| super::placement::PlacementQueryError::Failed(e.to_string()))?;
++        Ok(true)
++    }
++    fn is_solid_state(&self, state: BlockStateId) -> bool {
++        self.data.states.get(state).blocks_motion_in_heightmap()
++    }
++}
++impl<R: RandomSource> super::feature::FeatureWorld for SingleChunkPreviewWorld<'_, R> {
++    type Error = super::placement::PlacementQueryError;
++    fn block(&mut self, position: [i32; 3]) -> Result<BlockStateId, Self::Error> {
++        Ok(self.read_cell(position))
++    }
++    fn set_block(
++        &mut self,
++        position: [i32; 3],
++        state: BlockStateId,
++        _flags: i32,
++    ) -> Result<bool, Self::Error> {
++        self.write_cell(position, state)
++    }
++}
++impl<R: RandomSource> super::placement::PlacementContext for SingleChunkPreviewWorld<'_, R> {
++    fn ensure_can_write(
++        &mut self,
++        position: [i32; 3],
++    ) -> Result<bool, super::placement::PlacementQueryError> {
++        Ok((position[0] >> 4) == self.pos.x
++            && (position[2] >> 4) == self.pos.z
++            && position[1] >= self.min_y
++            && position[1] < self.min_y + self.height)
++    }
++    fn set_section_block(
++        &mut self,
++        position: [i32; 3],
++        state: BlockStateId,
++    ) -> Result<(), super::placement::PlacementQueryError> {
++        let _ = self.write_cell(position, state)?;
++        Ok(())
++    }
++    fn collision_full_block(
++        &mut self,
++        state: BlockStateId,
++        _position: [i32; 3],
++    ) -> Result<bool, super::placement::PlacementQueryError> {
++        Ok(self.is_solid_state(state))
++    }
++    fn state_collision_empty(
++        &mut self,
++        state: BlockStateId,
++        _position: [i32; 3],
++    ) -> Result<bool, super::placement::PlacementQueryError> {
++        Ok(!self.is_solid_state(state))
++    }
++    fn world_seed(&mut self) -> Result<i64, super::placement::PlacementQueryError> {
++        Ok(self.seed)
++    }
++    fn set_block_entity_loot_table(
++        &mut self,
++        _position: [i32; 3],
++        _table: &str,
++        _random: &mut impl RandomSource,
++    ) -> Result<(), super::placement::PlacementQueryError> {
++        Ok(())
++    }
++    fn configure_end_gateway(
++        &mut self,
++        _position: [i32; 3],
++        _exit: [i32; 3],
++        _exact: bool,
++    ) -> Result<(), super::placement::PlacementQueryError> {
++        Ok(())
++    }
++    fn biome_should_freeze(
++        &mut self,
++        _biome: BiomeId,
++        _position: [i32; 3],
++        _require_edge: bool,
++    ) -> Result<bool, super::placement::PlacementQueryError> {
++        Ok(false)
++    }
++    fn biome_should_snow(
++        &mut self,
++        _biome: BiomeId,
++        _position: [i32; 3],
++    ) -> Result<bool, super::placement::PlacementQueryError> {
++        Ok(false)
++    }
++    fn block_brightness(
++        &mut self,
++        _position: [i32; 3],
++    ) -> Result<i32, super::placement::PlacementQueryError> {
++        Ok(0)
++    }
++    fn fluid_state(
++        &mut self,
++        position: [i32; 3],
++    ) -> Result<crate::fluid::FluidState, super::placement::PlacementQueryError> {
++        let state = self.read_cell(position);
++        Ok(self
++            .fluids
++            .as_ref()
++            .and_then(|t| t.get(state))
++            .unwrap_or_else(|| crate::fluid::FluidState::new(crate::fluid::FluidKind::Empty, 0, false)))
++    }
++    fn destroy_block_without_entity(
++        &mut self,
++        position: [i32; 3],
++        _drop_resources: bool,
++    ) -> Result<bool, super::placement::PlacementQueryError> {
++        let air = self.air;
++        self.write_cell(position, air)
++    }
++    fn sea_level(&mut self) -> Result<i32, super::placement::PlacementQueryError> {
++        Ok(self.sea_level)
++    }
++    fn schedule_fluid_tick(
++        &mut self,
++        _position: [i32; 3],
++        _fluid: crate::fluid::FluidKind,
++        _delay: i32,
++    ) -> Result<(), super::placement::PlacementQueryError> {
++        Ok(())
++    }
++    fn mark_postprocessing(
++        &mut self,
++        _position: [i32; 3],
++    ) -> Result<(), super::placement::PlacementQueryError> {
++        Ok(())
++    }
++    fn water_at(
++        &mut self,
++        position: [i32; 3],
++    ) -> Result<bool, super::placement::PlacementQueryError> {
++        let s = self.read_cell(position);
++        Ok(Some(s) == self.water || self.resources.source_fluid(s))
++    }
++    fn can_occlude(
++        &mut self,
++        state: BlockStateId,
++    ) -> Result<bool, super::placement::PlacementQueryError> {
++        if let Some(props) = self.data.block_properties() {
++            Ok(props.bind_can_occlude().contains(state))
++        } else {
++            Ok(self.is_solid_state(state))
++        }
++    }
++    fn attachment_at(
++        &mut self,
++        position: [i32; 3],
++        _direction: horizon_core::geometry::Direction,
++    ) -> Result<bool, super::placement::PlacementQueryError> {
++        Ok(self.is_solid_state(self.read_cell(position)))
++    }
++    fn next_world_boolean(&mut self) -> Result<bool, super::placement::PlacementQueryError> {
++        Ok(self.region_random.next_boolean())
++    }
++    fn next_world_float(&mut self) -> Result<f32, super::placement::PlacementQueryError> {
++        Ok(self.region_random.next_float())
++    }
++    fn next_world_int(
++        &mut self,
++        bound: i32,
++    ) -> Result<i32, super::placement::PlacementQueryError> {
++        self.region_random
++            .next_int_bound(bound)
++            .map_err(|e| super::placement::PlacementQueryError::Failed(e.to_string()))
++    }
++    fn schedule_block_tick(
++        &mut self,
++        _position: [i32; 3],
++        _block: BlockStateId,
++        _delay: i32,
++    ) -> Result<(), super::placement::PlacementQueryError> {
++        Ok(())
++    }
++    fn block_survives(
++        &mut self,
++        _state: BlockStateId,
++        _position: [i32; 3],
++    ) -> Result<bool, super::placement::PlacementQueryError> {
++        Ok(true)
++    }
++    fn state_face_sturdy(
++        &mut self,
++        state: BlockStateId,
++        _position: [i32; 3],
++        _direction: horizon_core::geometry::Direction,
++    ) -> Result<bool, super::placement::PlacementQueryError> {
++        Ok(self.is_solid_state(state))
++    }
++    fn face_sturdy(
++        &mut self,
++        position: [i32; 3],
++        _direction: horizon_core::geometry::Direction,
++    ) -> Result<bool, super::placement::PlacementQueryError> {
++        Ok(self.is_solid_state(self.read_cell(position)))
++    }
++    fn center_sturdy(
++        &mut self,
++        position: [i32; 3],
++        _direction: horizon_core::geometry::Direction,
++    ) -> Result<bool, super::placement::PlacementQueryError> {
++        Ok(self.is_solid_state(self.read_cell(position)))
++    }
++    fn unobstructed_block(
++        &mut self,
++        _position: [i32; 3],
++    ) -> Result<bool, super::placement::PlacementQueryError> {
++        Ok(true)
++    }
++    fn biome_identity(
++        &mut self,
++        position: [i32; 3],
++    ) -> Result<BiomeId, super::placement::PlacementQueryError> {
++        Ok(*self
++            .biomes
++            .noise_biome([position[0] >> 2, position[1] >> 2, position[2] >> 2]))
++    }
++    fn biome_allows_feature(
++        &mut self,
++        _position: [i32; 3],
++        _feature: super::feature_sort::FeatureIdentity,
++    ) -> Result<bool, super::placement::PlacementQueryError> {
++        Ok(false)
++    }
++    fn block_state(
++        &mut self,
++        position: [i32; 3],
++    ) -> Result<BlockStateId, super::placement::PlacementQueryError> {
++        Ok(self.read_cell(position))
++    }
++    fn block_matches_tag(
++        &mut self,
++        position: [i32; 3],
++        tag: &str,
++    ) -> Result<bool, super::placement::PlacementQueryError> {
++        let state = self.read_cell(position);
++        let Some(bs) = self.data.registry.state(state) else {
++            return Ok(false);
++        };
++        Ok(self
++            .resources
++            .block_tags
++            .get(tag)
++            .is_some_and(|set| set.contains(bs.name.as_str())))
++    }
++    fn max_y(&mut self) -> Result<i32, super::placement::PlacementQueryError> {
++        Ok(self.min_y + self.height - 1)
++    }
++    fn layer_block(
++        &mut self,
++        position: [i32; 3],
++    ) -> Result<super::placement::LayerBlock, super::placement::PlacementQueryError> {
++        let s = self.read_cell(position);
++        if self.data.states.get(s).is_air() || Some(s) == self.water || Some(s) == self.lava {
++            Ok(super::placement::LayerBlock::Empty)
++        } else if Some(s) == self.bedrock {
++            Ok(super::placement::LayerBlock::Bedrock)
++        } else {
++            Ok(super::placement::LayerBlock::Ground)
++        }
++    }
++    fn generation(&self) -> WorldGenerationContext {
++        self.generation
++    }
++    fn min_y(&mut self) -> Result<i32, super::placement::PlacementQueryError> {
++        Ok(self.min_y)
++    }
++    fn height(
++        &mut self,
++        kind: HeightmapType,
++        x: i32,
++        z: i32,
++    ) -> Result<i32, super::placement::PlacementQueryError> {
++        let lx = (x - self.pos.x * 16).clamp(0, 15);
++        let lz = (z - self.pos.z * 16).clamp(0, 15);
++        Ok(self
++            .terrain
++            .heightmap(kind)
++            .and_then(|map| map.first_available(lx, lz).ok())
++            .unwrap_or(self.min_y))
++    }
+ }
+ 
+ /// A `JigsawPlacement.generateJigsaw` request (`/place jigsaw`).
+@@ -3478,15 +4716,39 @@ impl OverworldGenerator {
+     pub fn release_caches(&self) {
+         self.pipeline.release_caches();
+     }
++    /// Empty cached structure starts when zero chunks/players are resident.
++    pub fn release_idle_starts(&self) {
++        self.pipeline.release_idle_starts();
++    }
+     /// The chunks an older version generated, which new chunks blend with
+     /// (`Blender.of`); set once, before chunks are generated.
+     pub fn set_old_world(&self, world: Arc<dyn super::blending::OldWorld>) {
+         self.pipeline.set_old_world(world);
+     }
++    pub fn has_old_blending_at(&self, pos: ChunkPos) -> bool {
++        self.pipeline.has_old_blending_at(pos)
++    }
+     /// The `minecraft:overworld` dimension of the `minecraft:normal` world preset.
+     pub fn new(data: Arc<GeneratorData>, seed: i64) -> Result<Self, GeneratorError> {
+         Self::for_dimension(data, seed, "minecraft:normal", "minecraft:overworld")
+     }
++    /// `OverworldGenerator::new` with a pre-resolved `[spawn_x, spawn_z]` column
++    /// so `WARM_SEED` across worker pools never re-runs `NoiseSpawnFinder`.
++    pub fn new_with_known_spawn(
++        data: Arc<GeneratorData>,
++        seed: i64,
++        known_spawn: Option<[i32; 2]>,
++    ) -> Result<Self, GeneratorError> {
++        Self::for_world_with_settings_and_spawn(
++            data,
++            seed,
++            "minecraft:normal",
++            "minecraft:overworld",
++            true,
++            None,
++            known_spawn,
++        )
++    }
+     /// The overworld without structures (no starts, terrain adaptation or
+     /// structure pieces), as in a world with structure generation disabled.
+     pub fn without_structures(data: Arc<GeneratorData>, seed: i64) -> Result<Self, GeneratorError> {
+@@ -3636,6 +4898,25 @@ impl OverworldGenerator {
+         dimension: &str,
+         with_structures: bool,
+         saved_stem: Option<&Value>,
++    ) -> Result<Self, GeneratorError> {
++        Self::for_world_with_settings_and_spawn(
++            data,
++            seed,
++            preset,
++            dimension,
++            with_structures,
++            saved_stem,
++            None,
++        )
++    }
++    pub fn for_world_with_settings_and_spawn(
++        data: Arc<GeneratorData>,
++        seed: i64,
++        preset: &str,
++        dimension: &str,
++        with_structures: bool,
++        saved_stem: Option<&Value>,
++        known_spawn: Option<[i32; 2]>,
+     ) -> Result<Self, GeneratorError> {
+         let stem = if let Some(json) = data.dimensions.get(dimension) {
+             serde_json::from_str(json)?
+@@ -3688,7 +4969,7 @@ impl OverworldGenerator {
+             .unwrap_or(false)
+         {
+             Arc::new(
+-                Pipeline::new(
++                Pipeline::new_with_spawn(
+                     data,
+                     seed,
+                     LegacyRandom::new(seed),
+@@ -3696,12 +4977,13 @@ impl OverworldGenerator {
+                     &settings_json,
+                     with_structures,
+                     level,
++                    known_spawn,
+                 )?
+                 .in_dimension(dimension),
+             )
+         } else {
+             Arc::new(
+-                Pipeline::new(
++                Pipeline::new_with_spawn(
+                     data,
+                     seed,
+                     XoroshiroRandom::new(seed),
+@@ -3709,6 +4991,7 @@ impl OverworldGenerator {
+                     &settings_json,
+                     with_structures,
+                     level,
++                    known_spawn,
+                 )?
+                 .in_dimension(dimension),
+             )
+@@ -3909,6 +5192,26 @@ impl GeneratorWorker {
+         }
+         Ok(columns)
+     }
++    /// Fast 16×16 surface-height + network-biome minimap tile sampler:
++    /// skips span Vec allocations, `DisabledAquifer`, `MaterialConditions`
++    /// surface-rule evaluation, and `far_column`.
++    pub fn minimap_tile_heights_biomes(
++        &mut self,
++        cx: i32,
++        cz: i32,
++        gen_to_net: &[u16],
++        sea_fallback_u8: u8,
++        out: &mut [u8; 512],
++    ) -> Result<(), GeneratorError> {
++        self.pipeline.minimap_tile_heights_biomes(
++            &mut self.state,
++            cx,
++            cz,
++            gen_to_net,
++            sea_fallback_u8,
++            out,
++        )
++    }
+     pub fn noise_biomes(&mut self, quarts: &[[i32; 3]]) -> Vec<Option<String>> {
+         self.pipeline.noise_biomes(&mut self.state, quarts)
+     }
+@@ -4006,6 +5309,26 @@ impl GeneratorWorker {
+         state.structure_biomes = HashMap::new();
+         state.heights = HashMap::new();
+     }
++    /// Compute `(structure_references, own_starts)` for `pos` using the shared
++    /// seed-bound structure cache (used when reconstructing a remote `ProtoChunk`).
++    pub fn references_and_starts(
++        &mut self,
++        pos: ChunkPos,
++    ) -> (
++        Vec<Arc<super::structure::start::StructureStart>>,
++        Arc<Vec<Arc<super::structure::start::StructureStart>>>,
++    ) {
++        self.pipeline.references_and_starts(&mut self.state, pos)
++    }
++    /// Paint genuine Mojang structure pieces intersecting `proto` onto its terrain
++    /// sections for Pass-Through View Ring rendering, returning `(u24_cell_idx, old_state)`
++    /// revert entries for every modified block cell.
++    pub fn preview_structures_in_chunk(
++        &mut self,
++        proto: &mut ProtoChunk,
++    ) -> Vec<(u32, BlockStateId)> {
++        self.pipeline.preview_structures_in_chunk(proto)
++    }
+ }
+ 
+ #[cfg(test)]
+diff --git a/horizon-world/src/worldgen/generator_blocks.rs b/horizon-world/src/worldgen/generator_blocks.rs
+index 7498b9e..a765998 100644
+--- a/horizon-world/src/worldgen/generator_blocks.rs
++++ b/horizon-world/src/worldgen/generator_blocks.rs
+@@ -101,35 +101,54 @@ impl BlockBehavior {
+         if !dir.join("block-properties.nbt").exists() {
+             return Ok(None);
+         }
+-        let read = |name: &str| -> Result<BlockTableFile<'static>, GeneratorError> {
+-            BlockTableFile::open(&dir.join(name), registry)
+-                .map_err(|e| resource(format!("{name}: {e}")))
++        let read = |name: &str| -> Result<Vec<u8>, GeneratorError> {
++            fs::read(dir.join(name)).map_err(Into::into)
+         };
+-        let json = |name: &str| -> Result<Value, GeneratorError> {
+-            Ok(serde_json::from_str(&fs::read_to_string(dir.join(name))?)?)
+-        };
+-        // The support table reads on its own thread while the collision and
+-        // property tables (which need the collisions) read on this one.
+-        let (collisions, properties, support) = std::thread::scope(|scope| {
+-            let support = scope.spawn(|| -> Result<_, GeneratorError> {
+-                Ok(BlockSupportRegistry::from_table(
+-                    read("cached-support.nbt")?.table("support")?,
+-                )?)
+-            });
+-            let collisions = CachedCollisionRegistry::from_table(
+-                read("cached-collision.nbt")?.table("collision")?,
+-            )?;
+-            let properties = BlockPropertiesRegistry::from_table(
+-                read("block-properties.nbt")?.table("block property")?,
+-                &collisions,
+-            )?;
+-            let support = support
+-                .join()
+-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
+-            Ok::<_, GeneratorError>((collisions, properties, Arc::new(support)))
+-        })?;
++        Self::from_bytes(
++            &read("block-properties.nbt")?,
++            &read("cached-collision.nbt")?,
++            &read("cached-support.nbt")?,
++            &read("survival-rules.json")?,
++            &read("survival-extra-definitions.json")?,
++            &read("placement-definitions.json")?,
++            registry,
++            tags,
++            fluid_tags,
++        )
++    }
++
++    #[allow(clippy::too_many_arguments)]
++    pub(super) fn from_bytes(
++        block_properties_nbt: &[u8],
++        cached_collision_nbt: &[u8],
++        cached_support_nbt: &[u8],
++        survival_rules_json: &[u8],
++        survival_extra_json: &[u8],
++        placement_defs_json: &[u8],
++        registry: &'static BlockRegistry,
++        tags: &BTreeMap<String, Vec<String>>,
++        fluid_tags: &BTreeMap<String, Vec<String>>,
++    ) -> Result<Option<Self>, GeneratorError> {
++        let support = BlockSupportRegistry::from_table(
++            BlockTableFile::read(cached_support_nbt, registry)
++                .map_err(|e| resource(format!("cached-support.nbt: {e}")))?
++                .table("support")?,
++        )?;
++        let collisions = CachedCollisionRegistry::from_table(
++            BlockTableFile::read(cached_collision_nbt, registry)
++                .map_err(|e| resource(format!("cached-collision.nbt: {e}")))?
++                .table("collision")?,
++        )?;
++        let properties = BlockPropertiesRegistry::from_table(
++            BlockTableFile::read(block_properties_nbt, registry)
++                .map_err(|e| resource(format!("block-properties.nbt: {e}")))?
++                .table("block property")?,
++            &collisions,
++        )?;
++        let support = Arc::new(support);
+         let collision = Arc::new(BlockCollisionRegistry::new(Arc::new(collisions))?);
+-        let rules = json("survival-rules.json")?
++        let rules_val: Value = serde_json::from_slice(survival_rules_json)?;
++        let rules = rules_val
+             .as_object()
+             .ok_or_else(|| resource("survival rules"))?
+             .iter()
+@@ -140,7 +159,7 @@ impl BlockBehavior {
+                     .ok_or_else(|| resource(format!("unknown survival rule {text}")))
+             })
+             .collect::<Result<_, _>>()?;
+-        let extra = json("survival-extra-definitions.json")?;
++        let extra: Value = serde_json::from_slice(survival_extra_json)?;
+         let definitions = SurvivalDefinitions {
+             rules,
+             ignition_odds: serde_json::from_value(extra["ignition_odds"].clone())?,
+@@ -155,7 +174,7 @@ impl BlockBehavior {
+             tags,
+             fluid_tags,
+         )?;
+-        let placement = json("placement-definitions.json")?;
++        let placement: Value = serde_json::from_slice(placement_defs_json)?;
+         Ok(Some(Self {
+             double_plants: serde_json::from_value(placement["double_plants"].clone())?,
+             mossy_carpets: serde_json::from_value(placement["mossy_carpets"].clone())?,
+diff --git a/horizon-world/src/worldgen/generator_structures.rs b/horizon-world/src/worldgen/generator_structures.rs
+index 51a13a2..cb8661a 100644
+--- a/horizon-world/src/worldgen/generator_structures.rs
++++ b/horizon-world/src/worldgen/generator_structures.rs
+@@ -30,6 +30,10 @@ impl StructureState {
+     pub(super) fn start_census(&self) -> (usize, usize) {
+         self.starts.census()
+     }
++    /// Clears cached structure starts when no chunks or players are resident.
++    pub(super) fn clear_starts(&self) {
++        self.starts.clear();
++    }
+ }
+ pub(super) struct StructureState {
+     pub(super) registry: StructureRegistry,
+@@ -287,12 +291,8 @@ impl StructureState {
+         }
+         let mut bindings = data.feature_block_bindings()?;
+         // Processors that test what a block is made of read canOcclude.
+-        if let Some(blocks) = data
+-            .feature_resources
+-            .as_ref()
+-            .and_then(|r| r.blocks.as_ref())
+-        {
+-            bindings = bindings.with_block_properties(&blocks.properties)?;
++        if let Some(properties) = data.block_properties() {
++            bindings = bindings.with_block_properties(properties)?;
+         }
+         let zone_reach = registry.zone_reach();
+         Ok(Some(Self {
+diff --git a/horizon-world/src/worldgen/structure.rs b/horizon-world/src/worldgen/structure.rs
+index 983ab49..731c62a 100644
+--- a/horizon-world/src/worldgen/structure.rs
++++ b/horizon-world/src/worldgen/structure.rs
+@@ -278,6 +278,103 @@ impl StateTransforms {
+     pub fn loot_container(&self, state: BlockStateId) -> bool {
+         self.loot.contains(&state)
+     }
++
++    pub(crate) fn encode_binary(&self, out: &mut Vec<u8>) {
++        out.extend_from_slice(&(self.rotate.len() as u32).to_le_bytes());
++        for &[a, b, c] in &self.rotate {
++            out.extend_from_slice(&a.to_le_bytes());
++            out.extend_from_slice(&b.to_le_bytes());
++            out.extend_from_slice(&c.to_le_bytes());
++        }
++        for &[a, b] in &self.mirror {
++            out.extend_from_slice(&a.to_le_bytes());
++            out.extend_from_slice(&b.to_le_bytes());
++        }
++        let mut bits = vec![0u8; self.full.len().div_ceil(8)];
++        for (i, &f) in self.full.iter().enumerate() {
++            if f {
++                bits[i >> 3] |= 1 << (i & 7);
++            }
++        }
++        out.extend_from_slice(&bits);
++        out.extend_from_slice(&(self.loot.len() as u32).to_le_bytes());
++        for &BlockStateId(id) in &self.loot {
++            out.extend_from_slice(&id.to_le_bytes());
++        }
++        let mut sorted_entities: Vec<_> = self.entity_types.iter().collect();
++        sorted_entities.sort_by_key(|(id, _)| id.0);
++        out.extend_from_slice(&(sorted_entities.len() as u32).to_le_bytes());
++        for (&BlockStateId(id), name) in sorted_entities {
++            out.extend_from_slice(&id.to_le_bytes());
++            let nb = name.as_bytes();
++            out.extend_from_slice(&(nb.len() as u16).to_le_bytes());
++            out.extend_from_slice(nb);
++        }
++    }
++
++    pub(crate) fn decode_binary(cur: &mut &[u8], states: usize) -> Result<Self, super::DecodeError> {
++        let take = |cur: &mut &[u8], n: usize| -> Result<Vec<u8>, super::DecodeError> {
++            if cur.len() < n {
++                return Err(super::DecodeError::Field("truncated StateTransforms"));
++            }
++            let (h, t) = cur.split_at(n);
++            *cur = t;
++            Ok(h.to_vec())
++        };
++        let u32_le = |cur: &mut &[u8]| -> Result<u32, super::DecodeError> {
++            let b = take(cur, 4)?;
++            Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
++        };
++        let count = u32_le(cur)? as usize;
++        if count != states || count.checked_mul(20).is_none_or(|n| cur.len() < n) {
++            return Err(super::DecodeError::Field("structure block table size"));
++        }
++        let mut rotate = Vec::with_capacity(count);
++        for _ in 0..count {
++            rotate.push([u32_le(cur)?, u32_le(cur)?, u32_le(cur)?]);
++        }
++        let mut mirror = Vec::with_capacity(count);
++        for _ in 0..count {
++            mirror.push([u32_le(cur)?, u32_le(cur)?]);
++        }
++        let bit_bytes = take(cur, count.div_ceil(8))?;
++        let full = (0..count)
++            .map(|i| (bit_bytes[i >> 3] & (1 << (i & 7))) != 0)
++            .collect();
++        let loot_len = u32_le(cur)? as usize;
++        if loot_len > cur.len() / 4 {
++            return Err(super::DecodeError::Field("truncated structure loot list"));
++        }
++        let mut loot = BTreeSet::new();
++        for _ in 0..loot_len {
++            loot.insert(BlockStateId(u32_le(cur)?));
++        }
++        let ent_len = u32_le(cur)? as usize;
++        if ent_len > cur.len() / 6 {
++            return Err(super::DecodeError::Field("truncated structure entity types"));
++        }
++        let mut entity_types = HashMap::with_capacity(ent_len);
++        let mut interned: HashMap<String, Arc<str>> = HashMap::new();
++        for _ in 0..ent_len {
++            let id = BlockStateId(u32_le(cur)?);
++            let lb = take(cur, 2)?;
++            let nlen = u16::from_le_bytes([lb[0], lb[1]]) as usize;
++            let nb = take(cur, nlen)?;
++            let s = String::from_utf8(nb).map_err(|_| super::DecodeError::Field("entity utf8"))?;
++            let arc = interned
++                .entry(s)
++                .or_insert_with_key(|k| Arc::from(k.as_str()))
++                .clone();
++            entity_types.insert(id, arc);
++        }
++        Ok(Self {
++            rotate,
++            mirror,
++            full,
++            loot,
++            entity_types,
++        })
++    }
+ }
+ 
+ fn qualified(id: &str) -> String {
+diff --git a/horizon-world/src/worldgen/terrain.rs b/horizon-world/src/worldgen/terrain.rs
+index c8632db..52f60dc 100644
+--- a/horizon-world/src/worldgen/terrain.rs
++++ b/horizon-world/src/worldgen/terrain.rs
+@@ -120,6 +120,7 @@ impl From<AquiferError> for TerrainError {
+ 
+ /// Resident registry-backed sections, optional heightmaps and ordered per-section
+ /// fluid postprocessing offsets for the noise and surface generation stages.
++#[derive(Clone)]
+ pub struct TerrainChunk<'r, B: TerrainBlockStates> {
+     stage: PreLightChunkStage,
+     below_zero_retrogen: Option<crate::retrogen::BelowZeroRetrogen>,
+@@ -162,6 +163,7 @@ impl PreLightChunkStage {
+         self.status().heightmaps()
+     }
+ }
++#[derive(Clone)]
+ struct TerrainBlocks<'r, B: TerrainBlockStates> {
+     min_y: i32,
+     height: i32,
+@@ -721,6 +723,53 @@ impl<'r, B: TerrainBlockStates> TerrainChunk<'r, B> {
+     pub fn clear_postprocessing(&mut self) {
+         self.postprocessing.iter_mut().for_each(Vec::clear);
+     }
++    /// Replace a section's 4,096 block states in one pass and recompute its non-air count.
++    pub fn set_section(&mut self, index: usize, states: &[u32; 4096]) -> Result<(), TerrainError> {
++        if index >= self.blocks.sections.len() {
++            return Err(TerrainError::OutsideBuildHeight);
++        }
++        let section = BlockSection::from_states(states, self.blocks.registry)?;
++        let non_air = if let Some(u) = section.uniform_state() {
++            if self.blocks.properties.heightmap_state(u).is_air() {
++                0
++            } else {
++                4096
++            }
++        } else {
++            let mut count = 0u16;
++            for &raw in states {
++                if !self
++                    .blocks
++                    .properties
++                    .heightmap_state(BlockStateId(raw))
++                    .is_air()
++                {
++                    count += 1;
++                }
++            }
++            count
++        };
++        self.blocks.sections[index] = section;
++        self.blocks.non_air[index] = non_air;
++        Ok(())
++    }
++    /// Restore raw packed `u64` words of a heightmap (`WorldSurfaceWg` / `OceanFloorWg`).
++    pub fn set_heightmap_words(
++        &mut self,
++        kind: HeightmapType,
++        words: &[u64],
++    ) -> Result<(), TerrainError> {
++        self.ensure_heightmap(kind);
++        let map = self.heightmaps[kind as usize].as_mut().unwrap();
++        map.set_raw_data(&self.blocks, words)?;
++        Ok(())
++    }
++    /// Replace all per-section `PostProcessing` lists.
++    pub fn set_postprocessing(&mut self, marks: Vec<Vec<u16>>) {
++        if marks.len() == self.postprocessing.len() {
++            self.postprocessing = marks;
++        }
++    }
+     /// Preserves duplicates and insertion order, as ProtoChunk does.
+     pub fn mark_postprocessing(&mut self, x: i32, y: i32, z: i32) {
+         if let Some(section) = self.blocks.section_index(y) {

@@ -16,6 +16,7 @@ pub mod bundle;
 pub mod decorate;
 pub mod light;
 pub mod locate;
+pub mod map;
 pub mod wire;
 
 pub use bundle::{
@@ -331,6 +332,8 @@ pub struct WasmSeedState {
     origin_deltas: [HashMap<(i32, i32), OriginDelta>; 3],
     /// Assembled decorated chunks kept briefly for cross-border lighting & leaf neighbor reads.
     decorated_caches: [HashMap<(i32, i32), (ProtoChunk, u64)>; 3],
+    /// Dedicated bounded LRU cache of map-explored `ProtoChunk`s so Y-slice scrubbing is instant.
+    map_proto_caches: [HashMap<(i32, i32), (ProtoChunk, u64)>; 3],
     access_clock: u64,
     decorate_scratch: DecorateScratch,
     light_scratch: LightScratch,
@@ -404,6 +407,11 @@ impl WasmSeedState {
                 HashMap::new(),
             ],
             decorated_caches: [
+                HashMap::with_capacity(128),
+                HashMap::new(),
+                HashMap::new(),
+            ],
+            map_proto_caches: [
                 HashMap::with_capacity(128),
                 HashMap::new(),
                 HashMap::new(),
@@ -564,6 +572,105 @@ impl WasmSeedState {
         }
         out_tile[..256].fill(127);
         out_tile[256..].fill(0);
+    }
+
+    /// Render a 2048-byte true-color cartographic or Y-slice (`slice_y != i32::MIN`) map tile.
+    /// Reuses already-decorated or cached proto chunks so Y-slice scrubbing is near-instant.
+    pub fn render_map_tile_v2(
+        &mut self,
+        dim: u8,
+        cx: i32,
+        cz: i32,
+        slice_y: i32,
+        out: &mut [u8; 2048],
+    ) -> u32 {
+        const MAP_PROTO_CACHE_CAP: usize = 128;
+        if dim > 2 {
+            out.fill(0);
+            return 0;
+        }
+        let dim_idx = dim as usize;
+        if let Some((proto, ts)) = self.decorated_caches[dim_idx].get_mut(&(cx, cz)) {
+            self.access_clock += 1;
+            *ts = self.access_clock;
+            let has_struct = !proto.own_starts().is_empty() || !proto.structures().is_empty();
+            return map::render_map_tile_v2_from_proto(
+                &self.bundle,
+                proto,
+                dim,
+                cx,
+                cz,
+                slice_y,
+                has_struct,
+                true,
+                out,
+            );
+        }
+        if let Some(cp) = self.proto_caches[dim_idx].get_mut(&(cx, cz)) {
+            self.access_clock += 1;
+            cp.last_used = self.access_clock;
+            return map::render_map_tile_v2_from_proto(
+                &self.bundle,
+                &cp.proto,
+                dim,
+                cx,
+                cz,
+                slice_y,
+                false,
+                false,
+                out,
+            );
+        }
+        if let Some((proto, ts)) = self.map_proto_caches[dim_idx].get_mut(&(cx, cz)) {
+            self.access_clock += 1;
+            *ts = self.access_clock;
+            return map::render_map_tile_v2_from_proto(
+                &self.bundle,
+                proto,
+                dim,
+                cx,
+                cz,
+                slice_y,
+                false,
+                false,
+                out,
+            );
+        }
+
+        if self.map_proto_caches[dim_idx].len() >= MAP_PROTO_CACHE_CAP {
+            let mut entries: Vec<((i32, i32), u64)> = self.map_proto_caches[dim_idx]
+                .iter()
+                .map(|(&k, &(_, ts))| (k, ts))
+                .collect();
+            entries.sort_by_key(|&(_, ts)| ts);
+            let remove_n = entries.len().saturating_sub((MAP_PROTO_CACHE_CAP * 3) / 4);
+            for (k, _) in entries.into_iter().take(remove_n) {
+                self.map_proto_caches[dim_idx].remove(&k);
+            }
+        }
+
+        let pos = ChunkPos::new(cx, cz);
+        let proto = match self.worker_for_dim(dim).generate_proto(pos) {
+            Ok(p) => p,
+            Err(_) => {
+                out.fill(0);
+                return 0;
+            }
+        };
+        let flags = map::render_map_tile_v2_from_proto(
+            &self.bundle,
+            &proto,
+            dim,
+            cx,
+            cz,
+            slice_y,
+            false,
+            false,
+            out,
+        );
+        self.access_clock += 1;
+        self.map_proto_caches[dim_idx].insert((cx, cz), (proto, self.access_clock));
+        flags
     }
 
     pub fn generate_packed_chunk(
@@ -1218,6 +1325,12 @@ impl WasmSeedState {
         if save_decorated_for_light {
             self.access_clock += 1;
             self.decorated_caches[dim_idx].insert((cx, cz), (proto, self.access_clock));
+        } else {
+            // Keep recently generated undecorated chunk in map cache so surface/Y-slice map tiles reuse it at zero cost
+            if self.map_proto_caches[dim_idx].len() < 128 {
+                self.access_clock += 1;
+                self.map_proto_caches[dim_idx].insert((cx, cz), (proto, self.access_clock));
+            }
         }
         fnv
     }
@@ -1351,6 +1464,10 @@ static mut LAST_SPAWN_Z: i32 = 0;
 static mut LAST_SURF_BIOMES: [u8; 256] = [0u8; 256];
 #[cfg(target_arch = "wasm32")]
 static mut MINIMAP_TILE_BUF: [u8; 512] = [0u8; 512];
+#[cfg(target_arch = "wasm32")]
+static mut MAP_TILE_V2_BUF: [u8; 2048] = [0u8; 2048];
+#[cfg(target_arch = "wasm32")]
+static mut LAST_MAP_TILE_FLAGS: u32 = 0;
 #[cfg(target_arch = "wasm32")]
 static mut TARGET_LEVEL_TYPE: u32 = LEVEL_TYPE_NORMAL;
 #[cfg(target_arch = "wasm32")]
@@ -1691,7 +1808,62 @@ pub extern "C" fn wasm_generate_mcpz_chunk_dim(
         );
         LAST_LEN = MCPZ_BUF.len();
         LAST_HASH = fnv;
+        // Also populate the 2048-byte true-color MAP_TILE_V2 directly from the cached chunk (O(1) hit!)
+        LAST_MAP_TILE_FLAGS =
+            state.render_map_tile_v2(dim as u8, cx, cz, i32::MIN, &mut MAP_TILE_V2_BUF);
         MCPZ_BUF.as_ptr()
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn wasm_render_map_tile(
+    seed_lo: u32,
+    seed_hi: u32,
+    dim: u32,
+    cx: i32,
+    cz: i32,
+    slice_y: i32,
+) -> *const u8 {
+    if dim > 2 {
+        unsafe {
+            MAP_TILE_V2_BUF.fill(0);
+            LAST_MAP_TILE_FLAGS = 0;
+            return MAP_TILE_V2_BUF.as_ptr();
+        }
+    }
+    let state = ensure_wasm_seed_state(seed_lo, seed_hi);
+    unsafe {
+        LAST_MAP_TILE_FLAGS =
+            state.render_map_tile_v2(dim as u8, cx, cz, slice_y, &mut MAP_TILE_V2_BUF);
+        MAP_TILE_V2_BUF.as_ptr()
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn wasm_map_tile_v2_ptr() -> *const u8 {
+    unsafe { MAP_TILE_V2_BUF.as_ptr() }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn wasm_map_tile_v2_flags() -> u32 {
+    unsafe { LAST_MAP_TILE_FLAGS }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn wasm_biome_names_json() -> usize {
+    unsafe {
+        QUERY_OUT_BUF.clear();
+        if let Some(bundle) = CACHED_BUNDLE.as_ref() {
+            let json = map::build_biome_names_json(bundle);
+            QUERY_OUT_BUF.extend_from_slice(json.as_bytes());
+        } else {
+            QUERY_OUT_BUF.extend_from_slice(b"{}");
+        }
+        QUERY_OUT_BUF.len()
     }
 }
 
@@ -1878,5 +2050,80 @@ mod tests {
             let sky_arrays = read_varint(&mut cur).expect("sky array count");
             assert!(sky_arrays > 0 && sky_arrays <= 26);
         }
+    }
+
+    #[test]
+    fn real_bundle_renders_true_color_surface_water_and_cave_slices() {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+
+        let candidates = [
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../cache/mauve-worldgen.bin.gz"),
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../mauve/cache/mauve-worldgen.bin.gz"),
+        ];
+        let Some(gz_path) = candidates.iter().find(|p| std::path::Path::new(p).exists()) else {
+            return;
+        };
+        let gz = std::fs::read(gz_path).unwrap();
+        let mut dec = GzDecoder::new(&gz[..]);
+        let mut raw = Vec::new();
+        dec.read_to_end(&mut raw).unwrap();
+        let bundle = WasmWorldgenBundle::from_bundle_bytes(&raw).unwrap();
+
+        // 1. Exact biome names JSON contains expected vanilla biomes
+        let bio_json = map::build_biome_names_json(&bundle);
+        assert!(bio_json.contains("\"Plains\""), "expected Plains in biome JSON");
+        assert!(bio_json.contains("\"Cherry Grove\""), "expected Cherry Grove in biome JSON");
+
+        let mut state = WasmSeedState::new_with_spawn(bundle, 424242, Some([0, 0])).unwrap();
+        let mut tile = [0u8; 2048];
+
+        // 2. Overworld Surface mode produces varied non-zero RGB + valid heights (and finds water across nearby chunks)
+        let mut saw_water = false;
+        let mut saw_solid = false;
+        let mut distinct_colors = std::collections::HashSet::new();
+        for cx in -2..=2 {
+            let _flags = state.render_map_tile_v2(0, cx, 0, i32::MIN, &mut tile);
+            for i in 0..256 {
+                let kind = tile[i * 4 + 3];
+                let rgb = (tile[i * 4], tile[i * 4 + 1], tile[i * 4 + 2]);
+                distinct_colors.insert(rgb);
+                if kind == map::MAP_KIND_WATER {
+                    saw_water = true;
+                    // Water depth meta must be 1..=63
+                    let depth = tile[1792 + i];
+                    assert!((1..=63).contains(&depth), "expected valid water depth, got {depth}");
+                } else if kind == map::MAP_KIND_SOLID {
+                    saw_solid = true;
+                }
+            }
+        }
+        assert!(saw_solid, "expected solid surface pixels in Overworld");
+        assert!(distinct_colors.len() >= 4, "expected rich varied block colors, got {}", distinct_colors.len());
+        let _ = saw_water; // seed-dependent within 5 chunks; bathymetry itself is also unit-tested in map.rs
+
+        // 3. Y-Slice Cave Explorer mode at Y=16 produces cut solid walls (253) AND open cave/ore/fluid variety
+        let mut saw_cut_wall = false;
+        let mut saw_open_cave = false;
+        for cx in -2..=2 {
+            state.render_map_tile_v2(0, cx, 0, 16, &mut tile);
+            for i in 0..256 {
+                let kind = tile[i * 4 + 3];
+                if kind == map::MAP_KIND_CUT_WALL {
+                    saw_cut_wall = true;
+                } else if kind == map::MAP_KIND_SOLID || kind == map::MAP_KIND_WATER || kind == map::MAP_KIND_EMISSIVE {
+                    saw_open_cave = true;
+                }
+            }
+        }
+        assert!(saw_cut_wall, "Y=16 slice must show solid rock cross-section walls");
+        assert!(saw_open_cave, "Y=16 slice across 5 chunks must expose underground caves/aquifers");
+
+        // 4. Nether & End surface modes succeed without panicking
+        state.render_map_tile_v2(1, 0, 0, i32::MIN, &mut tile);
+        assert!(tile[..1024].iter().any(|&b| b != 0), "Nether tile must render non-empty pixels");
+        state.render_map_tile_v2(2, 0, 0, i32::MIN, &mut tile);
+        let has_end_pixels = (0..256).any(|i| tile[i * 4 + 3] == map::MAP_KIND_SOLID || tile[i * 4 + 3] == map::MAP_KIND_VOID);
+        assert!(has_end_pixels, "End tile must render island/void pixels");
     }
 }

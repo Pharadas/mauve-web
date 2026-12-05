@@ -780,6 +780,10 @@ pub struct WasmWorldgenBundle {
     pub delta_priority: Vec<u8>,
     /// Fast leaf-distance relaxation lookup tables.
     pub leaf_table: LeafDistanceTable,
+    /// Precomputed `[r, g, b, flags]` cartographic colors per `BlockStateId`.
+    pub block_map_colors: Vec<[u8; 4]>,
+    /// Precomputed grass, foliage, and water tints per generator `BiomeId`.
+    pub biome_map_tints: Vec<crate::map::BiomeMapTint>,
 }
 
 impl WasmWorldgenBundle {
@@ -832,6 +836,8 @@ impl WasmWorldgenBundle {
         };
         let delta_priority = build_delta_priority(&data);
         let leaf_table = LeafDistanceTable::build(&data);
+        let block_map_colors = crate::map::build_block_map_colors(&data);
+        let biome_map_tints = crate::map::build_biome_map_tints(&data);
         Arc::new(Self {
             data,
             gen_biome_to_net,
@@ -847,6 +853,8 @@ impl WasmWorldgenBundle {
             wire_flags,
             delta_priority,
             leaf_table,
+            block_map_colors,
+            biome_map_tints,
         })
     }
 }

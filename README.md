@@ -1,8 +1,8 @@
 # Mauve Web & WASM Worldgen Engine (`mauve-web`)
 
-The browser UI, multi-threaded Web Worker pool, and clean-room Rust WebAssembly worldgen engine for **[Mauve Server](https://github.com/pharadas/mauve-server)** (`Paper 1.18.2–26.3+`).
+The browser UI, multi-threaded Web Worker pool, and clean-room Rust WebAssembly worldgen co-processor for **[Mauve Server](https://github.com/pharadas/mauve-server)** (`Paper 1.18.2–26.3+`).
 
-> **Zero Mojang assets:** `web/mauve-worldgen.wasm` contains no Mojang/Minecraft data. All version-specific block, biome, noise, and structure definitions are streamed dynamically at runtime from the server's locally compiled `HWGB+MLGT v3` bundle (`cache/mauve-worldgen*.bin.gz`).
+> **Zero Mojang assets & zero vendored Horizon source in Git:** `mauve-web` contains only Mauve's own web UI, worker harness, WASM co-processor (`wasm/src/`), and patch (`wasm/patches/horizon-wasm.patch`). The upstream MIT-licensed Horizon worldgen crates (`wasm/vendor/`) and compiled `web/mauve-worldgen.wasm` are gitignored and installed/built locally on demand. All version-specific block, biome, noise, and structure definitions are streamed dynamically at runtime from the server's locally compiled `HWGB+MLGT v3` bundle (`cache/mauve-worldgen*.bin.gz`).
 
 ---
 
@@ -11,42 +11,37 @@ The browser UI, multi-threaded Web Worker pool, and clean-room Rust WebAssembly 
 | Path | Purpose |
 | :--- | :--- |
 | `web/index.html` | **Field Book HUD & Browser Chunk Worker** — live 67-biome topographic minimap, discovery-scoped Chest Search, Held-Item & Recipe Inspector, and multi-core WASM worker controls. |
-| `web/worlds.html` | **Self-Service Multi-World Portal (`/worlds`)** — create, configure, wake/queue, sleep, backup, and share Paper `1.18.2–26.3+` worlds with optional Cloudflare Turnstile anti-abuse. |
+| `web/worlds.html` | **Self-Service Multi-World Portal (`/worlds`)** — create, configure, wake/queue, sleep, backup, and share Paper, Fabric, and Bedrock worlds with optional Cloudflare Turnstile anti-abuse. |
 | `web/admin.html` | **Admin Workbench (`/admin`)** — self-hosted login, live console & logs, server options/icon/rules, players & pre-wake allowlist/disallowlist, plugins/Bedrock cross-play, sandboxed file manager, and backups. |
-| `web/stats.html` | **Fleet Telemetry Dashboard (`/stats`)** — host RAM/PSS/CoW metrics, SQLite WAL & cgroup v2 isolation status, Wake Queue depth, and per-world TPS/MSPT sparklines. |
+| `web/stats.html` | **Fleet Telemetry Dashboard (`/stats`)** — host RAM/PSS/CoW metrics, SQLite WAL & container/cgroup v2 isolation status, Wake Queue depth, and per-world TPS/MSPT sparklines. |
 | `web/worker.js` | Multi-threaded Web Worker driving `mauve-worldgen.wasm` (`SIMD128 + bulk-memory`) for terrain, structures, and StarLight lighting. |
-| `web/mauve-worldgen.wasm` | Prebuilt release WebAssembly module so server owners don't need a Rust toolchain installed. |
-| `wasm/` | Standalone Rust crate (`edition = "2024"`) and vendored MIT `horizon-*` crates to reproduce `web/mauve-worldgen.wasm` from source. |
+| `wasm/src/` | Mauve's Rust WASM co-processor (`bundle.rs`, `decorate.rs`, `light.rs`, `locate.rs`, `wire.rs`, `lib.rs`). |
+| `wasm/setup-horizon.sh` & `wasm/patches/` | Fetches upstream MIT `horizon-{core,threads,world}` crates into gitignored `wasm/vendor/` and applies `horizon-wasm.patch` for `wasm32-unknown-unknown` builds. |
 
 ---
 
-## Using With `mauve-server`
+## Installing & Building `web/mauve-worldgen.wasm`
 
-### Option 1: Automatic Download (Default)
-Running `./mauve.sh --setup` (or `mauve.bat --setup`) in [`mauve-server`](https://github.com/pharadas/mauve-server) automatically downloads the latest `mauve-web.tar.gz` release bundle into `mauve-server/web/`.
-
-### Option 2: Local Sibling Development
-Clone both repos side-by-side:
+Requires **Git**, **Rust 1.95+** (`edition = "2024"`), and the `wasm32-unknown-unknown` target (installed automatically by `build-wasm.sh`):
 
 ```bash
-git clone https://github.com/pharadas/mauve-server.git
-git clone https://github.com/pharadas/mauve-web.git
-cd mauve-server
-MAUVE_EULA=true ./mauve.sh
+chmod +x build-wasm.sh wasm/setup-horizon.sh
+./build-wasm.sh            # fetches & patches Horizon into wasm/vendor/, builds web/mauve-worldgen.wasm
+./build-wasm.sh --package  # also creates dist/mauve-web.tar.gz + .sha256
 ```
 
-`mauve-server` automatically detects `../mauve-web/web` (or any custom path set via `MAUVE_WEB_DIR=/path/to/mauve-web/web`).
-
----
-
-## Building `mauve-worldgen.wasm` from Source
-
-Requires Rust 1.85+ (`edition = "2024"`) and the `wasm32-unknown-unknown` target:
+If you already have a local Horizon checkout (sibling `../horizon` is auto-detected) or want to fetch from a custom Git mirror:
 
 ```bash
-chmod +x build-wasm.sh
-./build-wasm.sh            # builds web/mauve-worldgen.wasm
-./build-wasm.sh --package  # also creates dist/mauve-web.tar.gz + .sha256
+HORIZON_DIR=/path/to/horizon ./build-wasm.sh
+# or:
+HORIZON_REPO_URL=https://<mirror>/horizon.git ./build-wasm.sh
+```
+
+To only install and patch the Horizon crates into `wasm/vendor/` without compiling yet:
+
+```bash
+./wasm/setup-horizon.sh
 ```
 
 On Windows:
@@ -54,7 +49,27 @@ On Windows:
 build-wasm.bat
 ```
 
-See [`wasm/README.md`](wasm/README.md) for compiler flags and browser compatibility details (Chrome 91+, Firefox 89+, Edge 91+, Safari 16.4+).
+See [`wasm/README.md`](wasm/README.md) for manual installation steps, compiler flags, and browser compatibility details (Chrome 91+, Firefox 89+, Edge 91+, Safari 16.4+).
+
+---
+
+## Using With `mauve-server`
+
+### Option 1: Automatic Release Download
+Running `./mauve.sh --setup` (or `mauve.bat --setup`) in [`mauve-server`](https://github.com/pharadas/mauve-server) downloads the latest `mauve-web.tar.gz` release bundle into `mauve-server/web/` when available.
+
+### Option 2: Local Sibling Development (Build From Source)
+Clone both repos side-by-side and build `web/mauve-worldgen.wasm`:
+
+```bash
+git clone https://github.com/pharadas/mauve-server.git
+git clone https://github.com/pharadas/mauve-web.git
+(cd mauve-web && ./build-wasm.sh)
+cd mauve-server
+MAUVE_EULA=true ./mauve.sh
+```
+
+`mauve-server` automatically detects `../mauve-web/web` (or any custom path set via `MAUVE_WEB_DIR=/path/to/mauve-web/web`).
 
 ---
 

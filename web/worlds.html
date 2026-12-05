@@ -211,9 +211,9 @@
 
     .ip-chip {
       display: inline-flex; align-items: center; gap: 7px;
-      background: var(--content); border: 1.5px solid var(--border-strong); border-radius: 7px;
+      background: var(--chip-addr-bg); border: 1.5px solid var(--chip-addr-border); border-radius: 7px;
       padding: 5px 10px; font-family: var(--mono); font-size: 12px; font-weight: 600;
-      color: var(--fg); cursor: pointer; text-decoration: none;
+      color: var(--chip-addr-fg); cursor: pointer; text-decoration: none;
     }
     .ip-chip:hover { border-color: var(--accent); color: var(--accent-fg); background: var(--surface); }
 
@@ -345,7 +345,8 @@
         <a class="mc-btn-secondary btn-sm" href="/companion">Field Book</a>
         <a class="mc-btn-secondary btn-sm" href="/stats">Stats</a>
         <a class="mc-btn-secondary btn-sm" href="/admin">Admin</a>
-        <button type="button" id="themeToggleBtn" class="mc-btn-secondary btn-sm" onclick="toggleColorTheme()">Night Paper</button>
+        <button type="button" class="mc-btn-secondary btn-sm" onclick="MauveUI.openOnboarding({ host: app.wildcardDomain || app.publicHost, maxWorlds: app.maxWorldsPerUser })" title="How Mauve works (4-step walkthrough)">Guide</button>
+        <button type="button" id="themeToggleBtn" class="mc-btn-secondary btn-sm" onclick="toggleColorTheme()">Day Paper</button>
       </div>
     </div>
   </header>
@@ -383,7 +384,7 @@
           <div class="wt-panel panel-pad sketch-card">
             <div class="row-between" style="gap:16px;">
               <div class="row-gap" style="gap:14px;flex-wrap:nowrap;">
-                <canvas id="hubWorkbenchIcon" width="16" height="16" class="pixelated" style="width:38px;height:38px;border-radius:8px;border:1.5px solid var(--border);flex-shrink:0;"></canvas>
+                <canvas id="hubWorkbenchIcon" width="16" height="16" class="pixelated" style="width:38px;height:38px;border-radius:8px;border:1.5px solid var(--brand-mark-border);background:var(--brand-mark-bg);box-shadow:var(--paper-shadow-sm);flex-shrink:0;"></canvas>
                 <div>
                   <h1 class="hand-title" style="font-size:18px;font-weight:700;">My Worlds (1.18+ &ndash; 26.3)</h1>
                   <p class="muted" style="font-size:12.5px;margin-top:3px;max-width:640px;">
@@ -660,7 +661,9 @@
                 </div>
               </div>
               <div class="row-gap" style="margin-top:4px;">
+                <a id="launchBedrockAddLink" class="mc-btn ok hidden" href="#">Add to Minecraft Bedrock</a>
                 <a id="launchCompanionLink" class="mc-btn" href="/companion">Open Field Book</a>
+                <a id="launchClientModLink" class="mc-btn-secondary hidden" href="#">Download Client Mod</a>
                 <button type="button" id="launchConsoleBtn" class="mc-btn-secondary hidden" onclick="consoleSelectedLaunchWorld()">Console</button>
                 <button type="button" id="launchEditBtn" class="mc-btn-secondary hidden" onclick="editSelectedLaunchWorld()">Edit Settings</button>
                 <a id="launchBackupLink" class="mc-btn-secondary hidden" href="#">Download .zip</a>
@@ -682,6 +685,7 @@
       <div class="site-footer">
         Mauve Worlds &middot; Paper 1.18+ + Browser WASM Offload &middot;
         <a href="/companion">Field Book</a> &middot; <a href="/">Worlds</a> &middot; <a href="/stats">Stats</a> &middot; <a href="/admin">Admin</a> &middot;
+        <a href="#guide" onclick="event.preventDefault();MauveUI.openOnboarding({ host: app.wildcardDomain || app.publicHost, maxWorlds: app.maxWorldsPerUser });">Quick Guide</a> &middot;
         Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
       </div>
     </div>
@@ -825,6 +829,25 @@
       worldModsLoading: false,
       worldModsBusy: false,
       worldModsError: "",
+      pendingPackFiles: [],
+      worldPacks: [],
+      worldPacksWorldId: "",
+      worldPacksLoading: false,
+      worldPacksBusy: false,
+      worldPacksError: "",
+      bedrockCatalog: {
+        host_supported: true,
+        host_reason: "",
+        stable_version: "",
+        preview_version: "",
+        stable_ready: false,
+        preview_ready: false,
+        build_radius_ratio: "0.0",
+        tick_distance: 4,
+        default_port: 19132,
+        cached_versions: [],
+        error: ""
+      },
       consoleLogs: {},
       consoleHistory: [],
       consoleHistIdx: -1,
@@ -861,10 +884,21 @@
     }
 
     function normalizedLoader(val) {
-      return String(val || "").toLowerCase() === "fabric" ? "fabric" : "paper";
+      const s = String(val || "").toLowerCase().trim();
+      if (s === "fabric") return "fabric";
+      if (s === "bedrock") return "bedrock";
+      return "paper";
     }
     function loaderLabel(val) {
-      return normalizedLoader(val) === "fabric" ? "Fabric" : "Paper";
+      const l = normalizedLoader(val);
+      if (l === "fabric") return "Fabric";
+      if (l === "bedrock") return "Bedrock";
+      return "Paper";
+    }
+    function isValidBedrockVersion(raw) {
+      const s = String(raw || "").trim().toLowerCase();
+      return s === "stable" || s === "preview" || s === "latest"
+        || /^[0-9]{1,3}(?:\.[0-9]{1,3}){2,3}$/.test(s);
     }
     function formatModSize(bytes) {
       const b = Number(bytes) || 0;
@@ -1152,9 +1186,14 @@
         app.worldMods = [];
         app.worldModsWorldId = id;
         app.worldModsError = "";
+        app.worldPacks = [];
+        app.worldPacksWorldId = id;
+        app.worldPacksError = "";
         goPage("create", true);
         if (normalizedLoader(draft.loader) === "fabric") {
           loadEditingWorldMods(id);
+        } else if (normalizedLoader(draft.loader) === "bedrock") {
+          loadEditingWorldPacks(id);
         }
         if (app.configCat === "console") {
           setTimeout(() => document.getElementById("worldConsoleInput")?.focus(), 40);
@@ -1208,10 +1247,14 @@
       const loader = normalizedLoader(w.loader);
       const loaderTxt = loaderLabel(loader);
       const isFabric = loader === "fabric";
+      const isBedrock = loader === "bedrock";
       const modCount = Number(w.mod_count) || 0;
+      const packCount = Number(w.pack_count) || 0;
       const modBadge = isFabric
         ? `<span class="badge st-info">${modCount} ${modCount === 1 ? "mod" : "mods"}</span>`
-        : "";
+        : (isBedrock
+          ? `<span class="badge st-info">${packCount > 0 ? `${packCount} ${packCount === 1 ? "pack" : "packs"}` : "Native Client Gen"}</span>`
+          : "");
       const isQueued = Boolean(w.queued && w.status === "sleeping");
       const statusCls = w.status === "live" ? "st-live" : ((w.status === "starting" || isQueued) ? "st-warn" : "st-info");
       const statusLbl = w.status === "live"
@@ -1273,12 +1316,16 @@
                   ? `<button type="button" class="mc-btn ok btn-sm" data-action="wake" data-id="${esc(w.id)}">${MauveUI.iconSvg("play", "ico-sm")} Wake</button>`
                   : (w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="stop" data-id="${esc(w.id)}">${MauveUI.iconSvg("stop", "ico-sm")} Sleep</button>` : ""))}
               <button type="button" class="mc-btn-secondary btn-sm" data-action="launch" data-id="${esc(w.id)}">Connect &amp; Share</button>
-              <a class="mc-btn btn-sm" href="/?world=${encodeURIComponent(w.id)}">Field Book</a>
+              ${isBedrock
+                ? (w.bedrock_uri ? `<a class="mc-btn btn-sm" href="${esc(w.bedrock_uri)}">Add to Bedrock</a>` : "")
+                : `<a class="mc-btn btn-sm" href="/companion?world=${encodeURIComponent(w.id)}" title="Explore this world's interactive map &amp; Field Book without opening Minecraft">Field Book &amp; Map</a>`}
             </div>
             <div class="row-gap">
               ${app.isAdminOwner ? `<a class="mc-btn-secondary btn-sm" href="/stats?world=${encodeURIComponent(w.id)}">Stats</a>` : ""}
-              ${app.isAdminOwner ? `<a class="mc-btn-secondary btn-sm" href="/admin?world=${encodeURIComponent(w.id)}">Admin</a>` : ""}
+              ${app.isAdminOwner && !isBedrock ? `<a class="mc-btn-secondary btn-sm" href="/admin?world=${encodeURIComponent(w.id)}">Admin</a>` : ""}
               ${w.owned && isFabric ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="edit-mods" data-id="${esc(w.id)}">${MauveUI.iconSvg("package", "ico-sm")} Mods</button>` : ""}
+              ${w.owned && isBedrock ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="edit-packs" data-id="${esc(w.id)}">${MauveUI.iconSvg("package", "ico-sm")} Packs</button>` : ""}
+              ${isFabric && w.mauve_mod_available ? `<a class="mc-btn-secondary btn-sm" href="/api/worlds/mod-download?mc=${encodeURIComponent(mcVer)}" title="Download Mauve client mod for MC ${esc(mcVer)}">${MauveUI.iconSvg("download", "ico-sm")} Client Mod</a>` : ""}
               ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="edit-console" data-id="${esc(w.id)}">${MauveUI.iconSvg("terminal", "ico-sm")} Console</button>` : ""}
               ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="edit-core" data-id="${esc(w.id)}">${MauveUI.iconSvg("settings", "ico-sm")} Settings</button>` : ""}
               ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="recovery-key" data-id="${esc(w.id)}" title="Copy secret Recovery Key to restore ownership if cookies are cleared or on another device">${MauveUI.iconSvg("link", "ico-sm")} Key</button>` : ""}
@@ -1519,6 +1566,7 @@
         else if (act === "stop") stopWorld(btn.dataset.id);
         else if (act === "launch") openLaunchFor(btn.dataset.id);
         else if (act === "edit-mods") openEditWorld(btn.dataset.id, "core");
+        else if (act === "edit-packs") openEditWorld(btn.dataset.id, "core");
         else if (act === "edit-console") openEditWorld(btn.dataset.id, "console");
         else if (act === "edit-core") openEditWorld(btn.dataset.id, "core");
         else if (act === "recovery-key") copyRecoveryKey(btn.dataset.id);
@@ -1544,7 +1592,8 @@
           showToast(d.message || `Queued #${d.position || 1} (~${d.eta_secs || 18}s) — auto-waking once a slot opens!`);
         } else {
           const wVer = (d.world && d.world.mc_version) || "26.3";
-          showToast(`Waking Paper ${wVer} world...`);
+          const wLdr = loaderLabel(d.world && d.world.loader);
+          showToast(`Waking ${wLdr} ${wVer} world...`);
         }
         await loadWorlds();
       } catch (e) { showToast(e.message); }
@@ -1623,7 +1672,28 @@
       renderCreatePage();
       if (c === "console") setTimeout(() => document.getElementById("worldConsoleInput")?.focus(), 20);
     }
-    function setDraft(k, v) { draft[k] = v; renderCreatePage(); }
+    function setDraft(k, v) {
+      if (k === "loader") {
+        const prev = normalizedLoader(draft.loader);
+        const next = normalizedLoader(v);
+        draft.loader = next;
+        if (next === "bedrock" && prev !== "bedrock") {
+          draft.mcVersion = "stable";
+          draft.customVersionMode = false;
+          draft.hardcore = false;
+          if (draft.gamemode === "spectator") draft.gamemode = "survival";
+          if (draft.levelType !== "normal" && draft.levelType !== "flat") draft.levelType = "normal";
+          draft.renderDistance = Math.min(32, Math.max(12, Number(draft.renderDistance) || 16));
+        } else if (next !== "bedrock" && prev === "bedrock") {
+          if (!isValidMc118Version(draft.mcVersion)) draft.mcVersion = "26.3";
+          draft.customVersionMode = false;
+        }
+        renderCreatePage();
+        return;
+      }
+      draft[k] = v;
+      renderCreatePage();
+    }
     function toggleDraft(k) {
       draft[k] = !draft[k];
       if (k === "hardcore" && draft.hardcore) { draft.gamemode = "survival"; draft.difficulty = "hard"; }
@@ -1696,29 +1766,261 @@
     function renderLoaderSelector(isEdit) {
       const loader = normalizedLoader(draft.loader);
       const isFabric = loader === "fabric";
+      const isBedrock = loader === "bedrock";
       if (isEdit) {
         return `<div class="ctrl-row">
           <div>
             <div style="font-size:12.5px;font-weight:700;">Server Software</div>
-            <div class="muted" style="font-size:12px;margin-top:2px;">${isFabric
-              ? "Fabric modded world — upload, toggle, or remove .jar mods below."
-              : "Paper world — loader is locked after world creation."}</div>
+            <div class="muted" style="font-size:12px;margin-top:2px;">${isBedrock
+              ? "Official Bedrock Dedicated Server — native client-side chunk gen (0.0 ratio), upload .mcpack/.mcaddon packs below."
+              : (isFabric
+                ? "Fabric modded world — upload, toggle, or remove .jar mods below."
+                : "Paper world — loader is locked after world creation.")}</div>
           </div>
           <span class="badge mono">${esc(loaderLabel(loader))} (locked)</span>
         </div>`;
       }
+      const desc = isBedrock
+        ? "Official Mojang BDS with native client-side outer-horizon gen (ratio 0.0), UDP wake-on-join &amp; .mcaddon packs. No browser tab needed."
+        : (isFabric
+          ? "Fabric modded world — upload .jar mods now or anytime after creation."
+          : "Paper 1.18.2–26.3+ with browser WASM worldgen offloading &amp; plugins.");
       return `<div class="ctrl-row" style="flex-wrap:wrap;gap:10px;">
         <div>
           <div style="font-size:12.5px;font-weight:700;">Server Software</div>
-          <div class="muted" style="font-size:12px;margin-top:2px;">${isFabric
-            ? "Fabric modded world — upload .jar mods now or anytime after creation."
-            : "Paper 1.18.2–26.3+ with browser WASM worldgen offloading &amp; plugins."}</div>
+          <div class="muted" style="font-size:12px;margin-top:2px;">${desc}</div>
         </div>
         <div class="wt-inset seg-group" role="radiogroup" aria-label="Server software loader">
-          <button type="button" data-action="set-draft" data-key="loader" data-val="paper" class="seg-btn ${!isFabric ? "active" : ""}">Paper</button>
+          <button type="button" data-action="set-draft" data-key="loader" data-val="paper" class="seg-btn ${loader === "paper" ? "active" : ""}">Paper</button>
           <button type="button" data-action="set-draft" data-key="loader" data-val="fabric" class="seg-btn ${isFabric ? "active" : ""}">Fabric</button>
+          <button type="button" data-action="set-draft" data-key="loader" data-val="bedrock" class="seg-btn ${isBedrock ? "active" : ""}">Bedrock</button>
         </div>
       </div>`;
+    }
+
+    function renderBedrockPacksSection(isEdit) {
+      if (normalizedLoader(draft.loader) !== "bedrock") return "";
+      if (!isEdit) {
+        const staged = app.pendingPackFiles || [];
+        const listHtml = staged.length
+          ? `<div class="stack-sm" style="margin-top:10px;">
+              ${staged.map((f, idx) => `
+                <div class="wt-inset row-between" style="padding:7px 10px;gap:8px;">
+                  <div style="min-width:0;">
+                    <div class="mono truncate" style="font-size:12px;font-weight:700;">${esc(f.name)}</div>
+                    <div class="muted" style="font-size:11px;">${esc(formatModSize(f.size))} &middot; Ready to install on create</div>
+                  </div>
+                  <button type="button" class="mc-btn-secondary btn-sm" data-action="remove-staged-pack" data-idx="${idx}">Remove</button>
+                </div>`).join("")}
+            </div>`
+          : `<div class="muted" style="font-size:12px;margin-top:8px;">No add-ons queued yet. Upload Bedrock <code class="mono">.mcpack</code>, <code class="mono">.mcaddon</code>, or <code class="mono">.zip</code> behavior &amp; resource packs (up to 32 MB each).</div>`;
+        return `
+          <div style="padding:12px 0;">
+            <div class="row-between" style="gap:10px;flex-wrap:wrap;">
+              <div>
+                <div style="font-size:12.5px;font-weight:700;">Bedrock Add-ons &amp; Packs (<code class="mono">.mcpack / .mcaddon</code>)</div>
+                <div class="muted" style="font-size:12px;margin-top:2px;">Behavior &amp; Resource packs auto-register into the world.</div>
+              </div>
+              <label class="mc-btn btn-sm" style="cursor:pointer;">
+                ${MauveUI.iconSvg("upload", "ico-sm")} Add Pack
+                <input id="bedrockPackCreateInput" type="file" accept=".mcpack,.mcaddon,.zip" multiple style="display:none;" onchange="onPendingPackFilesPicked(this)" />
+              </label>
+            </div>
+            ${listHtml}
+          </div>`;
+      }
+
+      const packs = app.worldPacks || [];
+      let bodyHtml = "";
+      if (app.worldPacksLoading) {
+        bodyHtml = `<div class="muted" style="font-size:12px;margin-top:8px;">Loading installed Bedrock packs...</div>`;
+      } else if (app.worldPacksError) {
+        bodyHtml = `<div class="badge st-danger" style="margin-top:8px;">${esc(app.worldPacksError)}</div>`;
+      } else if (!packs.length) {
+        bodyHtml = `<div class="muted" style="font-size:12px;margin-top:8px;">No custom packs uploaded yet. Upload <code class="mono">.mcpack</code> or <code class="mono">.mcaddon</code> files to auto-enable them on wake.</div>`;
+      } else {
+        bodyHtml = `<div class="stack-sm" style="margin-top:10px;">
+          ${packs.map((p) => `
+            <div class="wt-inset row-between" style="padding:7px 10px;gap:8px;flex-wrap:wrap;">
+              <div style="min-width:0;">
+                <div class="row-gap" style="gap:6px;">
+                  <span class="truncate" style="font-size:12px;font-weight:700;">${esc(p.name)}</span>
+                  <span class="badge mono">${p.type === "resource" ? "Resource" : "Behavior"}</span>
+                  <span class="badge ${p.enabled ? "st-live" : "st-warn"}">${p.enabled ? "Enabled" : "Disabled"}</span>
+                </div>
+                <div class="muted" style="font-size:11px;">v${esc(p.version || "1.0.0")} &middot; ${esc(formatModSize(p.sizeBytes))}${p.description ? ` &middot; ${esc(p.description)}` : ""}</div>
+              </div>
+              <div class="row-gap">
+                <button type="button" class="mc-btn-secondary btn-sm" data-action="toggle-world-pack" data-pack="${esc(p.packId)}" ${app.worldPacksBusy ? "disabled" : ""}>${p.enabled ? "Disable" : "Enable"}</button>
+                <button type="button" class="mc-btn danger btn-sm" data-action="delete-world-pack" data-pack="${esc(p.packId)}" ${app.worldPacksBusy ? "disabled" : ""}>Delete</button>
+              </div>
+            </div>`).join("")}
+        </div>`;
+      }
+
+      return `
+        <div style="padding:12px 0;">
+          <div class="row-between" style="gap:10px;flex-wrap:wrap;">
+            <div>
+              <div style="font-size:12.5px;font-weight:700;">Bedrock Add-ons &amp; Packs (<code class="mono">.mcpack / .mcaddon</code>)</div>
+              <div class="muted" style="font-size:12px;margin-top:2px;">Upload, toggle, or remove Behavior &amp; Resource packs (Sleep/Wake to apply).</div>
+            </div>
+            <label class="mc-btn btn-sm" style="cursor:pointer;">
+              ${MauveUI.iconSvg("upload", "ico-sm")} ${app.worldPacksBusy ? "Uploading..." : "Upload Pack"}
+              <input id="bedrockPackEditInput" type="file" accept=".mcpack,.mcaddon,.zip" multiple style="display:none;" onchange="onEditPackFilesPicked(this)" ${app.worldPacksBusy ? "disabled" : ""} />
+            </label>
+          </div>
+          ${bodyHtml}
+        </div>`;
+    }
+
+    function onPendingPackFilesPicked(input) {
+      const files = Array.from(input?.files || []);
+      if (input) input.value = "";
+      let added = 0;
+      for (const f of files) {
+        const lower = f.name.toLowerCase();
+        if (!lower.endsWith(".mcpack") && !lower.endsWith(".mcaddon") && !lower.endsWith(".zip")) {
+          showToast(`Skipped '${f.name}': only .mcpack, .mcaddon, or .zip packs are supported.`);
+          continue;
+        }
+        if (f.size > 32 * 1024 * 1024) {
+          showToast(`Skipped '${f.name}': exceeds 32 MB limit.`);
+          continue;
+        }
+        const idx = app.pendingPackFiles.findIndex((x) => x.name === f.name);
+        if (idx >= 0) app.pendingPackFiles[idx] = f;
+        else app.pendingPackFiles.push(f);
+        added++;
+      }
+      if (added > 0) {
+        showToast(`Queued ${added} Bedrock ${added === 1 ? "pack" : "packs"} for upload.`);
+        renderCreatePage();
+      }
+    }
+
+    function removePendingPackFile(idx) {
+      const i = Number(idx);
+      if (Number.isInteger(i) && i >= 0 && i < app.pendingPackFiles.length) {
+        app.pendingPackFiles.splice(i, 1);
+        renderCreatePage();
+      }
+    }
+
+    async function loadEditingWorldPacks(worldId) {
+      if (!worldId) return;
+      app.worldPacksLoading = true;
+      app.worldPacksError = "";
+      app.worldPacksWorldId = worldId;
+      renderCreatePage();
+      try {
+        const res = await fetch(`/api/worlds/packs?id=${encodeURIComponent(worldId)}`, { credentials: "same-origin" });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Could not load Bedrock packs");
+        if (app.worldPacksWorldId === worldId) app.worldPacks = d.packs || [];
+      } catch (e) {
+        if (app.worldPacksWorldId === worldId) app.worldPacksError = e.message || "Could not load Bedrock packs";
+      } finally {
+        if (app.worldPacksWorldId === worldId) {
+          app.worldPacksLoading = false;
+          renderCreatePage();
+        }
+      }
+    }
+
+    async function uploadSinglePackFile(worldId, file) {
+      const headers = await mutationHeaders("application/octet-stream");
+      headers["X-File-Name"] = file.name;
+      const res = await fetch(
+        `/api/worlds/packs/upload?id=${encodeURIComponent(worldId)}&name=${encodeURIComponent(file.name)}`,
+        { method: "POST", credentials: "same-origin", headers, body: file }
+      );
+      const d = await safeJson(res);
+      if (!res.ok || !d.ok) throw new Error(d.error || `Failed to upload ${file.name}`);
+      return d;
+    }
+
+    async function onEditPackFilesPicked(input) {
+      const worldId = app.editingWorldId;
+      const files = Array.from(input?.files || []);
+      if (input) input.value = "";
+      if (!worldId || !files.length) return;
+      app.worldPacksBusy = true;
+      renderCreatePage();
+      let uploaded = 0;
+      try {
+        for (const f of files) {
+          const lower = f.name.toLowerCase();
+          if (!lower.endsWith(".mcpack") && !lower.endsWith(".mcaddon") && !lower.endsWith(".zip")) {
+            showToast(`Skipped '${f.name}': unsupported pack extension.`);
+            continue;
+          }
+          if (f.size > 32 * 1024 * 1024) {
+            showToast(`Skipped '${f.name}': exceeds 32 MB limit.`);
+            continue;
+          }
+          const d = await uploadSinglePackFile(worldId, f);
+          app.worldPacks = d.packs || app.worldPacks;
+          uploaded++;
+        }
+        if (uploaded > 0) {
+          showToast(`Installed ${uploaded} Bedrock ${uploaded === 1 ? "pack" : "packs"}!`);
+          loadWorlds();
+        }
+      } catch (e) {
+        showToast(e.message || "Pack upload failed");
+      } finally {
+        app.worldPacksBusy = false;
+        renderCreatePage();
+      }
+    }
+
+    async function toggleWorldPack(packId) {
+      const worldId = app.editingWorldId;
+      if (!worldId || !packId) return;
+      app.worldPacksBusy = true;
+      renderCreatePage();
+      try {
+        const res = await fetch("/api/worlds/packs/toggle", {
+          method: "POST", credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ id: worldId, packId })
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Could not toggle pack");
+        app.worldPacks = d.packs || [];
+        loadWorlds();
+      } catch (e) {
+        showToast(e.message || "Failed to toggle pack");
+      } finally {
+        app.worldPacksBusy = false;
+        renderCreatePage();
+      }
+    }
+
+    async function deleteWorldPack(packId) {
+      const worldId = app.editingWorldId;
+      if (!worldId || !packId) return;
+      if (!confirm("Delete this Bedrock pack from this world?")) return;
+      app.worldPacksBusy = true;
+      renderCreatePage();
+      try {
+        const res = await fetch("/api/worlds/packs", {
+          method: "DELETE", credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ id: worldId, packId })
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Could not delete pack");
+        app.worldPacks = d.packs || [];
+        showToast("Deleted Bedrock pack.");
+        loadWorlds();
+      } catch (e) {
+        showToast(e.message || "Failed to delete pack");
+      } finally {
+        app.worldPacksBusy = false;
+        renderCreatePage();
+      }
     }
 
     function renderFabricModsSection(isEdit) {
@@ -1953,10 +2255,11 @@
     }
 
     function renderVersionPicker(isEdit) {
-      const curVer = (draft.mcVersion || "26.3").trim();
       const curLoader = normalizedLoader(draft.loader);
       const curLoaderTxt = loaderLabel(curLoader);
       const isFabric = curLoader === "fabric";
+      const isBedrock = curLoader === "bedrock";
+      const curVer = (draft.mcVersion || (isBedrock ? "stable" : "26.3")).trim();
       if (isEdit) {
         return `<div class="ctrl-row">
           <div>
@@ -1965,6 +2268,41 @@
           </div>
           <span class="badge mono">${esc(curLoaderTxt)} ${esc(curVer)} (locked)</span>
         </div>`;
+      }
+      if (isBedrock) {
+        const b = app.bedrockCatalog || {};
+        const stableVer = b.stable_version || "latest";
+        const previewVer = b.preview_version || "";
+        const cached = Array.isArray(b.cached_versions) ? b.cached_versions : [];
+        const options = [
+          { id: "stable", label: `Stable${b.stable_version ? " (" + b.stable_version + ")" : ""}`, ready: !!b.stable_ready },
+          ...(previewVer ? [{ id: "preview", label: `Preview (${previewVer})`, ready: !!b.preview_ready }] : []),
+          ...cached.filter((v) => v !== b.stable_version && v !== previewVer).map((v) => ({ id: v, label: `Cached ${v}`, ready: true }))
+        ];
+        const hostWarn = b.host_supported === false
+          ? `<div class="ver-note-banner" style="border-color:var(--red);color:var(--red);">${esc(b.host_reason || "Host architecture does not support official Linux BDS.")}</div>`
+          : "";
+        return `
+          <div class="ver-picker">
+            <div class="row-between" style="gap:8px;flex-wrap:wrap;">
+              <div>
+                <div style="font-size:12.5px;font-weight:700;">Bedrock Dedicated Server Release</div>
+                <div class="muted" style="font-size:12px;margin-top:2px;">Official Mojang BDS &middot; Client-side outer chunk gen (ratio ${esc(b.build_radius_ratio || "0.0")}), tick-distance ${esc(String(b.tick_distance || 4))}, UDP wake-on-join.</div>
+              </div>
+              <span class="badge st-live">Native Client Gen &middot; No Browser Tab</span>
+            </div>
+            <div class="ver-pill-row" role="radiogroup" aria-label="Bedrock server channel">
+              ${options.map((o) => {
+                const active = curVer.toLowerCase() === o.id.toLowerCase();
+                return `<button type="button" class="ver-pill ${active ? "active" : ""}" role="radio" aria-checked="${active}" data-action="pick-ver" data-ver="${esc(o.id)}">
+                  <span class="ver-dot ${o.ready ? "ready" : ""}"></span>
+                  <span>${esc(o.label)}</span>
+                </button>`;
+              }).join("")}
+            </div>
+            <div class="muted" style="font-size:11.5px;">Dedicated UDP port auto-assigned starting at <code class="mono">:${esc(String(b.default_port || 19132))}</code>. ${stableVer !== "latest" ? `Current Mojang Stable: <code class="mono">${esc(stableVer)}</code>.` : ""}</div>
+            ${hostWarn}
+          </div>`;
       }
       const catalog = (app.versions && app.versions.length) ? app.versions : DEFAULT_VERSION_CATALOG;
       const quickPicks = catalog.filter((v) => v.quick_pick || CURATED_QUICK_PICKS.has(v.id));
@@ -2124,16 +2462,27 @@
 
       const box = document.getElementById("workbenchControls");
       if (app.configCat === "core") {
+        const isBedrock = normalizedLoader(draft.loader) === "bedrock";
+        const gmOpts = isBedrock
+          ? [{ v: "survival", l: "Survival" }, { v: "creative", l: "Creative" }, { v: "adventure", l: "Adventure" }]
+          : [{ v: "survival", l: "Survival" }, { v: "creative", l: "Creative" }, { v: "adventure", l: "Adventure" }, { v: "spectator", l: "Spectator" }];
+        const genOpts = isBedrock
+          ? [{ v: "normal", l: "Default" }, { v: "flat", l: "Superflat" }]
+          : [{ v: "normal", l: "Normal" }, { v: "flat", l: "Superflat" }, { v: "large_biomes", l: "Large Biomes" }, { v: "amplified", l: "Amplified" }];
+        const renderMin = isBedrock ? 6 : 8;
+        const renderMax = isBedrock ? 32 : 64;
+        const curRender = Math.max(renderMin, Math.min(renderMax, Number(draft.renderDistance) || (isBedrock ? 16 : 12)));
         box.innerHTML = `<div class="divide-rows">
           ${renderLoaderSelector(isEdit)}
           ${renderFabricModsSection(isEdit)}
+          ${renderBedrockPacksSection(isEdit)}
           ${renderVersionPicker(isEdit)}
-          ${segRow("Default Gamemode", "gamemode", [{ v: "survival", l: "Survival" }, { v: "creative", l: "Creative" }, { v: "adventure", l: "Adventure" }, { v: "spectator", l: "Spectator" }])}
+          ${segRow("Default Gamemode", "gamemode", gmOpts)}
           ${segRow("Difficulty", "difficulty", [{ v: "peaceful", l: "Peaceful" }, { v: "easy", l: "Easy" }, { v: "normal", l: "Normal" }, { v: "hard", l: "Hard" }])}
-          ${isEdit ? `<div class="ctrl-row"><span style="font-size:12.5px;font-weight:700;">World Generator &amp; Seed</span><span class="muted mono" style="font-size:12px;">${esc((draft.levelType || "normal").replace("_", " "))} (locked after creation)</span></div>` : segRow("World Generator", "levelType", [{ v: "normal", l: "Normal" }, { v: "flat", l: "Superflat" }, { v: "large_biomes", l: "Large Biomes" }, { v: "amplified", l: "Amplified" }])}
-          ${switchRow("hardcore", "Hardcore Mode", "Locks difficulty to Hard with 1-life survival stakes.", "hardcore")}
-          ${isEdit ? "" : switchRow("generateStructures", "Generate Structures", "Villages, Trial Chambers, Ancient Cities & Temples.", "generateStructures")}
-          ${switchRow("allowNether", "Allow Nether Portals", "Enable traveling to The Nether via obsidian portals.", "allowNether")}
+          ${isEdit ? `<div class="ctrl-row"><span style="font-size:12.5px;font-weight:700;">World Generator &amp; Seed</span><span class="muted mono" style="font-size:12px;">${esc((draft.levelType || "normal").replace("_", " "))} (locked after creation)</span></div>` : segRow("World Generator", "levelType", genOpts)}
+          ${isBedrock ? "" : switchRow("hardcore", "Hardcore Mode", "Locks difficulty to Hard with 1-life survival stakes.", "hardcore")}
+          ${isEdit || isBedrock ? "" : switchRow("generateStructures", "Generate Structures", "Villages, Trial Chambers, Ancient Cities & Temples.", "generateStructures")}
+          ${isBedrock ? "" : switchRow("allowNether", "Allow Nether Portals", "Enable traveling to The Nether via obsidian portals.", "allowNether")}
           <div style="padding:12px 0;">
             <div class="row-between" style="font-size:12.5px;margin-bottom:6px;">
               <span style="font-weight:700;">Max Players</span>
@@ -2153,10 +2502,10 @@
           </div>`}
           <div style="padding:12px 0;">
             <div class="row-between" style="font-size:12.5px;margin-bottom:6px;">
-              <span style="font-weight:700;">WASM Outer Render Horizon</span>
-              <span id="renderDistVal" class="mono wt-accent" style="font-weight:700;">${draft.renderDistance} chunks</span>
+              <span style="font-weight:700;">${isBedrock ? "Client-Side Outer View Distance" : "WASM Outer Render Horizon"}</span>
+              <span id="renderDistVal" class="mono wt-accent" style="font-weight:700;">${curRender} chunks</span>
             </div>
-            <input type="range" min="8" max="64" step="2" value="${draft.renderDistance}" oninput="draft.renderDistance=Number(this.value);document.getElementById('renderDistVal').textContent=this.value+' chunks';renderSummary();" />
+            <input type="range" min="${renderMin}" max="${renderMax}" step="2" value="${curRender}" oninput="draft.renderDistance=Number(this.value);document.getElementById('renderDistVal').textContent=this.value+' chunks';renderSummary();" />
           </div>
         </div>`;
       } else if (app.configCat === "gameplay") {
@@ -2254,7 +2603,7 @@
             <label for="allowlistInput" class="field-lbl">Allowlisted Minecraft Usernames (comma-separated)</label>
             <input id="allowlistInput" type="text" class="wt-inset mc-input mono" placeholder="Steve, Alex, Builder42" value="${esc(draft.allowlistText || "")}" oninput="draft.allowlistText=this.value;" />
           </div>` : ""}
-          ${isEdit || normalizedLoader(draft.loader) === "fabric" ? "" : switchRow("autoWake", "Start World Immediately After Creating", `Boot Paper ${esc(mcVer)} right away instead of starting in zero-RAM sleep.`, "autoWake")}
+          ${isEdit ? "" : switchRow("autoWake", "Start World Immediately After Creating", `Boot ${esc(curLoaderTxt)} ${esc(mcVer)} right away instead of starting in zero-RAM sleep.`, "autoWake")}
           ${switchRow("commandBlocks", "Enable Command Blocks", "Allow command blocks in-world.", "commandBlocks")}
           ${switchRow("announceAdvancements", "Announce Advancements", "Broadcast advancement unlocks in chat.", "announceAdvancements")}
           ${switchRow("showDeathMessages", "Show Death Messages", "Broadcast player deaths in chat.", "showDeathMessages")}
@@ -2298,6 +2647,9 @@
       else if (act === "remove-staged-mod") removePendingModFile(el.dataset.idx);
       else if (act === "toggle-world-mod") toggleWorldMod(el.dataset.file);
       else if (act === "delete-world-mod") deleteWorldMod(el.dataset.file);
+      else if (act === "remove-staged-pack") removePendingPackFile(el.dataset.idx);
+      else if (act === "toggle-world-pack") toggleWorldPack(el.dataset.pack);
+      else if (act === "delete-world-pack") deleteWorldPack(el.dataset.pack);
     });
     document.getElementById("workbenchControls").addEventListener("keydown", (ev) => {
       const sw = ev.target.closest("[data-action='toggle-draft']");
@@ -2485,6 +2837,13 @@
     function formatDraftJoinPreview() {
       const h = app.publicHost || window.location.hostname || "127.0.0.1";
       const isDom = h.includes(".") && h !== "localhost" && !/^[0-9.]+$/.test(h) && !h.includes(":");
+      if (normalizedLoader(draft.loader) === "bedrock") {
+        if (app.editingWorldId) {
+          const w = getEditingWorld();
+          if (w && w.port) return `${h}:${w.port} (UDP)`;
+        }
+        return `${h}:<UDP port ${(app.bedrockCatalog && app.bedrockCatalog.default_port) || 19132}+>`;
+      }
       if (app.editingWorldId) {
         const w = getEditingWorld();
         if (w) {
@@ -2564,19 +2923,24 @@
       document.getElementById("sumHost").textContent = previewAddr;
       const sd = document.getElementById("slugDisplay");
       if (sd) sd.textContent = previewAddr;
-      const pLoaderTxt = loaderLabel(p.loader);
-      const isFabric = normalizedLoader(p.loader) === "fabric";
+      const pLoader = normalizedLoader(p.loader);
+      const pLoaderTxt = loaderLabel(pLoader);
+      const isFabric = pLoader === "fabric";
+      const isBedrock = pLoader === "bedrock";
       const rows = [
         ["Software", `${pLoaderTxt} ${p.mc_version}`],
         ...(isFabric ? [["Fabric Mods", app.editingWorldId
           ? `${(app.worldMods || []).length} installed`
           : `${(app.pendingModFiles || []).length} queued`]] : []),
+        ...(isBedrock ? [["Bedrock Packs", app.editingWorldId
+          ? `${(app.worldPacks || []).length} installed`
+          : `${(app.pendingPackFiles || []).length} queued`]] : []),
         ["Gamemode", p.hardcore ? "Hardcore" : p.gamemode],
         ["Difficulty", p.difficulty],
         ["Generator", p.level_type.replace("_", " ")],
         ["Seed", p.seed || `Random ${p.mc_version}`],
-        ["World Border", p.world_border > 0 ? `${p.world_border}m` : "Unlimited"],
-        ["Horizon", `${p.render_distance} chunks (WASM)`],
+        ...(isBedrock ? [["Client Chunk Gen", `Native (ratio ${(app.bedrockCatalog && app.bedrockCatalog.build_radius_ratio) || "0.0"})`]] : [["World Border", p.world_border > 0 ? `${p.world_border}m` : "Unlimited"]]),
+        ["Horizon", isBedrock ? `${p.render_distance}ch (Client-Side)` : `${p.render_distance} chunks (WASM)`],
         ["Visibility", p.public_listed ? "Public Lobby" : "Private"]
       ];
       document.getElementById("sumLedger").innerHTML = rows.map(([k, v]) => `
@@ -2584,7 +2948,8 @@
 
       const mods = [];
       if (isFabric) mods.push("Fabric");
-      if (p.mc_version !== "26.3") mods.push(`MC ${p.mc_version}`);
+      if (isBedrock) mods.push("Bedrock BDS · Native Client Gen");
+      if (!isBedrock && p.mc_version !== "26.3") mods.push(`MC ${p.mc_version}`);
       if (p.hardcore) mods.push("Hardcore");
       if (p.keep_inventory) mods.push("Keep Inventory");
       if (!p.pvp) mods.push("No PvP");
@@ -2641,8 +3006,15 @@
         }
         payload.cf_turnstile_token = app.turnstileToken;
       }
-      if (!isValidMc118Version(payload.mc_version)) {
-        errBox.textContent = `Minecraft version '${payload.mc_version}' is not supported. Choose a Paper 1.18+ version (e.g. 26.3, 1.21.1, 1.20.4, 1.18.2).`;
+      const createLoader = normalizedLoader(payload.loader);
+      if (createLoader === "bedrock") {
+        if (!isValidBedrockVersion(payload.mc_version)) {
+          errBox.textContent = `Bedrock version '${payload.mc_version}' is invalid. Choose Stable, Preview, or a Bedrock version like 1.26.66.1.`;
+          errBox.classList.remove("hidden");
+          return;
+        }
+      } else if (!isValidMc118Version(payload.mc_version)) {
+        errBox.textContent = `Minecraft version '${payload.mc_version}' is not supported. Choose a Paper/Fabric 1.18+ version (e.g. 26.3, 1.21.1, 1.20.4, 1.18.2).`;
         errBox.classList.remove("hidden");
         return;
       }
@@ -2659,7 +3031,7 @@
         app.launchWorldId = w.id;
         let uploadedMods = 0;
         const failedMods = [];
-        if (normalizedLoader(payload.loader) === "fabric" && app.pendingModFiles.length) {
+        if (createLoader === "fabric" && app.pendingModFiles.length) {
           const filesToUpload = [...app.pendingModFiles];
           for (let i = 0; i < filesToUpload.length; i++) {
             btn.textContent = `Uploading mods (${i + 1}/${filesToUpload.length})...`;
@@ -2671,17 +3043,30 @@
             }
           }
           app.pendingModFiles = [];
+        } else if (createLoader === "bedrock" && app.pendingPackFiles.length) {
+          const packsToUpload = [...app.pendingPackFiles];
+          for (let i = 0; i < packsToUpload.length; i++) {
+            btn.textContent = `Installing packs (${i + 1}/${packsToUpload.length})...`;
+            try {
+              await uploadSinglePackFile(w.id, packsToUpload[i]);
+              uploadedMods++;
+            } catch (packErr) {
+              failedMods.push(`${packsToUpload[i].name}: ${packErr.message}`);
+            }
+          }
+          app.pendingPackFiles = [];
         }
         draft.slug = makeSlug();
         draft.seed = "";
         await loadWorlds();
         loadVersions();
         const createdLoaderTxt = loaderLabel(w.loader || payload.loader);
+        const itemLbl = createLoader === "bedrock" ? "pack" : "mod";
         if (failedMods.length) {
-          showToast(`Created '${w.display_name}' (${createdLoaderTxt} ${w.mc_version || payload.mc_version}), uploaded ${uploadedMods} mod(s); ${failedMods.length} failed.`);
+          showToast(`Created '${w.display_name}' (${createdLoaderTxt} ${w.mc_version || payload.mc_version}), uploaded ${uploadedMods} ${itemLbl}(s); ${failedMods.length} failed.`);
         } else if (uploadedMods > 0) {
-          showToast(`Created '${w.display_name}' (${createdLoaderTxt} ${w.mc_version || payload.mc_version}) with ${uploadedMods} mod${uploadedMods === 1 ? "" : "s"}!`);
-        } else if (!w.mc_version && payload.mc_version !== "26.3") {
+          showToast(`Created '${w.display_name}' (${createdLoaderTxt} ${w.mc_version || payload.mc_version}) with ${uploadedMods} ${itemLbl}${uploadedMods === 1 ? "" : "s"}!`);
+        } else if (!w.mc_version && createLoader !== "bedrock" && payload.mc_version !== "26.3") {
           showToast(`Created '${w.display_name}' on active 26.3 runtime (restart server to launch MC ${payload.mc_version}).`);
         } else {
           showToast(`Created '${w.display_name}' (${createdLoaderTxt} ${w.mc_version || payload.mc_version}) on ${w.join_ip}`);
@@ -2728,21 +3113,34 @@
       const loader = normalizedLoader(w.loader);
       const loaderTxt = loaderLabel(loader);
       const isFabric = loader === "fabric";
+      const isBedrock = loader === "bedrock";
       const modCount = Number(w.mod_count) || 0;
+      const packCount = Number(w.pack_count) || 0;
       const modBadge = isFabric
         ? `<span class="badge st-info">${modCount} ${modCount === 1 ? "mod" : "mods"}</span>`
-        : "";
+        : (isBedrock
+          ? `<span class="badge st-info">${packCount > 0 ? `${packCount} ${packCount === 1 ? "pack" : "packs"}` : "Native Client Gen"}</span>`
+          : "");
       const lines = [
         `**${w.display_name || w.id}** — ${loaderTxt} ${mcVer} (${w.hardcore ? "Hardcore" : (w.gamemode || "Survival")})`,
       ];
       if (w.description && w.description.trim()) {
         lines.push(`> ${w.description.trim().replace(/\n+/g, "\n> ")}`);
       }
-      lines.push(
-        `• **Minecraft Java ${mcVer}:** \`${w.join_ip}\``,
-        `• **Field Book (Minimap & Chunk Worker):** ${window.location.origin}/?world=${encodeURIComponent(w.id)}`,
-        `Join in Minecraft ${mcVer} and click the link in chat or run \`/mauve link\` to pair.`
-      );
+      if (isBedrock) {
+        const bHost = w.bedrock_host || (String(w.join_ip || "").split(":")[0] || app.publicHost);
+        const bPort = w.bedrock_port || w.port || 19132;
+        lines.push(
+          `• **Minecraft Bedrock (${mcVer}):** Server Address \`${bHost}\` · Port \`${bPort}\``,
+          `Wakes automatically on join with native client-side chunk generation (no mods or browser tab needed).`
+        );
+      } else {
+        lines.push(
+          `• **Minecraft Java ${mcVer}:** \`${w.join_ip}\``,
+          `• **Field Book (Minimap & Chunk Worker):** ${window.location.origin}/?world=${encodeURIComponent(w.id)}`,
+          `Join in Minecraft ${mcVer} and click the link in chat or run \`/mauve link\` to pair.`
+        );
+      }
       return lines.join("\n");
     }
     function copyDiscordSnippet() { const w = getLaunchWorld(); if (w) copyText(buildDiscordText(w), "Discord invite copied!"); }
@@ -2765,6 +3163,9 @@
       const bk = document.getElementById("launchBackupLink");
       const ed = document.getElementById("launchEditBtn");
       const cn = document.getElementById("launchConsoleBtn");
+      const cm = document.getElementById("launchClientModLink");
+      const ba = document.getElementById("launchBedrockAddLink");
+      const comp = document.getElementById("launchCompanionLink");
       sel.innerHTML = list.map((x) => `<option value="${esc(x.id)}" ${w && x.id === w.id ? "selected" : ""}>${esc(x.display_name || x.id)}</option>`).join("");
       if (!w) {
         document.getElementById("launchName").textContent = "Create a world first";
@@ -2785,11 +3186,13 @@
         document.getElementById("mcSlotMotd2").textContent = "—";
         document.getElementById("discordPreview").textContent = "";
         document.getElementById("launchRulesGrid").innerHTML = "";
-        document.getElementById("launchCompanionLink").href = "/";
+        if (comp) { comp.href = "/"; comp.classList.remove("hidden"); }
+        if (ba) ba.classList.add("hidden");
         if (wakeBtn) { wakeBtn.classList.add("hidden"); wakeBtn.disabled = true; }
         if (bk) bk.classList.add("hidden");
         if (ed) ed.classList.add("hidden");
         if (cn) cn.classList.add("hidden");
+        if (cm) cm.classList.add("hidden");
         return;
       }
       const iconKind = w.hardcore ? "hardcore" : (w.gamemode === "creative" ? "creative" : "custom");
@@ -2800,15 +3203,21 @@
       const loader = normalizedLoader(w.loader);
       const loaderTxt = loaderLabel(loader);
       const isFabric = loader === "fabric";
+      const isBedrock = loader === "bedrock";
       const modCount = Number(w.mod_count) || 0;
+      const packCount = Number(w.pack_count) || 0;
       const modBadge = isFabric
         ? `<span class="badge st-info">${modCount} ${modCount === 1 ? "mod" : "mods"}</span>`
-        : "";
+        : (isBedrock
+          ? `<span class="badge st-info">${packCount > 0 ? `${packCount} ${packCount === 1 ? "pack" : "packs"}` : "Native Client Gen"}</span>`
+          : "");
       document.getElementById("launchName").textContent = w.display_name || w.id;
       const verB = document.getElementById("launchVersionBadge");
       if (verB) verB.textContent = `${loaderTxt} ${mcVer}`;
       const jt = document.getElementById("launchJoinTitle");
-      if (jt) jt.textContent = `Join in Minecraft Java ${mcVer} (${loaderTxt})`;
+      if (jt) jt.textContent = isBedrock
+        ? `Join in Minecraft Bedrock (${mcVer})`
+        : `Join in Minecraft Java ${mcVer} (${loaderTxt})`;
       const stB = document.getElementById("launchStatusBadge");
       stB.textContent = w.status === "live" ? "Online" : (w.status === "starting" ? "Waking..." : "Sleeping");
       stB.className = "badge " + (w.status === "live" ? "st-live" : (w.status === "starting" ? "st-warn" : "st-info"));
@@ -2823,31 +3232,67 @@
       }
 
       document.getElementById("launchMetaLine").textContent =
-        `${loaderTxt} ${mcVer}${isFabric ? ` (${modCount} ${modCount === 1 ? "mod" : "mods"})` : ""} · ${w.hardcore ? "Hardcore" : w.gamemode} · ${w.difficulty} · ${(w.level_type || "normal").replace("_", " ")} · ${w.render_distance || 12}ch`;
+        `${loaderTxt} ${mcVer}${isFabric ? ` (${modCount} ${modCount === 1 ? "mod" : "mods"})` : (isBedrock ? ` (${packCount} ${packCount === 1 ? "pack" : "packs"})` : "")} · ${w.hardcore ? "Hardcore" : w.gamemode} · ${w.difficulty} · ${(w.level_type || "normal").replace("_", " ")} · ${w.render_distance || 12}ch`;
       const dlEl = document.getElementById("launchDescLine");
       if (dlEl) {
         const dTxt = (w.description || "").trim();
         dlEl.textContent = dTxt;
         dlEl.classList.toggle("hidden", !dTxt);
       }
-      document.getElementById("javaAddrCode").textContent = w.join_ip;
+      document.getElementById("javaAddrCode").textContent = isBedrock
+        ? `${w.bedrock_host || String(w.join_ip || "").split(":")[0]} · Port ${w.bedrock_port || w.port || 19132}`
+        : w.join_ip;
       document.getElementById("javaDirectCode").textContent = w.direct_ip || w.join_ip;
       document.getElementById("mcSlotTitle").textContent = w.display_name || w.id;
       document.getElementById("mcSlotPlayers").textContent = `${w.online_players ?? 0}/${w.max_players || 20}`;
       document.getElementById("mcSlotMotd1").textContent = w.motd || `Mauve · ${loaderTxt} ${mcVer} ${w.hardcore ? "Hardcore" : w.gamemode}`;
       document.getElementById("mcSlotMotd2").textContent = w.status === "live"
-        ? "Online & ready to play!"
+        ? (isBedrock ? "Online · Native client-side chunk gen active!" : "Online & ready to play!")
         : (w.version_preparing
           ? (w.version_stage || `Preparing ${loaderTxt} ${mcVer}...`)
           : "Sleeping at 0 MB RAM — wakes automatically on join!");
       document.getElementById("discordPreview").textContent = buildDiscordText(w);
-      document.getElementById("launchCompanionLink").href = `/?world=${encodeURIComponent(w.id)}`;
-      if (w.owned) { bk.href = `/api/worlds/backup?id=${encodeURIComponent(w.id)}`; bk.classList.remove("hidden"); ed.classList.remove("hidden"); ed.textContent = isFabric ? "Settings & Mods" : "Edit Settings"; cn.classList.remove("hidden"); }
-      else { bk.classList.add("hidden"); ed.classList.add("hidden"); cn.classList.add("hidden"); }
+      if (comp) {
+        comp.href = `/?world=${encodeURIComponent(w.id)}`;
+        comp.classList.toggle("hidden", isBedrock);
+      }
+      if (ba) {
+        if (isBedrock && w.bedrock_uri) {
+          ba.href = w.bedrock_uri;
+          ba.classList.remove("hidden");
+        } else {
+          ba.classList.add("hidden");
+        }
+      }
+      if (cm) {
+        if (isFabric && w.mauve_mod_available) {
+          cm.href = `/api/worlds/mod-download?mc=${encodeURIComponent(mcVer)}`;
+          cm.textContent = `Download Client Mod (${mcVer})`;
+          cm.classList.remove("hidden");
+        } else {
+          cm.classList.add("hidden");
+        }
+      }
+      if (w.owned) {
+        bk.href = `/api/worlds/backup?id=${encodeURIComponent(w.id)}`;
+        bk.classList.remove("hidden");
+        ed.classList.remove("hidden");
+        ed.textContent = isFabric ? "Settings & Mods" : (isBedrock ? "Settings & Packs" : "Edit Settings");
+        cn.classList.remove("hidden");
+      } else {
+        bk.classList.add("hidden");
+        ed.classList.add("hidden");
+        cn.classList.add("hidden");
+      }
 
       const rules = [
         ["Software", `${loaderTxt} ${mcVer}`],
         ...(isFabric ? [["Fabric Mods", `${modCount} uploaded`]] : []),
+        ...(isBedrock ? [
+          ["Bedrock Packs", `${packCount} installed`],
+          ["Chunk Offload", `Client-Side (${w.bedrock_build_ratio || "0.0"})`],
+          ["UDP Port", String(w.bedrock_port || w.port || 19132)]
+        ] : []),
         ["Mode", w.hardcore ? "Hardcore" : w.gamemode],
         ["Difficulty", w.difficulty],
         ["Generator", (w.level_type || "normal").replace("_", " ")],
@@ -2875,6 +3320,7 @@
       app.isAdminOwner = Boolean(d.is_admin_owner);
       app.routingMode = d.routing_mode || "hybrid";
       app.wildcardDomain = d.wildcard_domain || "";
+      MauveUI.updateOnboardingMeta({ host: app.wildcardDomain || app.publicHost, maxWorlds: app.maxWorldsPerUser });
       app.wakeQueueSize = Number(d.wake_queue_size || 0);
       const nextSiteKey = d.turnstile_site_key || "";
       if (nextSiteKey && nextSiteKey !== app.turnstileSiteKey) {
@@ -3005,6 +3451,9 @@
           }));
           app.versionsApiAvailable = true;
           app.allowVersionDownload = d.allow_download !== false;
+          if (d.bedrock && typeof d.bedrock === "object") {
+            app.bedrockCatalog = { ...app.bedrockCatalog, ...d.bedrock };
+          }
           if (app.page === "create" && app.configCat === "core" && !app.editingWorldId) {
             const focused = document.activeElement && document.activeElement.id;
             if (focused !== "customMcVersionInput" && focused !== "worldNameInput" && focused !== "seedInput") {
@@ -3041,6 +3490,7 @@
       } else {
         goPage("hub");
       }
+      MauveUI.initOnboarding({ host: app.publicHost, maxWorlds: app.maxWorldsPerUser });
       loadVersions();
       setInterval(() => {
         if (document.hidden) return;

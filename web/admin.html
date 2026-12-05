@@ -44,7 +44,7 @@
     .srv-icon-frame { width: 46px; height: 46px; border-radius: 5px; border: 1px solid var(--border); overflow: hidden; flex-shrink: 0; background: #101013; display: grid; place-items: center; }
     .srv-icon-frame img, .srv-icon-frame canvas { width: 46px; height: 46px; display: block; }
     .addr-box { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--content); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; }
-    .addr-val { font-family: var(--mono); font-size: 16.5px; font-weight: 700; color: var(--fg); word-break: break-all; }
+    .addr-val { font-family: var(--mono); font-size: 16.5px; font-weight: 700; color: var(--heading-fg); word-break: break-all; }
 
     /* 6 KPI Grid */
     .kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 11px; margin-bottom: 14px; }
@@ -52,7 +52,7 @@
     @media (max-width: 680px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; }
     .kpi-lbl { font-size: 11px; color: var(--subtle); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-    .kpi-val { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 19px; font-weight: 700; line-height: 1.15; }
+    .kpi-val { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 19px; font-weight: 700; color: var(--heading-fg); line-height: 1.15; }
     .kpi-sub { font-size: 11px; color: var(--muted); font-family: var(--mono); font-variant-numeric: tabular-nums; line-height: 1.35; }
     .spark { width: 100%; height: 26px; display: block; margin-top: 3px; }
 
@@ -187,7 +187,7 @@
         <a class="mc-btn-secondary btn-sm" href="/">Worlds</a>
         <a id="topStatsLink" class="mc-btn-secondary btn-sm" href="/stats">Stats</a>
         <button type="button" id="logoutBtn" class="secondary btn-sm hidden">Sign Out</button>
-        <button type="button" id="themeToggleBtn" class="secondary btn-sm" onclick="toggleColorTheme()">Night Paper</button>
+        <button type="button" id="themeToggleBtn" class="secondary btn-sm" onclick="toggleColorTheme()">Day Paper</button>
       </div>
     </div>
 
@@ -201,6 +201,7 @@
         <button type="button" class="nav-tab" data-tab="plugins" data-need-any="plugins">Plugins</button>
         <button type="button" class="nav-tab" data-tab="files" data-need-any="files">Files</button>
         <button type="button" class="nav-tab" data-tab="backups" data-need-any="backups">Backups</button>
+        <button type="button" class="nav-tab" data-tab="tasks" data-need-any="power">Tasks</button>
         <button type="button" class="nav-tab" data-tab="users">Access</button>
         <div class="admin-world-bar">
           <label for="adminWorldSwitch">Inspecting:</label>
@@ -946,7 +947,7 @@
         </section>
 
         <!-- =============================================================== -->
-        <!-- TAB 7: SANDBOXED FILE BROWSER & CONFIG EDITOR                   -->
+        <!-- TAB 7: SANDBOXED FILE BROWSER, CONFIG EDITOR & EPHEMERAL SFTP   -->
         <!-- =============================================================== -->
         <section class="wb-panel hidden" id="panel-files">
           <div class="card">
@@ -955,13 +956,35 @@
                 <h2 style="margin:0;">Server Files &amp; Config Editor</h2>
                 <div id="filesBreadcrumb" class="mono muted" style="font-size:12px;margin-top:3px;">/</div>
               </div>
-              <div style="display:flex;gap:7px;flex-wrap:wrap;">
+              <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
+                <span id="filesQuotaPill" class="pill st-info hidden">Quota: —</span>
+                <input id="filesUploadInput" type="file" class="hidden" />
+                <button type="button" id="filesUploadBtn" class="primary btn-sm">Upload File</button>
                 <button type="button" id="filesUpBtn" class="secondary btn-sm">Up</button>
                 <button type="button" id="filesMkdirBtn" class="secondary btn-sm">New Folder</button>
                 <button type="button" id="filesRefreshBtn" class="secondary btn-sm">Refresh</button>
               </div>
             </div>
             <div id="filesTableWrap"></div>
+          </div>
+
+          <div class="card" id="ephemeralSftpCard">
+            <div class="row" style="margin-bottom:10px;">
+              <div>
+                <h2 style="margin:0;">On-Demand Ephemeral SFTP</h2>
+                <div class="muted" style="font-size:12px;">Launches a short-lived isolated SFTP sidecar mounting only this world's directory for large schematic/datapack uploads.</div>
+              </div>
+              <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
+                <select id="sftpTtlSelect" style="width:auto;">
+                  <option value="15">15 min</option>
+                  <option value="30" selected>30 min</option>
+                  <option value="60">60 min</option>
+                </select>
+                <button type="button" id="sftpStartBtn" class="primary btn-sm">Start SFTP</button>
+                <button type="button" id="sftpStopBtn" class="danger btn-sm hidden">Stop SFTP</button>
+              </div>
+            </div>
+            <div id="sftpDetailsWrap" class="muted" style="font-size:12.5px;">No ephemeral SFTP sidecar is currently running for this world.</div>
           </div>
 
           <div id="fileEditorCard" class="card hidden">
@@ -1020,6 +1043,57 @@
           <div class="card">
             <h2>Saved Snapshots</h2>
             <div id="backupsTableWrap"></div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 8.5: SCHEDULED TASKS (CRON RULES)                           -->
+        <!-- =============================================================== -->
+        <section class="wb-panel hidden" id="panel-tasks">
+          <div class="card">
+            <h2>Create Scheduled Task (UTC Cron)</h2>
+            <p class="muted" style="font-size:12px;margin-bottom:12px;">
+              Schedule automated restarts, R2 dirty-only snapshots, server broadcasts, or console commands using standard 5-field UTC cron expressions (<code class="mono">min hour dom month dow</code>).
+            </p>
+            <div class="two-col">
+              <div class="field">
+                <label for="taskNameInput">Task Name</label>
+                <input id="taskNameInput" type="text" placeholder="Daily 04:00 UTC Restart" />
+              </div>
+              <div class="field">
+                <label for="taskCronInput">Cron Schedule (UTC)</label>
+                <input id="taskCronInput" type="text" class="mono" value="0 4 * * *" placeholder="0 4 * * *" />
+              </div>
+            </div>
+            <div class="two-col">
+              <div class="field">
+                <label for="taskActionSelect">Action</label>
+                <select id="taskActionSelect">
+                  <option value="restart">Graceful Restart</option>
+                  <option value="r2_snapshot">R2 Dirty Snapshot</option>
+                  <option value="broadcast">In-Game Broadcast</option>
+                  <option value="command">Console Command</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="taskPayloadInput">Payload (message / command / snapshot label)</label>
+                <input id="taskPayloadInput" type="text" placeholder="Server restarting in 5 minutes!" />
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <button type="button" id="createTaskBtn" class="primary">Save Scheduled Task</button>
+              <button type="button" class="secondary btn-sm" onclick="document.getElementById('taskCronInput').value='0 4 * * *'">Daily 04:00</button>
+              <button type="button" class="secondary btn-sm" onclick="document.getElementById('taskCronInput').value='0 */6 * * *'">Every 6h</button>
+              <button type="button" class="secondary btn-sm" onclick="document.getElementById('taskCronInput').value='*/30 * * * *'">Every 30m</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="row" style="margin-bottom:10px;">
+              <h2 style="margin:0;">Active Cron Rules</h2>
+              <button type="button" id="refreshTasksBtn" class="secondary btn-sm">Refresh</button>
+            </div>
+            <div id="tasksTableWrap"></div>
           </div>
         </section>
 
@@ -1596,7 +1670,7 @@
         const x = toSx(cx);
         ctx.strokeStyle = (cx % 32 === 0)
           ? (isDayPaper ? "rgba(140,79,121,0.34)" : "rgba(217,158,200,0.32)")
-          : (isDayPaper ? "rgba(92,74,84,0.12)" : "rgba(180,165,205,0.12)");
+          : (isDayPaper ? "rgba(92,74,84,0.12)" : "rgba(244,232,209,0.11)");
         ctx.lineWidth = (cx % 32 === 0) ? 1.2 : 1;
         ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
       }
@@ -1604,7 +1678,7 @@
         const y = toSy(cz);
         ctx.strokeStyle = (cz % 32 === 0)
           ? (isDayPaper ? "rgba(140,79,121,0.34)" : "rgba(217,158,200,0.32)")
-          : (isDayPaper ? "rgba(92,74,84,0.12)" : "rgba(180,165,205,0.12)");
+          : (isDayPaper ? "rgba(92,74,84,0.12)" : "rgba(244,232,209,0.11)");
         ctx.lineWidth = (cz % 32 === 0) ? 1.2 : 1;
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
       }
@@ -2237,6 +2311,12 @@
         if (mySeq !== switchSeq) return;
         currentFilesPath = d.path || "";
         document.getElementById("filesBreadcrumb").textContent = "/" + currentFilesPath;
+        const qPill = document.getElementById("filesQuotaPill");
+        if (qPill && Number(d.quota_mb || 0) > 0) {
+          qPill.textContent = `Disk: ${fmtBytes(d.used_bytes || 0)} / ${d.quota_mb} MB`;
+          qPill.classList.remove("hidden");
+        }
+        loadSftpStatus();
         const wrap = document.getElementById("filesTableWrap");
         const list = d.entries || [];
         wrap.innerHTML = !list.length
@@ -2274,6 +2354,82 @@
         if (openEditorPath === path) document.getElementById("fileEditorCard").classList.add("hidden");
         await loadFiles(currentFilesPath);
         showMsg(`Deleted /${path}.`, true);
+      } catch (e) { showMsg(e.message); }
+    }
+
+    // =========================================================================
+    // Phase 6: On-Demand Ephemeral SFTP Sidecar & Scheduled Tasks (Cron)
+    // =========================================================================
+    function renderSftpStatus(d) {
+      const wrap = document.getElementById("sftpDetailsWrap");
+      const startBtn = document.getElementById("sftpStartBtn");
+      const stopBtn = document.getElementById("sftpStopBtn");
+      if (!wrap) return;
+      const s = d && d.sftp;
+      if (!s || !s.active) {
+        wrap.innerHTML = `<span class="muted">No ephemeral SFTP sidecar is currently running for this world.</span>`;
+        if (startBtn) startBtn.classList.remove("hidden");
+        if (stopBtn) stopBtn.classList.add("hidden");
+        return;
+      }
+      if (startBtn) startBtn.classList.add("hidden");
+      if (stopBtn) stopBtn.classList.remove("hidden");
+      wrap.innerHTML = `
+        <div class="addr-box" style="margin-top:4px;">
+          <div>
+            <div class="mono" style="font-size:13px;font-weight:700;">${esc(s.sftp_uri || `sftp://${s.username}@${s.host}:${s.port}/world`)}</div>
+            <div class="mono muted" style="font-size:11.5px;margin-top:4px;">
+              Host: <strong>${esc(s.host)}</strong> &middot; Port: <strong>${esc(s.port)}</strong> &middot; User: <strong>${esc(s.username)}</strong>
+              ${s.password ? ` &middot; Password: <strong>${esc(s.password)}</strong>` : " &middot; (password shown once at start)"}
+              &middot; Expires in ~${Math.max(1, Math.round((s.remaining_secs || 0) / 60))}m
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="secondary btn-sm" onclick="copyText('${esc(s.sftp_uri || "")}', this)">Copy URI</button>
+            ${s.password ? `<button type="button" class="secondary btn-sm" onclick="copyText('${esc(s.password)}', this)">Copy Password</button>` : ""}
+          </div>
+        </div>`;
+    }
+    async function loadSftpStatus() {
+      if (!hasPerm("files")) return;
+      try {
+        const d = await api("GET", "/api/admin/sftp/status");
+        renderSftpStatus(d);
+      } catch (_) {}
+    }
+
+    function renderTasks(d) {
+      const wrap = document.getElementById("tasksTableWrap");
+      if (!wrap) return;
+      const list = (d && d.tasks) || [];
+      wrap.innerHTML = !list.length
+        ? `<div class="empty">No scheduled tasks configured for this world yet.</div>`
+        : `<div class="table-wrap"><table><thead><tr><th>Task</th><th>Cron (UTC)</th><th>Action</th><th>Last Run</th><th>Actions</th></tr></thead><tbody>`
+          + list.map((t) => `<tr>
+              <td>
+                <strong>${esc(t.name)}</strong>
+                ${t.payload ? `<div class="mono muted" style="font-size:11px;">${esc(t.payload)}</div>` : ""}
+              </td>
+              <td class="mono">${esc(t.cron)}</td>
+              <td><span class="pill ${t.enabled ? "st-live" : "st-warn"}">${esc(t.action)}</span></td>
+              <td class="mono muted" style="font-size:11px;">
+                ${t.last_run_at_ms ? new Date(t.last_run_at_ms).toLocaleString() : "Never"}
+                ${t.last_result ? `<div>${esc(t.last_result)}</div>` : ""}
+              </td>
+              <td style="display:flex;gap:5px;flex-wrap:wrap;">
+                <button type="button" class="secondary btn-sm" data-action="toggle-task" data-id="${esc(t.id)}" data-enabled="${t.enabled ? "false" : "true"}">${t.enabled ? "Disable" : "Enable"}</button>
+                <button type="button" class="primary btn-sm" data-action="run-task" data-id="${esc(t.id)}">Run Now</button>
+                <button type="button" class="danger btn-sm" data-action="delete-task" data-id="${esc(t.id)}">Delete</button>
+              </td>
+            </tr>`).join("") + `</tbody></table></div>`;
+    }
+    async function loadTasks() {
+      if (!hasPerm("power")) return;
+      const mySeq = switchSeq;
+      try {
+        const d = await api("GET", "/api/admin/tasks");
+        if (mySeq !== switchSeq) return;
+        renderTasks(d);
       } catch (e) { showMsg(e.message); }
     }
 
@@ -2449,6 +2605,7 @@
       if (tab === "plugins") { loadPlugins(); }
       if (tab === "files") { loadFiles(""); }
       if (tab === "backups") { loadBackups(); }
+      if (tab === "tasks") { loadTasks(); }
     }
 
     async function boot() {
@@ -2871,6 +3028,82 @@
     };
     document.getElementById("closeFileBtn").onclick = () => { document.getElementById("fileEditorCard").classList.add("hidden"); openEditorPath = ""; };
 
+    // Scoped file upload (enforces quota & rejects executable binaries server-side)
+    document.getElementById("filesUploadBtn").onclick = () => document.getElementById("filesUploadInput").click();
+    document.getElementById("filesUploadInput").addEventListener("change", async (ev) => {
+      const f = ev.target.files && ev.target.files[0];
+      ev.target.value = "";
+      if (!f) return;
+      const rel = currentFilesPath ? `${currentFilesPath}/${f.name}` : f.name;
+      try {
+        const headers = { "Content-Type": "application/octet-stream" };
+        if (csrfToken) headers["X-Mauve-CSRF"] = csrfToken;
+        const res = await fetch(withWorldParam(`/api/admin/files/upload?path=${encodeURIComponent(rel)}`), {
+          method: "POST", credentials: "same-origin", headers, body: f,
+        });
+        const d = await res.json();
+        if (!res.ok || !d.ok) throw new Error(d.error || `Upload failed (${res.status})`);
+        await loadFiles(currentFilesPath);
+        showMsg(`Uploaded /${d.path} (${fmtBytes(d.bytes)})`, true);
+      } catch (e) { showMsg(e.message); }
+    });
+
+    // Ephemeral SFTP controls
+    document.getElementById("sftpStartBtn").onclick = async () => {
+      try {
+        const ttl = Number(document.getElementById("sftpTtlSelect").value || 30);
+        const d = await api("POST", "/api/admin/sftp/start", { ttl_minutes: ttl });
+        renderSftpStatus(d);
+        showMsg("Ephemeral SFTP sidecar started!", true);
+      } catch (e) { showMsg(e.message); }
+    };
+    document.getElementById("sftpStopBtn").onclick = async () => {
+      try {
+        await api("POST", "/api/admin/sftp/stop", {});
+        renderSftpStatus({ active: false });
+        showMsg("Ephemeral SFTP sidecar stopped.", true);
+      } catch (e) { showMsg(e.message); }
+    };
+
+    // Scheduled Tasks buttons
+    document.getElementById("refreshTasksBtn").onclick = () => loadTasks();
+    document.getElementById("createTaskBtn").onclick = async () => {
+      try {
+        await api("POST", "/api/admin/tasks", {
+          name: document.getElementById("taskNameInput").value.trim(),
+          cron: document.getElementById("taskCronInput").value.trim(),
+          action: document.getElementById("taskActionSelect").value,
+          payload: document.getElementById("taskPayloadInput").value.trim(),
+          enabled: true,
+        });
+        document.getElementById("taskNameInput").value = "";
+        document.getElementById("taskPayloadInput").value = "";
+        await loadTasks();
+        showMsg("Saved scheduled task!", true);
+      } catch (e) { showMsg(e.message); }
+    };
+    document.getElementById("tasksTableWrap").addEventListener("click", async (ev) => {
+      const btn = ev.target.closest("button[data-action]");
+      if (!btn) return;
+      const act = btn.dataset.action;
+      const id = btn.dataset.id;
+      try {
+        if (act === "toggle-task") {
+          await api("POST", "/api/admin/tasks/toggle", { id, enabled: btn.dataset.enabled === "true" });
+          await loadTasks();
+        } else if (act === "run-task") {
+          const r = await api("POST", "/api/admin/tasks/run", { id });
+          await loadTasks();
+          showMsg(r.message || "Task executed!", Boolean(r.ok));
+        } else if (act === "delete-task") {
+          if (!confirm("Delete this scheduled task?")) return;
+          await api("POST", "/api/admin/tasks/delete", { id });
+          await loadTasks();
+          showMsg("Deleted scheduled task.", true);
+        }
+      } catch (e) { showMsg(e.message); }
+    });
+
     // Backups buttons
     document.getElementById("createBackupBtn").onclick = async (ev) => {
       ev.currentTarget.disabled = true; ev.currentTarget.textContent = "Creating...";
@@ -2948,6 +3181,7 @@
         if (tab === "plugins") { loadPlugins(); }
         if (tab === "files") { loadFiles(currentFilesPath); }
         if (tab === "backups") { loadBackups(); }
+        if (tab === "tasks") { loadTasks(); }
       };
     });
 

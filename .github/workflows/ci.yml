@@ -18,7 +18,9 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Check shell script syntax
-        run: bash -n build-wasm.sh
+        run: |
+          bash -n build-wasm.sh
+          bash -n wasm/setup-horizon.sh
 
       - name: Check JavaScript syntax
         uses: actions/setup-node@v4
@@ -28,9 +30,10 @@ jobs:
           node --check web/mauve-common.js
           node --check web/worker.js
 
-      - name: Verify zero Mojang/Paper JARs or worldgen bundles committed
+      - name: Verify zero Mojang/Paper JARs, worldgen bundles, or vendored Horizon code committed
         run: |
-          ! find . -not -path './.git/*' \( -name 'paper-*.jar' -o -name 'mojang_*.jar' -o -name '*.bin.gz' -o -name '*.aot' \) | grep .
+          ! find . -not -path './.git/*' \( -name 'paper-*.jar' -o -name 'mojang_*.jar' -o -name '*.bin.gz' -o -name '*.aot' -o -name 'mauve-worldgen.wasm' \) | grep .
+          test ! -d wasm/vendor
 
   build-wasm:
     name: Build Rust WASM Engine (wasm32-unknown-unknown)
@@ -38,17 +41,35 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check upstream Horizon availability
+        id: horizon
+        env:
+          HORIZON_REPO_URL: ${{ vars.HORIZON_REPO_URL || 'https://github.com/horizon-rust/horizon.git' }}
+        run: |
+          if git ls-remote --exit-code "$HORIZON_REPO_URL" HEAD >/dev/null 2>&1; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "url=$HORIZON_REPO_URL" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Horizon repository ($HORIZON_REPO_URL) is currently unreachable; skipping WASM build. Set repository variable HORIZON_REPO_URL to a reachable mirror to enable automated WASM releases."
+          fi
+
       - name: Install Rust + wasm32-unknown-unknown
+        if: steps.horizon.outputs.available == 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
 
-      - name: Build release WASM module & package bundle
+      - name: Fetch & patch Horizon crates, build release WASM module & package bundle
+        if: steps.horizon.outputs.available == 'true'
+        env:
+          HORIZON_REPO_URL: ${{ steps.horizon.outputs.url }}
         run: |
-          chmod +x build-wasm.sh
+          chmod +x build-wasm.sh wasm/setup-horizon.sh
           ./build-wasm.sh --package
 
       - name: Upload release bundle artifact
+        if: steps.horizon.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: mauve-web-bundle
@@ -57,7 +78,7 @@ jobs:
             dist/mauve-web.tar.gz.sha256
 
       - name: Publish GitHub Release (on v* tag)
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.horizon.outputs.available == 'true' && startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

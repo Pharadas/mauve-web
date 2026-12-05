@@ -19,7 +19,7 @@
     @media (max-width: 680px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 5px; }
     .kpi-lbl { font-size: 11px; color: var(--subtle); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-    .kpi-val { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 19px; font-weight: 700; line-height: 1.15; }
+    .kpi-val { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 19px; font-weight: 700; color: var(--heading-fg); line-height: 1.15; }
     .kpi-sub { font-size: 11px; color: var(--muted); font-family: var(--mono); font-variant-numeric: tabular-nums; line-height: 1.35; }
 
     .bar-track { height: 7px; border-radius: 999px; background: var(--content); border: 1px solid var(--border); overflow: hidden; width: 100%; }
@@ -80,7 +80,7 @@
     @media (max-width: 560px) { .watch-kpi-grid { grid-template-columns: 1fr; } }
     .watch-tile { background: var(--content); border: 1px solid var(--border); border-radius: 7px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
     .watch-tile .wk { font-size: 11px; color: var(--subtle); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; display: flex; justify-content: space-between; gap: 6px; }
-    .watch-tile .wv { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 19px; font-weight: 700; line-height: 1.15; }
+    .watch-tile .wv { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 19px; font-weight: 700; color: var(--heading-fg); line-height: 1.15; }
     .watch-tile .ws { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 11px; color: var(--muted); line-height: 1.35; }
     .watch-bars { width: 100%; height: 68px; display: block; background: var(--content); border: 1px solid var(--border); border-radius: 6px; }
     .watch-foot { margin-top: 10px; font-size: 11px; color: var(--subtle); display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -111,7 +111,7 @@
         <a class="mc-btn-secondary btn-sm" href="/">Worlds</a>
         <a class="mc-btn-secondary btn-sm" id="topAdminLink" href="/admin">Admin</a>
         <button type="button" id="logoutBtn" class="secondary btn-sm hidden">Sign Out</button>
-        <button type="button" id="themeToggleBtn" class="secondary btn-sm" onclick="toggleColorTheme()">Night Paper</button>
+        <button type="button" id="themeToggleBtn" class="secondary btn-sm" onclick="toggleColorTheme()">Day Paper</button>
       </div>
     </div>
   </header>

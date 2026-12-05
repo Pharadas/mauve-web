@@ -57,7 +57,102 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
+    }
+    .dim-pills {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 7px;
+      background: var(--content);
+      border: 1px solid var(--border);
+    }
+    .dim-pill {
+      padding: 3px 9px;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      line-height: 1.3;
+    }
+    .dim-pill:hover:not(:disabled) { color: var(--fg); background: var(--sub); }
+    .dim-pill.active {
+      background: var(--accent-soft);
+      color: var(--fg);
+      border-color: var(--accent-border);
+    }
+    .dim-pill:disabled { opacity: 0.4; cursor: not-allowed; }
+    .map-controls-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+      padding: 6px 9px;
+      border-radius: 7px;
+      background: var(--content);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+    }
+    .height-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      flex: 1;
+      min-width: 240px;
+    }
+    .height-slider-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex: 1;
+      min-width: 130px;
+      max-width: 230px;
+    }
+    #mapYSlider {
+      flex: 1;
+      min-width: 84px;
+      height: 5px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .height-readout {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--sub);
+      border: 1px solid var(--border);
+      color: var(--fg);
+      white-space: nowrap;
+      min-width: 68px;
+      text-align: center;
+    }
+    .height-readout.is-slice {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent-fg);
+    }
+    .mob-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+    }
+    .mob-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      vertical-align: middle;
     }
     .map-wrap {
       position: relative;
@@ -67,9 +162,41 @@
       background: var(--map-bg);
       user-select: none;
     }
+    .map-overlay-pill {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      z-index: 4;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(14, 15, 20, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f4f4f5;
+      font-size: 11px;
+      font-weight: 600;
+      font-family: var(--mono);
+      pointer-events: none;
+      backdrop-filter: blur(4px);
+    }
+    .map-overlay-pill.is-error {
+      bottom: auto;
+      top: 50%;
+      left: 50%;
+      right: auto;
+      transform: translate(-50%, -50%);
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 12.5px;
+      text-align: center;
+      max-width: 340px;
+      border-color: var(--amber-border);
+      color: #fef3c7;
+      pointer-events: auto;
+    }
     #radarCanvas {
       width: 100%;
-      height: 416px;
+      height: 432px;
       display: block;
       cursor: grab;
       background: var(--map-bg);
@@ -676,13 +803,13 @@
     .pair-auth-banner.visible { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
     .nerd-hidden { display: none !important; }
     .addr-code {
-      color: var(--accent-fg);
+      color: var(--chip-addr-fg);
       font-weight: 600;
       cursor: pointer;
       padding: 2px 8px;
       border-radius: 5px;
-      border: 1px solid var(--border);
-      background: var(--content);
+      border: 1px solid var(--chip-addr-border);
+      background: var(--chip-addr-bg);
     }
     .control-bar {
       display: flex;
@@ -732,7 +859,8 @@
         <span id="pairBadge" class="pill st-info">Ready to sketch</span>
         <span id="wakeLockBadge" class="pill st-live" style="display:none;" title="Keeping mobile screen awake while visible">Screen Awake</span>
         <button id="btnPhoneModal" type="button" class="btn-sm" onclick="togglePhoneSheet()">Phone QR</button>
-        <button type="button" id="themeToggleBtn" class="mc-btn-secondary btn-sm" onclick="toggleColorTheme()">Night Paper</button>
+        <button type="button" class="mc-btn-secondary btn-sm" onclick="MauveUI.openOnboarding()" title="How Mauve works (4-step walkthrough)">Guide</button>
+        <button type="button" id="themeToggleBtn" class="mc-btn-secondary btn-sm" onclick="toggleColorTheme()">Day Paper</button>
       </div>
     </div>
   </header>
@@ -794,32 +922,66 @@
   <!-- PRIMARY COMPANION SPLIT: Hand-Sketched Biome Map + Chest Pantry & Crafting Sketchbook -->
   <div class="companion-split" style="margin-bottom:14px;">
 
-    <!-- LEFT PAGE: Interactive 26.3 Hand-Sketched Biome Map -->
+    <!-- LEFT PAGE: Interactive True-Color World & Cave Explorer Map -->
     <div class="card sketch-card tape-top tape-right" style="margin-bottom:0;">
-      <div class="row" style="margin-bottom:9px;">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div class="row" style="margin-bottom:8px;gap:8px;">
+        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
           <span id="doodleMapCompass" aria-hidden="true"></span>
+          <div class="dim-pills" role="tablist" aria-label="World dimension">
+            <button type="button" class="dim-pill active" data-dim="0" role="tab" aria-selected="true">Overworld</button>
+            <button type="button" class="dim-pill" data-dim="1" role="tab" aria-selected="false">Nether</button>
+            <button type="button" class="dim-pill" data-dim="2" role="tab" aria-selected="false">End</button>
+          </div>
           <span id="clockBadge" class="pill st-warn">Day 1 &middot; 06:00</span>
         </div>
 
         <div class="map-toolbar">
-          <button class="btn-sm" data-zoom="0.5">0.5x</button>
-          <button class="btn-sm" data-zoom="1">1x</button>
-          <button class="btn-sm active" data-zoom="2">2x</button>
-          <button class="btn-sm" data-zoom="4">4x</button>
-          <button id="btnFollow" class="btn-sm active" title="Lock camera onto paired player">Follow</button>
-          <button id="btnPinMode" class="btn-sm" title="Click anywhere on map (or Shift+Click) to add a custom waypoint">+ Pin</button>
-          <button id="btnFogAnim" type="button" class="btn-sm active" title="Toggle smooth fog drift animation on unexplored chunks">Fog Drift</button>
+          <button type="button" class="btn-sm" data-zoom="0.5">0.5x</button>
+          <button type="button" class="btn-sm" data-zoom="1">1x</button>
+          <button type="button" class="btn-sm active" data-zoom="2">2x</button>
+          <button type="button" class="btn-sm" data-zoom="4">4x</button>
+          <button type="button" class="btn-sm" data-zoom="8">8x</button>
+          <button id="btnFollow" type="button" class="btn-sm active" title="Lock camera onto paired player">Follow</button>
+          <button id="btnExploreMode" type="button" class="btn-sm active" title="Explore the entire world in WASM or switch to Fog of War">Explore</button>
+          <button id="btnGridToggle" type="button" class="btn-sm" title="Show 16x16 chunk boundaries">Grid</button>
+          <button id="btnPinMode" type="button" class="btn-sm" title="Click anywhere on map (or Shift+Click) to add a custom waypoint">+ Pin</button>
+          <button id="btnFogAnim" type="button" class="btn-sm active" style="display:none;" title="Toggle smooth fog drift animation on unexplored chunks">Fog Drift</button>
+        </div>
+      </div>
+
+      <!-- Height / Cave Explorer & Live Mobs Strip -->
+      <div class="map-controls-strip">
+        <div class="height-bar">
+          <button id="btnHeightSurface" type="button" class="btn-sm active" title="Show natural terrain surface (Overworld sky / Nether caverns / End islands)">Surface</button>
+          <div class="height-slider-wrap" title="Drag to slice underground caves, ravines, aquifers, and ores at any Y height">
+            <input id="mapYSlider" type="range" min="-64" max="319" value="64" step="1" aria-label="Elevation height slice (Y level)" />
+            <span id="mapYReadout" class="height-readout">Surface</span>
+          </div>
+          <div id="mapYPresets" style="display:inline-flex;gap:3px;flex-wrap:wrap;align-items:center;"></div>
+          <button id="btnMyY" type="button" class="btn-sm" style="display:none;" title="Slice at your current player Y elevation">My Y</button>
+        </div>
+
+        <div class="mob-bar">
+          <button id="btnShowMobs" type="button" class="btn-sm active" title="Show live mobs on the map">
+            Mobs <span id="mobCountBadge" class="mono" style="opacity:0.85;">0</span>
+          </button>
+          <div id="mobFilterGroup" style="display:inline-flex;gap:3px;align-items:center;">
+            <button type="button" class="btn-sm active" data-mob-cat="all">All</button>
+            <button type="button" class="btn-sm" data-mob-cat="hostile" title="Hostile &amp; Boss mobs"><span class="mob-dot" style="background:#f87171;"></span> Hostile</button>
+            <button type="button" class="btn-sm" data-mob-cat="passive" title="Animals, neutral &amp; aquatic mobs"><span class="mob-dot" style="background:#bef264;"></span> Passive</button>
+            <button type="button" class="btn-sm" data-mob-cat="villager" title="Villagers &amp; Iron Golems"><span class="mob-dot" style="background:#34d399;"></span> Villagers</button>
+          </div>
         </div>
       </div>
 
       <div class="map-wrap">
         <canvas id="radarCanvas"></canvas>
+        <div id="mapOverlayStatus" class="map-overlay-pill" style="display:none;"></div>
       </div>
 
       <div class="map-hover-bar">
-        <span id="mapHoverText" style="color:var(--fg);">Hover map to inspect coordinates, elevation, and biome &middot; Drag to pan &middot; Scroll to zoom</span>
-        <span id="worldLabel" style="color:var(--muted);font-size:11px;">Overworld &middot; Loaded Chunks</span>
+        <span id="mapHoverText" style="color:var(--fg);">Hover map to inspect coordinates, elevation, biome &amp; mobs &middot; Drag to pan &middot; Scroll to zoom</span>
+        <span id="worldLabel" style="color:var(--muted);font-size:11px;">Overworld &middot; Surface</span>
       </div>
 
       <div id="pinStrip" class="pin-strip"></div>
@@ -1033,7 +1195,8 @@
 
   <div class="site-footer">
     Mauve Field Book &middot; Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. &middot;
-    <a href="/companion">Field Book</a> &middot; <a href="/">Worlds</a> &middot; <a href="/stats">Stats</a> &middot; <a href="/admin">Admin</a>
+    <a href="/companion">Field Book</a> &middot; <a href="/">Worlds</a> &middot; <a href="/stats">Stats</a> &middot; <a href="/admin">Admin</a> &middot;
+    <a href="#guide" onclick="event.preventDefault();MauveUI.openOnboarding();">Quick Guide</a>
   </div>
     </div>
     </div>
@@ -1066,6 +1229,11 @@
       if (vrSlider && vrSum) {
         vrSlider.addEventListener("input", () => { vrSum.textContent = `${vrSlider.value}ch`; });
       }
+      const obParams = new URLSearchParams(window.location.search || "");
+      const hasDirectAutoPair = Boolean(
+        obParams.get("token") || obParams.get("code") || obParams.get("pair_code") || obParams.get("worker_token")
+      );
+      MauveUI.initOnboarding({ autoShow: !hasDirectAutoPair });
     })();
 
     let mauveAdMounted = false;
@@ -1267,8 +1435,8 @@
 
     const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
     const buildWsUrl = (wid = worldId) => {
-      const q = (wid && wid !== "world") ? `?world=${encodeURIComponent(wid)}` : "";
-      return `${wsProto}//${window.location.host}/ws${q}`;
+      const targetWid = (wid && String(wid).trim()) ? String(wid).trim() : "world";
+      return `${wsProto}//${window.location.host}/ws/${encodeURIComponent(targetWid)}`;
     };
     let wsUrl = buildWsUrl();
     let currentMcAddr = window.location.host;
@@ -1404,18 +1572,218 @@
     const WATER_BIOMES = new Set([6, 10, 12, 13, 14, 23, 25, 30, 36, 42, 60]);
     const ARID_BIOMES = new Set([0, 15, 20, 43, 44, 65, 66]);
 
+    // Exact biome names exported directly from the active WASM bundle (fallback to BIOME_META)
+    let wasmBiomeNames = {};
+    function biomeNameForId(bioId) {
+      const k = String(bioId);
+      if (wasmBiomeNames && wasmBiomeNames[k]) return wasmBiomeNames[k];
+      const meta = BIOME_META[bioId];
+      return meta ? meta[3] : `Biome #${bioId}`;
+    }
+
     // Map `"dim:cx,cz"` -> `{ avgY, maxY, hasStruct }`
     const builtChunks = new Map();
-    // Map `"dim:cx,cz"` -> `{ canvas, heights: Uint8Array(256), biomes: Uint8Array(256), dim }`
+    // Legacy 512B cache: `"dim:cx,cz"` -> `{ canvas, heights, biomes, dim }`
     const tileCache = new Map();
+    // True-color 2048B MAP_TILE_V2 cache: `"dim:sliceKey:cx,cz"` -> `{ dim, sliceKey, cx, cz, rgba, heights, biomes, meta, flags, canvas }`
+    const tileCacheV2 = new Map();
+    const MAX_TILE_V2_CACHE = 4096;
 
     let activeDim = 0;
+    let playerDim = 0;
+    let mapSliceY = null; // null = Surface / Caverns mode; integer = Y-slice elevation
+    let exploreAllMode = true; // true = stream & explore full world in WASM; false = Fog of War
+    let showChunkGrid = false;
+    let showMobs = true;
+    let mobCategoryFilter = "all"; // "all" | "hostile" | "passive" | "villager"
+    let liveMobs = [];
+    let hoveredMob = null;
+    let explorerWorldInfo = null;
+    let explorerReady = false;
+    let explorerPrivateError = "";
+    const requestedMapKeys = new Set();
+    let mapReqThrottleTimer = null;
+    let ySliderThrottleTimer = null;
+    let pendingMapTilesCount = 0;
+    let mapTileWaveTimer = null;
+    let standaloneLiveTimer = null;
+
+    function activeSliceKey() {
+      return mapSliceY == null ? "S" : String(mapSliceY | 0);
+    }
+
+    function dimYBounds(dim) {
+      if (dim === 1) return { min: 0, max: 127, def: 64 };
+      if (dim === 2) return { min: 0, max: 255, def: 64 };
+      return { min: -64, max: 319, def: 32 };
+    }
+
+    function dimHeightPresets(dim) {
+      if (dim === 1) return [{ label: "Mid 64", y: 64 }, { label: "Lava 31", y: 31 }];
+      if (dim === 2) return [{ label: "Mid 64", y: 64 }, { label: "Low 32", y: 32 }];
+      return [{ label: "Sea 62", y: 62 }, { label: "Caves 16", y: 16 }, { label: "Deep -32", y: -32 }];
+    }
+
+    function formatHeightTag(y) {
+      if (y == null) return activeDim === 1 ? "Caverns" : "Surface";
+      if (activeDim === 1) return y <= 32 ? `Y ${y} · Lava` : `Y ${y}`;
+      if (activeDim === 0) {
+        if (y <= -16) return `Y ${y} · Deep`;
+        if (y <= 48) return `Y ${y} · Caves`;
+        return `Y ${y}`;
+      }
+      return `Y ${y}`;
+    }
+
+    function updateMapOverlayStatus() {
+      const el = document.getElementById("mapOverlayStatus");
+      if (!el) return;
+      if (explorerPrivateError) {
+        el.className = "map-overlay-pill is-error";
+        el.textContent = explorerPrivateError;
+        el.style.display = "block";
+        return;
+      }
+      el.className = "map-overlay-pill";
+      if (!explorerReady && explorerWorldInfo) {
+        el.textContent = `Loading ${explorerWorldInfo.mc_version || currentMcVersion} terrain engine...`;
+        el.style.display = "block";
+      } else if (pendingMapTilesCount > 4) {
+        el.textContent = mapSliceY == null
+          ? `Sketching terrain (${pendingMapTilesCount})...`
+          : `Slicing Y ${mapSliceY} (${pendingMapTilesCount})...`;
+        el.style.display = "block";
+      } else if (explorerWorldInfo && explorerWorldInfo.sleeping && !playerPos) {
+        el.textContent = "World sleeping · Exploring terrain offline";
+        el.style.display = "block";
+      } else {
+        el.style.display = "none";
+      }
+    }
+
     function updateDimensionLabel() {
       const el = document.getElementById("worldLabel");
       if (!el) return;
-      if (activeDim === 1) el.textContent = "The Nether · Loaded Chunks";
-      else if (activeDim === 2) el.textContent = "The End · Loaded Chunks";
-      else el.textContent = "Overworld · Loaded Chunks";
+      const dName = activeDim === 1 ? "The Nether" : (activeDim === 2 ? "The End" : "Overworld");
+      const hName = mapSliceY == null ? (activeDim === 1 ? "Caverns" : "Surface") : `Y ${mapSliceY} Slice`;
+      const mName = exploreAllMode ? "Exploring" : "Fog of War";
+      el.textContent = `${dName} · ${hName} · ${mName}`;
+    }
+
+    function syncHeightControlsUi() {
+      const bounds = dimYBounds(activeDim);
+      const slider = document.getElementById("mapYSlider");
+      const readout = document.getElementById("mapYReadout");
+      const surfBtn = document.getElementById("btnHeightSurface");
+      const presetsWrap = document.getElementById("mapYPresets");
+      const myYBtn = document.getElementById("btnMyY");
+
+      if (slider) {
+        slider.min = String(bounds.min);
+        slider.max = String(bounds.max);
+        const val = mapSliceY == null ? bounds.def : Math.max(bounds.min, Math.min(bounds.max, mapSliceY));
+        slider.value = String(val);
+      }
+      if (surfBtn) {
+        surfBtn.textContent = activeDim === 1 ? "Caverns" : "Surface";
+        surfBtn.classList.toggle("active", mapSliceY == null);
+      }
+      if (readout) {
+        readout.textContent = formatHeightTag(mapSliceY);
+        readout.classList.toggle("is-slice", mapSliceY != null);
+      }
+      if (presetsWrap) {
+        const presets = dimHeightPresets(activeDim);
+        presetsWrap.innerHTML = presets.map((p) => {
+          const act = mapSliceY === p.y ? " active" : "";
+          return `<button type="button" class="btn-sm${act}" data-ypreset="${p.y}">${p.label}</button>`;
+        }).join("");
+        presetsWrap.querySelectorAll("[data-ypreset]").forEach((btn) => {
+          btn.onclick = () => setMapSliceY(Number(btn.dataset.ypreset), true);
+        });
+      }
+      if (myYBtn) {
+        const showMyY = Boolean(playerPos && Array.isArray(playerPos) && playerDim === activeDim);
+        myYBtn.style.display = showMyY ? "" : "none";
+        if (showMyY) {
+          myYBtn.classList.toggle("active", mapSliceY != null && Math.abs(mapSliceY - Math.round(playerPos[1])) <= 1);
+        }
+      }
+      updateDimensionLabel();
+    }
+
+    function setMapSliceY(nextY, immediate = false) {
+      const bounds = dimYBounds(activeDim);
+      const normalized = (nextY == null) ? null : Math.max(bounds.min, Math.min(bounds.max, Math.round(nextY)));
+      if (normalized === mapSliceY && !immediate) return;
+      mapSliceY = normalized;
+      syncHeightControlsUi();
+      requestedMapKeys.clear();
+      if (immediate) {
+        if (ySliderThrottleTimer) { clearTimeout(ySliderThrottleTimer); ySliderThrottleTimer = null; }
+        requestVisibleMapTiles(true);
+      } else {
+        if (!ySliderThrottleTimer) {
+          ySliderThrottleTimer = setTimeout(() => {
+            ySliderThrottleTimer = null;
+            requestVisibleMapTiles(true);
+          }, 70);
+        }
+      }
+      if (hoverWorld) updateHoverReadout(hoverWorld.bx, hoverWorld.bz);
+      scheduleDrawRadar();
+    }
+
+    function syncDimButtonsUi() {
+      document.querySelectorAll(".dim-pill[data-dim]").forEach((btn) => {
+        const d = Number(btn.dataset.dim);
+        const active = d === activeDim;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", String(active));
+        if (explorerWorldInfo) {
+          if (d === 1) btn.disabled = explorerWorldInfo.allow_nether === false;
+          if (d === 2) btn.disabled = explorerWorldInfo.allow_end === false;
+        }
+      });
+    }
+
+    function setMapDim(dim, fromPlayerSync = false) {
+      const next = normalizeDimCode(dim);
+      if (next === activeDim && fromPlayerSync) return;
+      const prev = activeDim;
+      activeDim = next;
+      if (!fromPlayerSync && next !== playerDim) {
+        followPlayer = false;
+        document.getElementById("btnFollow")?.classList.remove("active");
+      }
+      if (!fromPlayerSync && prev !== next) {
+        // Convert Overworld <-> Nether 8:1 coordinates automatically when exploring!
+        if (prev === 0 && next === 1) {
+          camWorldX = Math.round(camWorldX / 8);
+          camWorldZ = Math.round(camWorldZ / 8);
+        } else if (prev === 1 && next === 0) {
+          camWorldX = Math.round(camWorldX * 8);
+          camWorldZ = Math.round(camWorldZ * 8);
+        } else if (next === 2) {
+          camWorldX = 0;
+          camWorldZ = 0;
+        } else if (prev === 2 && next === 0) {
+          const ref = playerPos || worldSpawnPos;
+          camWorldX = ref[0];
+          camWorldZ = ref[2];
+        }
+      }
+      if (mapSliceY != null) {
+        const b = dimYBounds(activeDim);
+        if (mapSliceY < b.min || mapSliceY > b.max) mapSliceY = null;
+      }
+      syncDimButtonsUi();
+      syncHeightControlsUi();
+      syncMobControlsUi();
+      requestedMapKeys.clear();
+      requestVisibleMapTiles(true);
+      renderPinStrip();
+      scheduleDrawRadar();
     }
 
     let playerPos = null;
@@ -1423,17 +1791,17 @@
     let playerPitch = 0;
     let playerState = null; // full `build_companion_player_fields` object
     let onlinePlayers = [];
-    let worldSpawnPos = [0, 72, 0];
+    let worldSpawnPos = [8, 72, 8];
     let dayTimeTicks = 0;
     let tabPaused = false;
     let localChunkCount = 0;
     let peakChunksPerSec = 0;
 
     // Minimap camera & interactive state
-    let mapZoom = 2; // pixels per block (0.5, 1, 2, 4)
+    let mapZoom = 2; // pixels per block (0.5, 1, 2, 4, 8)
     let followPlayer = true;
-    let camWorldX = 0;
-    let camWorldZ = 0;
+    let camWorldX = 8;
+    let camWorldZ = 8;
     let isDraggingMap = false;
     let dragStartScreen = [0, 0];
     let dragStartWorld = [0, 0];
@@ -1479,8 +1847,201 @@
     }
 
     // =========================================================================
-    // 16x16 Hillshaded Biome Tile Renderer
+    // True-Color Seamless Cross-Chunk MAP_TILE_V2 Renderer (Surface & Y-Slice)
     // =========================================================================
+    function tileV2Key(dim, sliceKey, cx, cz) {
+      return `${dim}:${sliceKey}:${cx},${cz}`;
+    }
+
+    function bakeTileV2Canvas(tile) {
+      const { dim, sliceKey, cx, cz, rgba, heights, meta, canvas: off } = tile;
+      const octx = off.getContext("2d");
+      const img = octx.createImageData(16, 16);
+      const px = img.data;
+
+      const tW = tileCacheV2.get(tileV2Key(dim, sliceKey, cx - 1, cz));
+      const tE = tileCacheV2.get(tileV2Key(dim, sliceKey, cx + 1, cz));
+      const tN = tileCacheV2.get(tileV2Key(dim, sliceKey, cx, cz - 1));
+      const tS = tileCacheV2.get(tileV2Key(dim, sliceKey, cx, cz + 1));
+      const isSlice = sliceKey !== "S";
+
+      function sampleHeight(lx, lz, fallbackY) {
+        let src = tile;
+        let sx = lx, sz = lz;
+        if (lx < 0) { src = tW; sx = 15; }
+        else if (lx > 15) { src = tE; sx = 0; }
+        else if (lz < 0) { src = tN; sz = 15; }
+        else if (lz > 15) { src = tS; sz = 0; }
+        if (!src) return fallbackY;
+        const h = src.heights[(sz << 4) | sx];
+        return h === -32768 ? fallbackY : h;
+      }
+
+      function sampleKind(lx, lz) {
+        let src = tile;
+        let sx = lx, sz = lz;
+        if (lx < 0) { src = tW; sx = 15; }
+        else if (lx > 15) { src = tE; sx = 0; }
+        else if (lz < 0) { src = tN; sz = 15; }
+        else if (lz > 15) { src = tS; sz = 0; }
+        if (!src) return 253;
+        return src.rgba[((sz << 4) | sx) * 4 + 3];
+      }
+
+      for (let lz = 0; lz < 16; lz++) {
+        for (let lx = 0; lx < 16; lx++) {
+          const idx = (lz << 4) | lx;
+          const p = idx << 2;
+          let r = rgba[p];
+          let g = rgba[p + 1];
+          let b = rgba[p + 2];
+          const kind = rgba[p + 3];
+          const sy = heights[idx];
+
+          if (kind === 0 || sy === -32768) {
+            // End / abyss void with subtle starlight grain
+            const starHash = ((cx * 73856093 + lx * 19349663) ^ (cz * 83492791 + lz * 297121507)) & 255;
+            if (dim === 2 && starHash === 7) {
+              r = 96; g = 88; b = 132;
+            } else {
+              r = dim === 2 ? 15 : 14;
+              g = dim === 2 ? 11 : 12;
+              b = dim === 2 ? 26 : 18;
+            }
+          } else if (kind === 252) {
+            // Lava / glowing block: vivid unshaded glow with faint molten texture
+            if (meta[idx] === 0x40) {
+              const glow = (((cx * 16 + lx) * 7 + (cz * 16 + lz) * 13) & 7) * 3;
+              r = Math.min(255, r + glow);
+              g = Math.min(255, g + glow * 2);
+            }
+          } else if (kind === 253) {
+            // Cut solid rock cross-section (Y-slice / Nether ceiling pillar):
+            // Highlight 1px cave-wall rim bordering any open cavern so tunnels pop crisply!
+            const openAdj =
+              sampleKind(lx - 1, lz) >= 254 || sampleKind(lx - 1, lz) === 252 ||
+              sampleKind(lx + 1, lz) >= 254 || sampleKind(lx + 1, lz) === 252 ||
+              sampleKind(lx, lz - 1) >= 254 || sampleKind(lx, lz - 1) === 252 ||
+              sampleKind(lx, lz + 1) >= 254 || sampleKind(lx, lz + 1) === 252;
+            if (openAdj) {
+              r = Math.min(255, Math.round(r * 1.42 + 16));
+              g = Math.min(255, Math.round(g * 1.42 + 15));
+              b = Math.min(255, Math.round(b * 1.42 + 18));
+            }
+          } else if (kind === 254) {
+            // Water with true WASM bathymetry + crisp 1px shoreline foam highlight
+            const wDepth = meta[idx];
+            if (wDepth <= 2) {
+              const adjLand =
+                sampleKind(lx - 1, lz) === 255 || sampleKind(lx + 1, lz) === 255 ||
+                sampleKind(lx, lz - 1) === 255 || sampleKind(lx, lz + 1) === 255;
+              if (adjLand) {
+                r = Math.min(255, r + 14);
+                g = Math.min(255, g + 18);
+                b = Math.min(255, b + 14);
+              }
+            }
+          } else {
+            // Normal opaque terrain / open cave floor: smooth NW cross-chunk hillshading!
+            const hW = sampleHeight(lx - 1, lz, sy);
+            const hE = sampleHeight(lx + 1, lz, sy);
+            const hN = sampleHeight(lx, lz - 1, sy);
+            const hS = sampleHeight(lx, lz + 1, sy);
+            const slope = (hE - hW) + (hS - hN);
+            let shade = 1.0 - slope * 0.042;
+            if (!isSlice) {
+              shade += Math.max(-0.08, Math.min(0.14, (sy - 64) * 0.0014));
+              // Subtle topographic contour lines every 16 blocks on steep hills
+              if (Math.floor(sy / 16) !== Math.floor(hN / 16) || Math.floor(sy / 16) !== Math.floor(hW / 16)) {
+                shade -= 0.032;
+              }
+            }
+            shade = Math.max(0.60, Math.min(1.30, shade));
+            r = Math.max(0, Math.min(255, Math.round(r * shade)));
+            g = Math.max(0, Math.min(255, Math.round(g * shade)));
+            b = Math.max(0, Math.min(255, Math.round(b * shade)));
+          }
+
+          px[p] = r;
+          px[p + 1] = g;
+          px[p + 2] = b;
+          px[p + 3] = 255;
+        }
+      }
+
+      octx.putImageData(img, 0, 0);
+    }
+
+    function ingestTileV2Buffer(cx, cz, arrayBuf, dim = 0, sliceY = null, flags = 0) {
+      if (!arrayBuf || arrayBuf.byteLength < 2048) return;
+      const d = dim | 0;
+      const sliceKey = sliceY == null ? "S" : String(sliceY | 0);
+      const key = tileV2Key(d, sliceKey, cx, cz);
+
+      // Never downgrade an already-decorated surface tile (with trees/structures) with an undecorated proto tile!
+      const existing = tileCacheV2.get(key);
+      if (existing && (existing.flags & 2) && !(flags & 2)) {
+        return;
+      }
+
+      const raw = new Uint8Array(arrayBuf);
+      const rgba = raw.slice(0, 1024);
+      const hBytes = raw.slice(1024, 1536);
+      const heights = new Int16Array(hBytes.buffer);
+      const biomes = raw.slice(1536, 1792);
+      const meta = raw.slice(1792, 2048);
+
+      const off = existing ? existing.canvas : document.createElement("canvas");
+      off.width = 16;
+      off.height = 16;
+
+      const tile = { dim: d, sliceKey, cx, cz, rgba, heights, biomes, meta, flags: flags >>> 0, canvas: off };
+      tileCacheV2.set(key, tile);
+      bakeTileV2Canvas(tile);
+
+      // Re-bake adjacent tiles' edge pixels so chunk seams disappear completely!
+      const neighbors = [
+        tileCacheV2.get(tileV2Key(d, sliceKey, cx - 1, cz)),
+        tileCacheV2.get(tileV2Key(d, sliceKey, cx + 1, cz)),
+        tileCacheV2.get(tileV2Key(d, sliceKey, cx, cz - 1)),
+        tileCacheV2.get(tileV2Key(d, sliceKey, cx, cz + 1)),
+      ];
+      for (const nb of neighbors) {
+        if (nb) bakeTileV2Canvas(nb);
+      }
+
+      if (sliceKey === "S") {
+        const bKey = `${d}:${cx},${cz}`;
+        if ((flags & 2) || !builtChunks.has(bKey)) {
+          let sumY = 0, cnt = 0, maxY = -32768;
+          for (let i = 0; i < 256; i++) {
+            const y = heights[i];
+            if (y !== -32768) {
+              sumY += y;
+              cnt++;
+              if (y > maxY) maxY = y;
+            }
+          }
+          const prev = builtChunks.get(bKey);
+          builtChunks.set(bKey, {
+            avgY: cnt > 0 ? Math.round(sumY / cnt) : 0,
+            maxY: cnt > 0 ? maxY : 0,
+            hasStruct: Boolean((flags & 1) || (prev && prev.hasStruct)),
+          });
+        }
+      }
+
+      if (tileCacheV2.size > MAX_TILE_V2_CACHE) {
+        const evictCount = Math.min(256, tileCacheV2.size - MAX_TILE_V2_CACHE + 128);
+        let removed = 0;
+        for (const oldKey of tileCacheV2.keys()) {
+          tileCacheV2.delete(oldKey);
+          if (++removed >= evictCount) break;
+        }
+      }
+    }
+
+    // Legacy 512-byte tile fallback (only used if an older WASM binary lacks MAP_TILE_V2)
     function ingestTileBuffer(cx, cz, arrayBuf, dim = 0) {
       if (!arrayBuf || arrayBuf.byteLength < 512) return;
       const d = dim | 0;
@@ -1511,7 +2072,6 @@
           let r = meta[0], g = meta[1], b = meta[2];
 
           if (d === 1) {
-            // Nether: lava sea at Y<=31, solid ceiling walls at Y>=118, hillshaded cavern terrain in between
             if (sy <= 31) {
               const pulse = ((lx * 7 + lz * 13) & 7) * 4;
               r = Math.min(255, 224 + pulse);
@@ -1533,9 +2093,8 @@
               b = Math.max(0, Math.min(255, Math.round(b * shade)));
             }
           } else if (d === 2) {
-            // The End: deep void where Y===0, pale End stone islands with hillshading
             if (sy <= 1) {
-              r = 12; g = 9; b = 22;
+              r = 15; g = 11; b = 26;
             } else {
               const hW = heights[(lz << 4) | Math.max(0, lx - 1)];
               const hE = heights[(lz << 4) | Math.min(15, lx + 1)];
@@ -1548,37 +2107,20 @@
               b = Math.max(0, Math.min(255, Math.round(b * shade)));
             }
           } else {
-            const isUnderwater = sy < 62;
+            const isUnderwater = sy <= 62 && WATER_BIOMES.has(bioId);
             if (isUnderwater) {
-              const depth = Math.min(34, 62 - sy);
-              if (!WATER_BIOMES.has(bioId)) {
-                r = 44; g = 112; b = 196;
-              }
+              const depth = Math.min(34, Math.max(2, 63 - sy));
               const depthShade = Math.max(0.46, 1.04 - depth * 0.017);
-              const shallowBoost = depth <= 3 ? (4 - depth) * 7 : 0;
-              r = Math.min(255, Math.round(r * depthShade + shallowBoost * 0.5));
-              g = Math.min(255, Math.round(g * depthShade + shallowBoost));
-              b = Math.min(255, Math.round(b * depthShade + shallowBoost));
+              r = Math.min(255, Math.round(r * depthShade));
+              g = Math.min(255, Math.round(g * depthShade));
+              b = Math.min(255, Math.round(b * depthShade));
             } else {
               const hW = heights[(lz << 4) | Math.max(0, lx - 1)] - 64;
               const hE = heights[(lz << 4) | Math.min(15, lx + 1)] - 64;
               const hN = heights[(Math.max(0, lz - 1) << 4) | lx] - 64;
               const hS = heights[(Math.min(15, lz + 1) << 4) | lx] - 64;
               const slope = (hE - hW) + (hS - hN);
-
-              let shade = 1.0 - slope * 0.048 + (sy - 64) * 0.0022;
-              if (Math.floor(sy / 10) !== Math.floor(hN / 10) || Math.floor(sy / 10) !== Math.floor(hW / 10)) {
-                shade -= 0.045;
-              }
-              shade = Math.max(0.58, Math.min(1.34, shade));
-
-              if (sy >= 136 && !ARID_BIOMES.has(bioId)) {
-                const snowMix = Math.min(0.75, (sy - 136) / 36);
-                r = r * (1 - snowMix) + 236 * snowMix;
-                g = g * (1 - snowMix) + 244 * snowMix;
-                b = b * (1 - snowMix) + 252 * snowMix;
-              }
-
+              const shade = Math.max(0.58, Math.min(1.34, 1.0 - slope * 0.048 + (sy - 64) * 0.0022));
               r = Math.max(0, Math.min(255, Math.round(r * shade)));
               g = Math.max(0, Math.min(255, Math.round(g * shade)));
               b = Math.max(0, Math.min(255, Math.round(b * shade)));
@@ -1603,6 +2145,84 @@
         const oldest = tileCache.keys().next().value;
         tileCache.delete(oldest);
       }
+    }
+
+    // =========================================================================
+    // Viewport Map Tile Streamer (Zero Blocky Chunks + Instant Center-Out Fill)
+    // =========================================================================
+    function requestVisibleMapTiles(replace = false) {
+      if (!explorerReady || typeof supervisor === "undefined") return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+
+      const sliceKey = activeSliceKey();
+      const halfBlocksW = (rect.width / 2) / mapZoom;
+      const halfBlocksH = (rect.height / 2) / mapZoom;
+      const camCx = Math.floor(camWorldX / 16);
+      const camCz = Math.floor(camWorldZ / 16);
+
+      // Clamp viewport fill radius at ultra-wide zoom so waves stay crisp & fast
+      const maxRadius = mapZoom <= 0.6 ? 22 : (mapZoom <= 1.1 ? 26 : 32);
+      const minCx = Math.max(camCx - maxRadius, Math.floor((camWorldX - halfBlocksW) / 16) - 1);
+      const maxCx = Math.min(camCx + maxRadius, Math.floor((camWorldX + halfBlocksW) / 16) + 1);
+      const minCz = Math.max(camCz - maxRadius, Math.floor((camWorldZ - halfBlocksH) / 16) - 1);
+      const maxCz = Math.min(camCz + maxRadius, Math.floor((camWorldZ + halfBlocksH) / 16) + 1);
+
+      if (replace) {
+        requestedMapKeys.clear();
+        pendingMapTilesCount = 0;
+      }
+
+      const missing = [];
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        for (let cx = minCx; cx <= maxCx; cx++) {
+          const v2k = tileV2Key(activeDim, sliceKey, cx, cz);
+          if (tileCacheV2.has(v2k) || requestedMapKeys.has(v2k)) continue;
+          if (!exploreAllMode) {
+            const bKey = `${activeDim}:${cx},${cz}`;
+            if (!builtChunks.has(bKey) && !tileCache.has(bKey)) continue;
+          }
+          const dx = cx - camCx;
+          const dz = cz - camCz;
+          missing.push([cx, cz, dx * dx + dz * dz, v2k]);
+        }
+      }
+
+      if (missing.length === 0) {
+        updateMapOverlayStatus();
+        return;
+      }
+
+      missing.sort((a, b) => a[2] - b[2]);
+      const batch = missing.slice(0, 320);
+      const coords = [];
+      for (const item of batch) {
+        requestedMapKeys.add(item[3]);
+        coords.push([item[0], item[1]]);
+      }
+      pendingMapTilesCount = replace ? coords.length : (pendingMapTilesCount + coords.length);
+      updateMapOverlayStatus();
+      supervisor.postMessage({
+        type: "RENDER_MAP_TILES",
+        dim: activeDim,
+        sliceY: mapSliceY,
+        chunks: coords,
+        replace,
+      });
+    }
+
+    function scheduleViewportTilesThrottled(replace = false) {
+      if (!explorerReady) return;
+      if (replace) {
+        if (mapReqThrottleTimer) { clearTimeout(mapReqThrottleTimer); mapReqThrottleTimer = null; }
+        requestVisibleMapTiles(true);
+        return;
+      }
+      if (mapReqThrottleTimer) return;
+      mapReqThrottleTimer = setTimeout(() => {
+        mapReqThrottleTimer = null;
+        requestVisibleMapTiles(false);
+      }, 110);
     }
 
     // =========================================================================
@@ -1652,7 +2272,50 @@
     }
 
     // =========================================================================
-    // Interactive Minimap Canvas Rendering + Tile Request Scheduler
+    // Live Mobs Filter & Visual Helpers
+    // =========================================================================
+    function formatMobSpecies(type) {
+      const s = String(type || "mob").replace(/^minecraft:/, "");
+      return s.split("_").map((w) => (w ? w[0].toUpperCase() + w.slice(1) : "")).join(" ");
+    }
+
+    function mobMatchesFilter(m) {
+      if (!m || normalizeDimCode(m.dim) !== activeDim) return false;
+      if (mobCategoryFilter === "all") return true;
+      if (mobCategoryFilter === "hostile") return m.cat === "hostile" || m.cat === "boss";
+      if (mobCategoryFilter === "villager") return m.cat === "villager";
+      if (mobCategoryFilter === "passive") return m.cat === "passive" || m.cat === "neutral" || m.cat === "water";
+      return true;
+    }
+
+    function getVisibleMobsForDim() {
+      if (!showMobs || !Array.isArray(liveMobs) || liveMobs.length === 0) return [];
+      const out = [];
+      for (const m of liveMobs) {
+        if (mobMatchesFilter(m)) out.push(m);
+      }
+      return out;
+    }
+
+    function syncMobControlsUi() {
+      const btn = document.getElementById("btnShowMobs");
+      const badge = document.getElementById("mobCountBadge");
+      const group = document.getElementById("mobFilterGroup");
+      const dimTotal = Array.isArray(liveMobs)
+        ? liveMobs.filter((m) => m && normalizeDimCode(m.dim) === activeDim).length
+        : 0;
+      if (badge) badge.textContent = String(dimTotal);
+      if (btn) btn.classList.toggle("active", showMobs);
+      if (group) {
+        group.style.display = showMobs ? "inline-flex" : "none";
+        group.querySelectorAll("[data-mob-cat]").forEach((b) => {
+          b.classList.toggle("active", b.dataset.mobCat === mobCategoryFilter);
+        });
+      }
+    }
+
+    // =========================================================================
+    // Interactive Minimap Canvas Rendering + Mobs + Pins
     // =========================================================================
     const canvas = document.getElementById("radarCanvas");
     const ctx = canvas.getContext("2d");
@@ -1668,11 +2331,11 @@
     }
 
     function fallbackColorForChunk(info) {
-      if (info.maxY <= 62) return "#1e429f";
-      if (info.avgY <= 64) return "#c2a353";
+      if (info.maxY <= 62) return "#27538e";
+      if (info.avgY <= 64) return "#bda465";
       if (info.maxY >= 118) return "#cbd5e1";
-      if (info.avgY >= 86) return "#5b735e";
-      return "#4d8b46";
+      if (info.avgY >= 86) return "#647a66";
+      return "#629452";
     }
 
     function screenToWorld(sx, sy) {
@@ -1694,6 +2357,7 @@
       camWorldX = wx;
       camWorldZ = wz;
       document.getElementById("btnFollow").classList.remove("active");
+      scheduleViewportTilesThrottled(true);
       scheduleDrawRadar();
     }
 
@@ -1708,18 +2372,20 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.imageSmoothingEnabled = false;
 
-      const refPos = playerPos || worldSpawnPos;
-      if (followPlayer) {
-        camWorldX = refPos[0];
-        camWorldZ = refPos[2];
+      const refPos = (playerPos && playerDim === activeDim) ? playerPos : (activeDim === 0 ? worldSpawnPos : [0, 64, 0]);
+      if (followPlayer && playerPos && playerDim === activeDim) {
+        camWorldX = playerPos[0];
+        camWorldZ = playerPos[2];
       }
 
       const isDayPaper = MauveUI.isLightTheme();
       ctx.fillStyle = activeDim === 1
         ? (isDayPaper ? "#2c191c" : "#1e1215")
         : (activeDim === 2
-            ? (isDayPaper ? "#221d2d" : "#14111d")
-            : (isDayPaper ? "#f4edd9" : "#1c1822"));
+            ? (isDayPaper ? "#191526" : "#110e1a")
+            : (mapSliceY != null
+                ? (isDayPaper ? "#26242a" : "#141318")
+                : (isDayPaper ? "#f0e7cf" : "#1a1721")));
       ctx.fillRect(0, 0, rect.width, rect.height);
 
       const chunkPx = 16 * mapZoom;
@@ -1729,55 +2395,92 @@
       const maxCx = Math.floor((camWorldX + halfBlocksW) / 16) + 1;
       const minCz = Math.floor((camWorldZ - halfBlocksH) / 16) - 1;
       const maxCz = Math.floor((camWorldZ + halfBlocksH) / 16) + 1;
+      const sliceKey = activeSliceKey();
 
+      let missingVisible = 0;
       for (let cz = minCz; cz <= maxCz; cz++) {
         for (let cx = minCx; cx <= maxCx; cx++) {
-          const key = `${activeDim}:${cx},${cz}`;
           const [sx, sy] = worldToScreen(cx * 16, cz * 16, rect.width, rect.height);
-          const tile = tileCache.get(key);
-          if (tile) {
-            ctx.drawImage(tile.canvas, Math.floor(sx), Math.floor(sy), Math.ceil(chunkPx), Math.ceil(chunkPx));
+          const drawX = Math.floor(sx);
+          const drawY = Math.floor(sy);
+          const drawW = Math.ceil(sx + chunkPx) - drawX;
+          const drawH = Math.ceil(sy + chunkPx) - drawY;
+
+          const v2Tile = tileCacheV2.get(tileV2Key(activeDim, sliceKey, cx, cz));
+          const bKey = `${activeDim}:${cx},${cz}`;
+          if (v2Tile) {
+            ctx.drawImage(v2Tile.canvas, drawX, drawY, drawW, drawH);
           } else {
-            const summary = builtChunks.get(key);
-            if (summary) {
-              ctx.fillStyle = fallbackColorForChunk(summary);
-              ctx.fillRect(Math.floor(sx), Math.floor(sy), Math.ceil(chunkPx), Math.ceil(chunkPx));
+            // While a Y-slice or Explorer tile streams in, fall back gently to surface tile if present (zero blocky squares!)
+            const surfV2 = sliceKey !== "S" ? tileCacheV2.get(tileV2Key(activeDim, "S", cx, cz)) : null;
+            const legacyTile = tileCache.get(bKey);
+            if (surfV2) {
+              ctx.save();
+              ctx.globalAlpha = 0.35;
+              ctx.drawImage(surfV2.canvas, drawX, drawY, drawW, drawH);
+              ctx.restore();
+              missingVisible++;
+            } else if (legacyTile) {
+              ctx.drawImage(legacyTile.canvas, drawX, drawY, drawW, drawH);
+              missingVisible++;
+            } else {
+              const summary = builtChunks.get(bKey);
+              if (summary) {
+                ctx.fillStyle = fallbackColorForChunk(summary);
+                ctx.fillRect(drawX, drawY, drawW, drawH);
+                missingVisible++;
+              } else if (exploreAllMode) {
+                missingVisible++;
+              }
             }
           }
 
-          if (mapZoom >= 2) {
-            ctx.strokeStyle = isDayPaper ? "rgba(92, 74, 84, 0.16)" : "rgba(180, 165, 205, 0.14)";
+          if (showChunkGrid && chunkPx >= 12) {
+            ctx.strokeStyle = isDayPaper ? "rgba(70, 56, 66, 0.22)" : "rgba(244, 232, 209, 0.16)";
             ctx.lineWidth = 1;
-            ctx.strokeRect(Math.floor(sx) + 0.5, Math.floor(sy) + 0.5, Math.ceil(chunkPx), Math.ceil(chunkPx));
+            ctx.strokeRect(drawX + 0.5, drawY + 0.5, drawW, drawH);
           }
 
-          const bInfo = builtChunks.get(key);
+          const bInfo = builtChunks.get(bKey);
           if (bInfo && bInfo.hasStruct && mapZoom >= 1) {
-            ctx.fillStyle = "rgba(251, 191, 36, 0.85)";
+            ctx.fillStyle = "rgba(251, 191, 36, 0.9)";
             ctx.beginPath();
-            ctx.arc(sx + chunkPx * 0.5, sy + chunkPx * 0.5, Math.max(2.2, mapZoom * 1.1), 0, Math.PI * 2);
+            ctx.arc(sx + chunkPx * 0.5, sy + chunkPx * 0.5, Math.max(2.4, Math.min(4.5, mapZoom * 1.1)), 0, Math.PI * 2);
             ctx.fill();
+            ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
+            ctx.lineWidth = 1;
+            ctx.stroke();
           }
         }
       }
 
-      // Soft drifting fog of war over unexplored chunks (feathered along explored frontiers)
-      const [originX, originY] = worldToScreen(0, 0, rect.width, rect.height);
-      const fogDrawn = MauveUI.drawUnexploredFog(ctx, {
-        width: rect.width,
-        height: rect.height,
-        minCx, maxCx, minCz, maxCz,
-        chunkPx,
-        originX,
-        originY,
-        dim: activeDim,
-        maskKey: worldId,
-        isDayPaper,
-        isExplored: (cx, cz) => {
-          const k = `${activeDim}:${cx},${cz}`;
-          return tileCache.has(k) || builtChunks.has(k);
-        },
-      });
+      if (missingVisible > 0 && explorerReady) {
+        scheduleViewportTilesThrottled(false);
+      }
+
+      // Soft drifting fog of war ONLY when Fog mode is selected
+      let fogDrawn = false;
+      if (!exploreAllMode) {
+        const [originX, originY] = worldToScreen(0, 0, rect.width, rect.height);
+        fogDrawn = MauveUI.drawUnexploredFog(ctx, {
+          width: rect.width,
+          height: rect.height,
+          minCx, maxCx, minCz, maxCz,
+          chunkPx,
+          originX,
+          originY,
+          dim: activeDim,
+          maskKey: worldId,
+          isDayPaper,
+          isExplored: (cx, cz) => {
+            const k = `${activeDim}:${cx},${cz}`;
+            return tileCacheV2.has(tileV2Key(activeDim, sliceKey, cx, cz))
+              || tileCacheV2.has(tileV2Key(activeDim, "S", cx, cz))
+              || tileCache.has(k)
+              || builtChunks.has(k);
+          },
+        });
+      }
 
       // Helper for labeled map pins (clamped cleanly to screen edge when off-screen!)
       function drawPin(wx, wz, color, icon, label, clampEdge) {
@@ -1836,7 +2539,7 @@
       // 2. Last Death Pin + Recovery Breadcrumb Line (filtered by active dimension)
       if (playerState && playerState.last_death && dimMatchesActive(playerState.last_death.dim)) {
         const d = playerState.last_death;
-        if (playerPos) {
+        if (playerPos && playerDim === activeDim) {
           const [sx0, sz0] = worldToScreen(playerPos[0], playerPos[2], rect.width, rect.height);
           const [sx1, sz1] = worldToScreen(d.x + 0.5, d.z + 0.5, rect.width, rect.height);
           ctx.save();
@@ -1859,7 +2562,7 @@
         drawPin(wp.x, wp.z, wp.color || "#22d3ee", "W", wp.name, true);
       }
 
-      // 4b. Chest Search Result Pins & Active In-Game Highlight Breadcrumb!
+      // 4a. Chest Search Result Pins & Active In-Game Highlight Breadcrumb
       if (typeof chestSearchResults !== "undefined" && Array.isArray(chestSearchResults)) {
         const hlKeys = new Set((activeChestHighlights || []).map((h) => h.key));
         for (const ch of chestSearchResults) {
@@ -1875,7 +2578,7 @@
           const hx = hl.is_double ? (hl.x + hl.x2) * 0.5 : hl.x;
           const hz = hl.is_double ? (hl.z + hl.z2) * 0.5 : hl.z;
           const col = activeHighlightColor || "#22d3ee";
-          if (playerPos) {
+          if (playerPos && playerDim === activeDim) {
             const [sx0, sz0] = worldToScreen(playerPos[0], playerPos[2], rect.width, rect.height);
             const [sx1, sz1] = worldToScreen(hx + 0.5, hz + 0.5, rect.width, rect.height);
             ctx.save();
@@ -1902,10 +2605,112 @@
         }
       }
 
+      // 4b. Live Mobs Layer (category-coded, height-aware opacity, hover tooltip!)
+      const visMobs = getVisibleMobsForDim();
+      for (const mob of visMobs) {
+        const [mx, mz] = worldToScreen(mob.x, mob.z, rect.width, rect.height);
+        if (mx < -16 || mx > rect.width + 16 || mz < -16 || mz > rect.height + 16) continue;
+
+        let alpha = 0.94;
+        let nearSlice = false;
+        if (mapSliceY != null) {
+          const dy = Math.abs((mob.y ?? 64) - mapSliceY);
+          if (dy <= 16) {
+            alpha = 1.0;
+            nearSlice = true;
+          } else {
+            alpha = 0.28;
+          }
+        } else {
+          // Subtle dim for mobs deep underground in Surface view
+          const mcx = Math.floor(mob.x / 16), mcz = Math.floor(mob.z / 16);
+          const mlx = ((Math.floor(mob.x) % 16) + 16) % 16;
+          const mlz = ((Math.floor(mob.z) % 16) + 16) % 16;
+          const st = tileCacheV2.get(tileV2Key(activeDim, "S", mcx, mcz));
+          if (st) {
+            const surfY = st.heights[(mlz << 4) | mlx];
+            if (surfY !== -32768 && (surfY - (mob.y ?? surfY)) > 14) {
+              alpha = 0.56;
+            }
+          }
+        }
+
+        const isHovered = hoveredMob && hoveredMob.id === mob.id;
+        ctx.save();
+        ctx.globalAlpha = isHovered ? 1.0 : alpha;
+
+        const rScale = mapZoom >= 4 ? 1.25 : (mapZoom <= 0.6 ? 0.85 : 1.0);
+        if (mob.cat === "boss") {
+          const r = 6.2 * rScale;
+          ctx.beginPath();
+          ctx.arc(mx, mz, r + 2.5, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(192, 132, 252, 0.55)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(mx, mz, r, 0, Math.PI * 2);
+          ctx.fillStyle = "#c084fc";
+          ctx.fill();
+          ctx.strokeStyle = "#180b29";
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        } else if (mob.cat === "hostile") {
+          const r = 4.2 * rScale;
+          ctx.beginPath();
+          ctx.moveTo(mx, mz - r);
+          ctx.lineTo(mx + r, mz);
+          ctx.lineTo(mx, mz + r);
+          ctx.lineTo(mx - r, mz);
+          ctx.closePath();
+          ctx.fillStyle = "#f87171";
+          ctx.fill();
+          ctx.strokeStyle = "#2b0c0e";
+          ctx.lineWidth = 1.3;
+          ctx.stroke();
+        } else if (mob.cat === "villager") {
+          const r = 3.8 * rScale;
+          ctx.fillStyle = "#34d399";
+          ctx.strokeStyle = "#08291d";
+          ctx.lineWidth = 1.3;
+          ctx.fillRect(mx - r, mz - r, r * 2, r * 2);
+          ctx.strokeRect(mx - r, mz - r, r * 2, r * 2);
+        } else {
+          const r = (mob.cat === "neutral" ? 3.7 : 3.3) * rScale;
+          ctx.beginPath();
+          ctx.arc(mx, mz, r, 0, Math.PI * 2);
+          ctx.fillStyle = mob.cat === "neutral" ? "#fbbf24" : (mob.cat === "water" ? "#38bdf8" : "#bef264");
+          ctx.fill();
+          ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+
+        if (nearSlice || isHovered) {
+          ctx.beginPath();
+          ctx.arc(mx, mz, (isHovered ? 8.5 : 6.5) * rScale, 0, Math.PI * 2);
+          ctx.strokeStyle = isHovered ? "#ffffff" : "rgba(255, 255, 255, 0.65)";
+          ctx.lineWidth = isHovered ? 1.8 : 1.1;
+          ctx.stroke();
+        }
+
+        if (mob.cat === "boss" || (mob.name && mapZoom >= 2)) {
+          const lbl = mob.name || formatMobSpecies(mob.type);
+          ctx.font = "600 10px Inter, system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          const tw = ctx.measureText(lbl).width;
+          ctx.fillStyle = "rgba(14, 15, 20, 0.86)";
+          ctx.fillRect(mx - tw / 2 - 4, mz - 19, tw + 8, 13);
+          ctx.fillStyle = mob.cat === "boss" ? "#e9d5ff" : "#f4f4f5";
+          ctx.fillText(lbl, mx, mz - 12.5);
+        }
+        ctx.restore();
+      }
+
       // 5. Other Online Players (Friends, filtered by dimension with high-contrast label pills)
       const myKey = pairedPlayer.toLowerCase();
       for (const op of onlinePlayers) {
-        if (op.name && op.name.toLowerCase() === myKey) continue;
+        if (op.name && op.name.toLowerCase() === myKey && playerPos) continue;
         if (op.dim !== undefined && !dimMatchesActive(op.dim)) continue;
         const [fx, fz] = worldToScreen(op.x, op.z, rect.width, rect.height);
         if (fx < -20 || fx > rect.width + 20 || fz < -20 || fz > rect.height + 20) continue;
@@ -1937,47 +2742,76 @@
         ctx.restore();
       }
 
-      // 6. Paired Player + Directional Yaw FOV Cone
-      const [ppx, ppz] = worldToScreen(refPos[0], refPos[2], rect.width, rect.height);
-      const yawRad = (playerYaw * Math.PI) / 180;
-      // Mojang heading angle in canvas coords (+X East, +Y South): angle = atan2(cos(yaw), -sin(yaw))
-      const canvasAng = Math.atan2(Math.cos(yawRad), -Math.sin(yawRad));
+      // 6. Paired Player + Directional Yaw FOV Cone (only when paired & viewing player's dimension!)
+      if (playerPos && playerDim === activeDim) {
+        const [ppx, ppz] = worldToScreen(playerPos[0], playerPos[2], rect.width, rect.height);
+        const yawRad = (playerYaw * Math.PI) / 180;
+        const canvasAng = Math.atan2(Math.cos(yawRad), -Math.sin(yawRad));
 
-      ctx.save();
-      // View FOV wedge
-      const coneGrad = ctx.createRadialGradient(ppx, ppz, 2, ppx, ppz, 36);
-      coneGrad.addColorStop(0, tabPaused ? "rgba(239,68,68,0.42)" : "rgba(16,185,129,0.45)");
-      coneGrad.addColorStop(1, "rgba(16,185,129,0)");
-      ctx.fillStyle = coneGrad;
-      ctx.beginPath();
-      ctx.moveTo(ppx, ppz);
-      ctx.arc(ppx, ppz, 36, canvasAng - 0.52, canvasAng + 0.52);
-      ctx.closePath();
-      ctx.fill();
+        ctx.save();
+        const coneGrad = ctx.createRadialGradient(ppx, ppz, 2, ppx, ppz, 36);
+        coneGrad.addColorStop(0, tabPaused ? "rgba(239,68,68,0.42)" : "rgba(16,185,129,0.45)");
+        coneGrad.addColorStop(1, "rgba(16,185,129,0)");
+        ctx.fillStyle = coneGrad;
+        ctx.beginPath();
+        ctx.moveTo(ppx, ppz);
+        ctx.arc(ppx, ppz, 36, canvasAng - 0.52, canvasAng + 0.52);
+        ctx.closePath();
+        ctx.fill();
 
-      // Directional pointer arrow
-      ctx.translate(ppx, ppz);
-      ctx.rotate(canvasAng);
-      ctx.beginPath();
-      ctx.moveTo(9, 0);
-      ctx.lineTo(-6, -5.5);
-      ctx.lineTo(-3.5, 0);
-      ctx.lineTo(-6, 5.5);
-      ctx.closePath();
-      ctx.fillStyle = tabPaused ? "#ef4444" : "#10b981";
-      ctx.fill();
-      ctx.lineWidth = 1.8;
-      ctx.strokeStyle = "#ffffff";
-      ctx.stroke();
-      ctx.restore();
+        ctx.translate(ppx, ppz);
+        ctx.rotate(canvasAng);
+        ctx.beginPath();
+        ctx.moveTo(9, 0);
+        ctx.lineTo(-6, -5.5);
+        ctx.lineTo(-3.5, 0);
+        ctx.lineTo(-6, 5.5);
+        ctx.closePath();
+        ctx.fillStyle = tabPaused ? "#ef4444" : "#10b981";
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+        ctx.restore();
+      }
 
-      // 7. Hover Crosshair Highlight
+      // 7. Hover Crosshair Highlight & Hovered Mob Floating Tooltip
       if (hoverWorld) {
         const [hx, hz] = worldToScreen(hoverWorld.bx, hoverWorld.bz, rect.width, rect.height);
         ctx.strokeStyle = pinDropMode ? "#fbbf24" : "rgba(255,255,255,0.75)";
         ctx.lineWidth = 1.2;
         const sz = Math.max(4, mapZoom);
         ctx.strokeRect(hx, hz, sz, sz);
+      }
+
+      if (hoveredMob && normalizeDimCode(hoveredMob.dim) === activeDim) {
+        const [mx, mz] = worldToScreen(hoveredMob.x, hoveredMob.z, rect.width, rect.height);
+        const species = formatMobSpecies(hoveredMob.type);
+        const title = hoveredMob.name ? `${hoveredMob.name} (${species})` : (hoveredMob.baby ? `Baby ${species}` : species);
+        const sub = `HP ${hoveredMob.hp}/${hoveredMob.max_hp} · Y ${Math.round(hoveredMob.y)}`;
+        ctx.save();
+        ctx.font = "600 11px Inter, system-ui, sans-serif";
+        const w1 = ctx.measureText(title).width;
+        ctx.font = "500 10px ui-monospace, monospace";
+        const w2 = ctx.measureText(sub).width;
+        const bw = Math.max(w1, w2) + 14;
+        const bh = 32;
+        const bx = Math.max(8, Math.min(rect.width - bw - 8, mx - bw / 2));
+        const by = mz > 48 ? (mz - bh - 12) : (mz + 14);
+        ctx.fillStyle = "rgba(14, 15, 20, 0.94)";
+        ctx.strokeStyle = hoveredMob.cat === "hostile" ? "#f87171" : (hoveredMob.cat === "boss" ? "#c084fc" : "#34d399");
+        ctx.lineWidth = 1.3;
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeRect(bx, by, bw, bh);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.font = "600 11px Inter, system-ui, sans-serif";
+        ctx.fillStyle = "#f4f4f5";
+        ctx.fillText(title, bx + 7, by + 5);
+        ctx.font = "500 10px ui-monospace, monospace";
+        ctx.fillStyle = "#a1a1aa";
+        ctx.fillText(sub, bx + 7, by + 18);
+        ctx.restore();
       }
 
       // 8. Cardinal Compass Rose (Top-Right) & Scale Bar (Bottom-Left)
@@ -2000,7 +2834,7 @@
       ctx.fillText("E", compX + 10, compY + 0.5);
 
       // Metric Scale Bar
-      const scaleBlocks = mapZoom >= 4 ? 16 : mapZoom >= 2 ? 32 : mapZoom >= 1 ? 64 : 128;
+      const scaleBlocks = mapZoom >= 8 ? 8 : mapZoom >= 4 ? 16 : mapZoom >= 2 ? 32 : mapZoom >= 1 ? 64 : 128;
       const barW = scaleBlocks * mapZoom;
       const bx0 = 12, by0 = rect.height - 14;
       ctx.fillStyle = "rgba(9, 13, 20, 0.78)";
@@ -2024,31 +2858,72 @@
       }
     }
 
+    function findHoveredMobAtScreen(sx, sy, rectW, rectH) {
+      const vis = getVisibleMobsForDim();
+      let best = null;
+      let bestD2 = 144; // 12px radius
+      for (const m of vis) {
+        const [mx, mz] = worldToScreen(m.x, m.z, rectW, rectH);
+        const dx = mx - sx;
+        const dz = mz - sy;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          best = m;
+        }
+      }
+      return best;
+    }
+
     function updateHoverReadout(bx, bz) {
+      if (hoveredMob && normalizeDimCode(hoveredMob.dim) === activeDim) {
+        const sp = formatMobSpecies(hoveredMob.type);
+        const nm = hoveredMob.name ? `${hoveredMob.name} (${sp})` : (hoveredMob.baby ? `Baby ${sp}` : sp);
+        document.getElementById("mapHoverText").textContent =
+          `${nm} [${hoveredMob.cat}] · HP ${hoveredMob.hp}/${hoveredMob.max_hp} · X ${Math.round(hoveredMob.x)}, Y ${Math.round(hoveredMob.y)}, Z ${Math.round(hoveredMob.z)}`;
+        return;
+      }
       const cx = Math.floor(bx / 16);
       const cz = Math.floor(bz / 16);
       const lx = ((bx % 16) + 16) % 16;
       const lz = ((bz % 16) + 16) % 16;
-      const tile = tileCache.get(`${activeDim}:${cx},${cz}`);
+      const sliceKey = activeSliceKey();
+      const v2 = tileCacheV2.get(tileV2Key(activeDim, sliceKey, cx, cz))
+        || (sliceKey !== "S" ? tileCacheV2.get(tileV2Key(activeDim, "S", cx, cz)) : null);
       let yStr = "Y --";
-      let bioStr = "Unexplored";
-      if (tile) {
+      let bioStr = exploreAllMode ? "Sketching..." : "Unexplored";
+      if (v2) {
         const idx = (lz << 4) | lx;
-        const sy = activeDim === 0 ? tile.heights[idx] - 64 : tile.heights[idx];
-        const meta = BIOME_META[tile.biomes[idx]];
-        if (activeDim === 1) {
-          yStr = sy <= 31 ? `Lava Sea Y ${sy}` : (sy >= 118 ? `Nether Wall` : `Cavern Y ${sy}`);
-        } else if (activeDim === 2) {
-          yStr = sy <= 1 ? `End Void` : `Island Y ${sy}`;
+        const sy = v2.heights[idx];
+        const kind = v2.rgba[(idx << 2) + 3];
+        const mByte = v2.meta[idx];
+        bioStr = biomeNameForId(v2.biomes[idx]);
+        if (kind === 0 || sy === -32768) {
+          yStr = "Void";
+        } else if (kind === 253) {
+          yStr = `Solid Rock (Y ${sy})`;
+        } else if (kind === 254) {
+          yStr = `Water Y ${sy} (${mByte}m deep)`;
+        } else if (kind === 252 && mByte === 0x40) {
+          yStr = `Lava Y ${sy}`;
+        } else if (v2.sliceKey !== "S") {
+          yStr = mByte > 0 ? `Cave Floor Y ${sy} (${mByte}m below slice)` : `Ledge Y ${sy}`;
         } else {
-          yStr = sy < 62 ? `Floor Y ${sy} (Sea 62)` : `Est. Y ${sy}`;
+          yStr = `Y ${sy}`;
         }
-        bioStr = meta ? meta[3] : `Biome #${tile.biomes[idx]}`;
       } else {
-        const b = builtChunks.get(`${activeDim}:${cx},${cz}`);
-        if (b) yStr = `Avg Y ${b.avgY}`;
+        const legacy = tileCache.get(`${activeDim}:${cx},${cz}`);
+        if (legacy) {
+          const idx = (lz << 4) | lx;
+          const sy = activeDim === 0 ? legacy.heights[idx] - 64 : legacy.heights[idx];
+          yStr = `Y ${sy}`;
+          bioStr = biomeNameForId(legacy.biomes[idx]);
+        } else {
+          const b = builtChunks.get(`${activeDim}:${cx},${cz}`);
+          if (b) yStr = `Avg Y ${b.avgY}`;
+        }
       }
-      const ref = playerPos || worldSpawnPos;
+      const ref = (playerPos && playerDim === activeDim) ? playerPos : (activeDim === 0 ? worldSpawnPos : [0, 64, 0]);
       const dx = bx - ref[0];
       const dz = bz - ref[2];
       const dist = Math.round(Math.hypot(dx, dz));
@@ -2085,7 +2960,7 @@
     let pinchStartCenterWorld = [0, 0];
 
     function snapZoomLevel(z) {
-      const clamped = Math.max(0.5, Math.min(4, z));
+      const clamped = Math.max(0.5, Math.min(8, z));
       return Math.round(clamped * 20) / 20;
     }
 
@@ -2139,6 +3014,7 @@
         camWorldX = pinchStartCenterWorld[0] - (midX - rect.width / 2) / mapZoom;
         camWorldZ = pinchStartCenterWorld[1] - (midY - rect.height / 2) / mapZoom;
         syncZoomButtons();
+        scheduleViewportTilesThrottled(false);
         scheduleDrawRadar();
         return;
       }
@@ -2151,26 +3027,34 @@
           document.getElementById("btnFollow").classList.remove("active");
           camWorldX = dragStartWorld[0] - dx / mapZoom;
           camWorldZ = dragStartWorld[1] - dy / mapZoom;
+          scheduleViewportTilesThrottled(false);
           scheduleDrawRadar();
         }
       }
 
       if (ev.pointerType === "mouse" || (!isDraggingMap && activeMapPointers.size <= 1)) {
-        const [bx, bz] = screenToWorld(ev.clientX - rect.left, ev.clientY - rect.top);
+        const sx = ev.clientX - rect.left;
+        const sy = ev.clientY - rect.top;
+        const [bx, bz] = screenToWorld(sx, sy);
         hoverWorld = { bx, bz };
+        hoveredMob = findHoveredMobAtScreen(sx, sy, rect.width, rect.height);
         updateHoverReadout(bx, bz);
         scheduleDrawRadar();
       }
     });
 
     function releaseMapPointer(ev) {
+      const wasDragging = isDraggingMap;
       if (ev.pointerType !== "mouse" && activeMapPointers.size === 1) {
         const dx = ev.clientX - dragStartScreen[0];
         const dy = ev.clientY - dragStartScreen[1];
         if (Math.hypot(dx, dy) <= 6) {
           const rect = canvas.getBoundingClientRect();
-          const [bx, bz] = screenToWorld(ev.clientX - rect.left, ev.clientY - rect.top);
+          const sx = ev.clientX - rect.left;
+          const sy = ev.clientY - rect.top;
+          const [bx, bz] = screenToWorld(sx, sy);
           hoverWorld = { bx, bz };
+          hoveredMob = findHoveredMobAtScreen(sx, sy, rect.width, rect.height);
           updateHoverReadout(bx, bz);
           scheduleDrawRadar();
         }
@@ -2184,20 +3068,24 @@
       } else if (activeMapPointers.size === 0) {
         isDraggingMap = false;
         canvas.classList.remove("dragging");
+        if (wasDragging) {
+          requestVisibleMapTiles(true);
+        }
       }
     }
     canvas.addEventListener("pointerup", releaseMapPointer);
     canvas.addEventListener("pointercancel", releaseMapPointer);
     canvas.addEventListener("pointerleave", (ev) => {
-      if (ev.pointerType === "mouse" && hoverWorld) {
+      if (ev.pointerType === "mouse" && (hoverWorld || hoveredMob)) {
         hoverWorld = null;
+        hoveredMob = null;
         scheduleDrawRadar();
       }
     });
 
     canvas.addEventListener("wheel", (ev) => {
       ev.preventDefault();
-      const levels = [0.5, 1, 2, 4];
+      const levels = [0.5, 1, 2, 4, 8];
       let idx = levels.reduce((best, val, i) => (Math.abs(val - mapZoom) < Math.abs(levels[best] - mapZoom) ? i : best), 2);
       if (ev.deltaY < 0 && idx < levels.length - 1) idx++;
       else if (ev.deltaY > 0 && idx > 0) idx--;
@@ -2212,6 +3100,7 @@
     function setMapZoom(z) {
       mapZoom = z;
       syncZoomButtons();
+      requestVisibleMapTiles(true);
       scheduleDrawRadar();
     }
 
@@ -2219,11 +3108,84 @@
       btn.onclick = () => setMapZoom(Number(btn.dataset.zoom));
     });
 
+    document.querySelectorAll(".dim-pill[data-dim]").forEach((btn) => {
+      btn.onclick = () => {
+        if (!btn.disabled) setMapDim(Number(btn.dataset.dim), false);
+      };
+    });
+
+    document.getElementById("btnHeightSurface").onclick = () => setMapSliceY(null, true);
+    const mapYSliderEl = document.getElementById("mapYSlider");
+    if (mapYSliderEl) {
+      mapYSliderEl.addEventListener("input", () => setMapSliceY(Number(mapYSliderEl.value), false));
+      mapYSliderEl.addEventListener("change", () => setMapSliceY(Number(mapYSliderEl.value), true));
+    }
+    document.getElementById("btnMyY").onclick = () => {
+      if (playerPos && Array.isArray(playerPos)) {
+        setMapSliceY(Math.round(playerPos[1]), true);
+      }
+    };
+
     document.getElementById("btnFollow").onclick = () => {
-      followPlayer = true;
-      document.getElementById("btnFollow").classList.add("active");
+      if (playerPos) {
+        followPlayer = true;
+        document.getElementById("btnFollow").classList.add("active");
+        if (activeDim !== playerDim) {
+          setMapDim(playerDim, true);
+        } else {
+          camWorldX = playerPos[0];
+          camWorldZ = playerPos[2];
+          requestVisibleMapTiles(true);
+          scheduleDrawRadar();
+        }
+      } else {
+        // Standalone mode: center cleanly back onto World Spawn (or 0,0 in Nether/End)
+        camWorldX = activeDim === 0 ? worldSpawnPos[0] : 0;
+        camWorldZ = activeDim === 0 ? worldSpawnPos[2] : 0;
+        requestVisibleMapTiles(true);
+        scheduleDrawRadar();
+      }
+    };
+
+    function syncExploreModeBtn() {
+      const btn = document.getElementById("btnExploreMode");
+      const fogBtn = document.getElementById("btnFogAnim");
+      if (btn) {
+        btn.classList.toggle("active", exploreAllMode);
+        btn.textContent = exploreAllMode ? "Explore" : "Fog";
+        btn.title = exploreAllMode
+          ? "Exploring full world terrain via WASM — click to switch to Fog of War"
+          : "Fog of War mode (showing visited chunks) — click to Explore entire world";
+      }
+      if (fogBtn) fogBtn.style.display = exploreAllMode ? "none" : "";
+      updateDimensionLabel();
+    }
+    document.getElementById("btnExploreMode").onclick = () => {
+      exploreAllMode = !exploreAllMode;
+      syncExploreModeBtn();
+      if (exploreAllMode) requestVisibleMapTiles(true);
       scheduleDrawRadar();
     };
+
+    document.getElementById("btnGridToggle").onclick = () => {
+      showChunkGrid = !showChunkGrid;
+      document.getElementById("btnGridToggle").classList.toggle("active", showChunkGrid);
+      scheduleDrawRadar();
+    };
+
+    document.getElementById("btnShowMobs").onclick = () => {
+      showMobs = !showMobs;
+      if (!showMobs) hoveredMob = null;
+      syncMobControlsUi();
+      scheduleDrawRadar();
+    };
+    document.querySelectorAll("[data-mob-cat]").forEach((btn) => {
+      btn.onclick = () => {
+        mobCategoryFilter = btn.dataset.mobCat || "all";
+        syncMobControlsUi();
+        scheduleDrawRadar();
+      };
+    });
 
     document.getElementById("btnPinMode").onclick = () => {
       pinDropMode = !pinDropMode;
@@ -2245,6 +3207,10 @@
       scheduleDrawRadar();
     };
     syncFogAnimBtn();
+    syncExploreModeBtn();
+    syncDimButtonsUi();
+    syncHeightControlsUi();
+    syncMobControlsUi();
 
     function renderPinStrip() {
       const strip = document.getElementById("pinStrip");
@@ -3459,22 +4425,151 @@
       } else {
         playerState = playerState ? { ...playerState, ...p } : { ...p };
       }
-      if (typeof p.dim === "number" && (p.dim | 0) !== activeDim) {
-        activeDim = p.dim | 0;
-        followPlayer = true;
-        updateDimensionLabel();
+      if (typeof p.dim === "number") {
+        playerDim = normalizeDimCode(p.dim);
+        if (followPlayer && playerDim !== activeDim) {
+          setMapDim(playerDim, true);
+        }
       }
       if (Array.isArray(p.pos)) {
         playerPos = p.pos;
-        const dimTag = activeDim === 1 ? "[Nether] " : (activeDim === 2 ? "[End] " : "");
+        const dimTag = playerDim === 1 ? "[Nether] " : (playerDim === 2 ? "[End] " : "");
         document.getElementById("kpiPos").textContent =
           `${dimTag}X:${p.pos[0]} Y:${p.pos[1]} Z:${p.pos[2]}`;
+        syncHeightControlsUi();
       }
       if (typeof p.yaw === "number") playerYaw = p.yaw;
       if (typeof p.pitch === "number") playerPitch = p.pitch;
       renderHeldInspector(false);
       renderPinStrip();
       scheduleDrawRadar();
+    }
+
+    function stopStandaloneLivePoll() {
+      if (standaloneLiveTimer) {
+        clearInterval(standaloneLiveTimer);
+        standaloneLiveTimer = null;
+      }
+    }
+
+    async function fetchStandaloneLiveOnce() {
+      if (document.hidden || !explorerWorldInfo || explorerWorldInfo.sleeping || !pairAuthPending) return;
+      try {
+        const qs = new URLSearchParams();
+        if (worldId && worldId !== "world") qs.set("world", worldId);
+        if (pairCode) qs.set("code", pairCode);
+        if (pairToken) qs.set("token", pairToken);
+        const url = `/api/map/live${qs.toString() ? "?" + qs.toString() : ""}`;
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) return;
+        const d = await res.json();
+        if (!d || !d.ok) return;
+        if (typeof d.day_time === "number" && d.day_time > 0) updateClockBadge(d.day_time);
+        if (Array.isArray(d.players)) onlinePlayers = d.players;
+        if (Array.isArray(d.mobs)) {
+          liveMobs = d.mobs;
+          if (hoveredMob) {
+            hoveredMob = liveMobs.find((x) => x.id === hoveredMob.id) || null;
+          }
+          syncMobControlsUi();
+        }
+        if (d.sleeping && explorerWorldInfo && !explorerWorldInfo.sleeping) {
+          explorerWorldInfo.sleeping = true;
+          explorerWorldInfo.awake = false;
+          updateMapOverlayStatus();
+        }
+        scheduleDrawRadar();
+      } catch (_) {}
+    }
+
+    function startStandaloneLivePoll() {
+      stopStandaloneLivePoll();
+      if (!explorerWorldInfo || explorerWorldInfo.sleeping || !pairAuthPending) return;
+      fetchStandaloneLiveOnce();
+      standaloneLiveTimer = setInterval(fetchStandaloneLiveOnce, 2000);
+    }
+
+    async function bootStandaloneExplorer(expiredUrlCode = false) {
+      explorerPrivateError = "";
+      try {
+        const qs = new URLSearchParams();
+        if (worldId && worldId !== "world") qs.set("world", worldId);
+        if (pairCode) qs.set("code", pairCode);
+        if (pairToken) qs.set("token", pairToken);
+        const url = `/api/map/info${qs.toString() ? "?" + qs.toString() : ""}`;
+        const res = await fetch(url, { cache: "no-store" });
+        const data = await res.json().catch(() => null);
+        if (res.status === 403) {
+          explorerPrivateError = (data && data.message)
+            ? data.message
+            : "This world is private. Join in Minecraft and enter your Pair Code or sign in as owner to explore its map.";
+          updateMapOverlayStatus();
+          return false;
+        }
+        if (!res.ok || !data || !data.ok) {
+          if (data && data.message) {
+            explorerPrivateError = data.message;
+            updateMapOverlayStatus();
+          }
+          return false;
+        }
+
+        explorerWorldInfo = data;
+        if (data.mc_version) updateMcVersionUi(data.mc_version);
+        if (typeof data.spawn_x === "number" && typeof data.spawn_z === "number") {
+          worldSpawnPos = [data.spawn_x, 72, data.spawn_z];
+          if (!playerPos) {
+            followPlayer = false;
+            document.getElementById("btnFollow")?.classList.remove("active");
+            camWorldX = data.spawn_x;
+            camWorldZ = data.spawn_z;
+          }
+        }
+        if (typeof data.day_time === "number" && data.day_time > 0) {
+          updateClockBadge(data.day_time);
+        }
+        syncDimButtonsUi();
+        syncHeightControlsUi();
+        renderPinStrip();
+
+        // Update greeting badge cleanly for standalone world exploration (no Minecraft required!)
+        if (pairAuthPending) {
+          const disp = data.display_name || data.world_id || worldId || "World";
+          const badge = document.getElementById("pairBadge");
+          if (badge) {
+            badge.className = data.sleeping ? "pill st-info" : "pill st-live";
+            badge.style.background = "";
+            badge.style.color = "";
+            badge.textContent = data.sleeping
+              ? `Exploring · ${disp}`
+              : `Exploring Live · ${disp}`;
+          }
+          if (!expiredUrlCode) {
+            document.getElementById("pairAuthBanner")?.classList.remove("visible");
+          }
+        }
+
+        updateMapOverlayStatus();
+        supervisor.postMessage({
+          type: "BOOT_EXPLORER",
+          seedLo: data.seed_lo >>> 0,
+          seedHi: data.seed_hi >>> 0,
+          levelType: data.level_type || "normal",
+          generateStructures: data.generate_structures !== false,
+          wasmVersion: data.wasm_v || "",
+          worldgenVersion: data.worldgen_v || "",
+          worldgenUrl: data.worldgen_url || "/mauve-worldgen.bin",
+        });
+
+        if (data.awake && !data.sleeping && pairAuthPending) {
+          startStandaloneLivePoll();
+        }
+        scheduleDrawRadar();
+        return true;
+      } catch (err) {
+        addLog("#f59e0b", "MAP", `Standalone map info unavailable: ${err?.message || err}`);
+        return false;
+      }
     }
 
     const supervisor = new Worker("/worker.js");
@@ -3493,7 +4588,45 @@
     };
     supervisor.onmessage = (ev) => {
       const m = ev.data;
-      if (m.type === "WASM_READY") {
+      if (m.type === "BIOME_NAMES") {
+        if (m.names && typeof m.names === "object") {
+          wasmBiomeNames = m.names;
+          if (hoverWorld) updateHoverReadout(hoverWorld.bx, hoverWorld.bz);
+        }
+      } else if (m.type === "EXPLORER_READY") {
+        explorerReady = true;
+        explorerPrivateError = "";
+        updateMapOverlayStatus();
+        requestVisibleMapTiles(true);
+        scheduleDrawRadar();
+      } else if (m.type === "EXPLORER_ERROR") {
+        explorerPrivateError = `Map engine failed to start: ${m.error || "unknown error"}`;
+        updateMapOverlayStatus();
+        addLog("#ef4444", "MAP", explorerPrivateError);
+      } else if (m.type === "MAP_TILE_READY") {
+        if (m.tileV2Buf) {
+          ingestTileV2Buffer(m.cx, m.cz, m.tileV2Buf, m.dim, m.sliceY, m.flags || 0);
+        }
+        const sk = m.sliceY == null ? "S" : String(m.sliceY | 0);
+        requestedMapKeys.delete(tileV2Key(m.dim | 0, sk, m.cx | 0, m.cz | 0));
+        if (pendingMapTilesCount > 0) pendingMapTilesCount--;
+        if (hoverWorld) {
+          const hcx = Math.floor(hoverWorld.bx / 16);
+          const hcz = Math.floor(hoverWorld.bz / 16);
+          if (hcx === (m.cx | 0) && hcz === (m.cz | 0)) {
+            updateHoverReadout(hoverWorld.bx, hoverWorld.bz);
+          }
+        }
+        updateMapOverlayStatus();
+        scheduleDrawRadar();
+        if (pendingMapTilesCount === 0 && !mapTileWaveTimer) {
+          mapTileWaveTimer = setTimeout(() => {
+            mapTileWaveTimer = null;
+            requestVisibleMapTiles(false);
+          }, 40);
+        }
+      } else if (m.type === "WASM_READY") {
+        explorerReady = true;
         const sizeTxt = m.wasmBytes > 0 ? `${(m.wasmBytes / 1024).toFixed(1)} KB` : "ready";
         document.getElementById("kpiWasmSize").textContent =
           `Vanilla ${currentMcVersion} WASM: ${sizeTxt} · ${m.poolSize} Threads`;
@@ -3504,6 +4637,8 @@
           "POOL",
           `Compiled ${currentMcVersion} Overworld WASM (${sizeTxt}) once & spawned ${m.poolSize} parallel worker threads.`
         );
+        updateMapOverlayStatus();
+        requestVisibleMapTiles(true);
         scheduleDrawRadar();
       } else if (m.type === "POOL_STATE") {
         renderThreadPool(m.threads, m.queueDepth);
@@ -3525,6 +4660,8 @@
         }
       } else if (m.type === "WELCOME_TAB") {
         pairAuthPending = false;
+        explorerPrivateError = "";
+        stopStandaloneLivePoll();
         const pt = document.getElementById("pairAuthText");
         if (pt) pt.dataset.customError = "0";
         document.getElementById("pairAuthBanner")?.classList.remove("visible");
@@ -3577,6 +4714,8 @@
         }
         renderPinStrip();
         renderHeldInspector(false);
+        updateMapOverlayStatus();
+        if (explorerReady) requestVisibleMapTiles(true);
         scheduleDrawRadar();
         // Auto-populate chest index immediately on connect
         requestChestSearch(true);
@@ -3589,9 +4728,13 @@
         builtChunks.set(ckey, {
           avgY: m.avgY,
           maxY: m.maxY,
-          hasStruct: prev ? prev.hasStruct : false,
+          hasStruct: Boolean((m.mapFlags & 1) || (prev && prev.hasStruct)),
         });
-        if (m.tileBuf) ingestTileBuffer(m.cx, m.cz, m.tileBuf, cdim);
+        if (m.tileV2Buf) {
+          ingestTileV2Buffer(m.cx, m.cz, m.tileV2Buf, cdim, null, (m.mapFlags || 0) | 2);
+        } else if (m.tileBuf) {
+          ingestTileBuffer(m.cx, m.cz, m.tileBuf, cdim);
+        }
         document.getElementById("kpiChunks").textContent = String(localChunkCount);
         document.getElementById("kpiLatency").textContent = `${m.genMs} ms`;
         document.getElementById("kpiThroughput").textContent =
@@ -3632,13 +4775,17 @@
         const d = m.data;
         if (d && typeof d.x === "number" && typeof d.z === "number") {
           playerPos = [Math.round(d.x), Math.round(d.y || 64), Math.round(d.z)];
-          if (typeof d.dim === "number" && d.dim !== activeMapDim && followPlayer) {
-            setMapDim(d.dim);
+          if (typeof d.dim === "number") {
+            playerDim = normalizeDimCode(d.dim);
+            if (playerDim !== activeDim && followPlayer) {
+              setMapDim(playerDim, true);
+            }
           }
-          if (followPlayer) {
+          if (followPlayer && playerDim === activeDim) {
             camWorldX = d.x;
             camWorldZ = d.z;
           }
+          syncHeightControlsUi();
           updateBadge(true, false, undefined, true);
           const kpiPosEl = document.getElementById("kpiPos");
           if (kpiPosEl) kpiPosEl.textContent = `X:${Math.round(d.x)} Y:${Math.round(d.y || 64)} Z:${Math.round(d.z)}`;
@@ -3662,6 +4809,13 @@
         const d = m.data;
         playerPos = d.player_pos;
         onlinePlayers = Array.isArray(d.online_players) ? d.online_players : [];
+        if (Array.isArray(d.mobs)) {
+          liveMobs = d.mobs;
+          if (hoveredMob) {
+            hoveredMob = liveMobs.find((x) => x.id === hoveredMob.id) || null;
+          }
+          syncMobControlsUi();
+        }
         if (typeof d.day_time === "number") updateClockBadge(d.day_time);
         updateBadge(d.mc_online, false, undefined, d.unlocked);
         document.getElementById("kpiPos").textContent = d.player_pos
@@ -3675,6 +4829,7 @@
           applyCompanionPlayerSnapshot(d.player, true);
         } else {
           playerState = null;
+          syncHeightControlsUi();
           renderHeldInspector(false);
           renderPinStrip();
           scheduleDrawRadar();
@@ -3710,6 +4865,8 @@
           badge.textContent = rawErr === "invalid_player_token" ? "Pair Link Expired" : "Pair Code Required";
         }
         addLog("#f59e0b", "AUTH", friendlyErr);
+        // Still allow players to explore the world map in the Field Book without Minecraft open!
+        bootStandaloneExplorer(rawErr === "invalid_player_token");
       } else if (m.type === "TAB_REPLACED") {
         isActiveOwnerTab = false;
         tabPaused = true;
@@ -4330,23 +5487,33 @@
       }
       if (!pairCode && !pairToken && !workerToken) {
         pairAuthPending = true;
-        const txt = document.getElementById("pairAuthText");
-        if (txt) {
-          txt.dataset.customError = expiredUrlCode ? "1" : "0";
-          txt.textContent = formatPairAuthError(expiredUrlCode ? "invalid_player_token" : "missing_token");
+        const okExplorer = await bootStandaloneExplorer(expiredUrlCode);
+        if (!okExplorer) {
+          const txt = document.getElementById("pairAuthText");
+          if (txt) {
+            txt.dataset.customError = expiredUrlCode ? "1" : "0";
+            txt.textContent = formatPairAuthError(expiredUrlCode ? "invalid_player_token" : "missing_token");
+          }
+          document.getElementById("pairAuthBanner")?.classList.add("visible");
+          const badge = document.getElementById("pairBadge");
+          if (badge) {
+            badge.className = "pill st-warn";
+            badge.style.background = "";
+            badge.style.color = "";
+            badge.textContent = expiredUrlCode ? "Pair Link Expired" : "Pair Code Required";
+          }
+        } else if (expiredUrlCode) {
+          const txt = document.getElementById("pairAuthText");
+          if (txt) {
+            txt.dataset.customError = "1";
+            txt.textContent = formatPairAuthError("invalid_player_token");
+          }
+          document.getElementById("pairAuthBanner")?.classList.add("visible");
         }
-        document.getElementById("pairAuthBanner")?.classList.add("visible");
-        const badge = document.getElementById("pairBadge");
-        if (badge) {
-          badge.className = "pill st-warn";
-          badge.style.background = "";
-          badge.style.color = "";
-          badge.textContent = expiredUrlCode ? "Pair Link Expired" : "Pair Code Required";
-        }
-        document.getElementById("pairCodeInput")?.focus();
         scheduleDrawRadar();
         return;
       }
+      stopStandaloneLivePoll();
       ensureBackgroundAntiThrottle();
       requestScreenWakeLock();
       supervisor.postMessage({
@@ -4364,6 +5531,7 @@
     function deactivateThisTab(reason) {
       isActiveOwnerTab = false;
       tabPaused = true;
+      stopStandaloneLivePoll();
       if (tabHbTimer) {
         clearInterval(tabHbTimer);
         tabHbTimer = null;

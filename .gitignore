@@ -1,3 +1,9 @@
+# External Horizon worldgen crates (fetched & patched locally via ./build-wasm.sh or ./wasm/setup-horizon.sh)
+wasm/vendor/
+
+# Compiled WASM binary (built locally via ./build-wasm.sh)
+web/mauve-worldgen.wasm
+
 # Rust / Cargo build outputs
 wasm/target/
 **/target/

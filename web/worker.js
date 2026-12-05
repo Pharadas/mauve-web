@@ -156,10 +156,17 @@ function extractChunkSummary(wasm, upload, dim) {
     const tPtr = wasm.wasm_minimap_tile_ptr() >>> 0;
     tile512 = new Uint8Array(wasm.memory.buffer, tPtr, 512).slice();
   }
+  let tileV2 = null;
+  let mapFlags = 0;
+  if (typeof wasm.wasm_map_tile_v2_ptr === "function") {
+    const v2Ptr = wasm.wasm_map_tile_v2_ptr() >>> 0;
+    tileV2 = new Uint8Array(wasm.memory.buffer, v2Ptr, 2048).slice();
+    mapFlags = typeof wasm.wasm_map_tile_v2_flags === "function" ? (wasm.wasm_map_tile_v2_flags() >>> 0) : 0;
+  }
   const hash = (typeof wasm.wasm_last_checksum === "function" ? (wasm.wasm_last_checksum() >>> 0) : 0)
     .toString(16)
     .padStart(8, "0");
-  return { avgY, maxY, tile512, hash, wireBytes: Math.max(0, upload.byteLength - 280) };
+  return { avgY, maxY, tile512, tileV2, mapFlags, hash, wireBytes: Math.max(0, upload.byteLength - 280) };
 }
 
 function levelTypeToCode(lt) {
@@ -213,9 +220,48 @@ if (isComputeThread) {
           const detail = readWasmLastError(wasm);
           throw new Error(detail ? `wasm_init_worldgen_bundle failed: ${detail}` : "wasm_init_worldgen_bundle failed");
         }
-        self.postMessage({ type: "READY", workerId: m.workerId });
+        let biomeNamesJson = null;
+        if (m.workerId === 0 && typeof wasm.wasm_biome_names_json === "function" && typeof wasm.wasm_query_out_ptr === "function") {
+          const blen = wasm.wasm_biome_names_json() >>> 0;
+          if (blen > 0 && blen <= 131072) {
+            const bptr = wasm.wasm_query_out_ptr() >>> 0;
+            biomeNamesJson = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, bptr, blen));
+          }
+        }
+        self.postMessage({ type: "READY", workerId: m.workerId, biomeNamesJson });
       } catch (err) {
         self.postMessage({ type: "INIT_ERROR", workerId: m.workerId, error: String(err) });
+      }
+    } else if (m.type === "MAP_TILE") {
+      try {
+        const sLo = m.seedLo >>> 0;
+        const sHi = m.seedHi >>> 0;
+        ensureWasmConfig(sLo, sHi, m.levelTypeCode | 0, m.generateStructures !== false);
+        const sliceArg = m.sliceY == null ? -2147483648 : (m.sliceY | 0);
+        if (typeof wasm.wasm_render_map_tile === "function") {
+          const ptr = wasm.wasm_render_map_tile(sLo, sHi, m.dim | 0, m.cx | 0, m.cz | 0, sliceArg) >>> 0;
+          const flags = typeof wasm.wasm_map_tile_v2_flags === "function" ? (wasm.wasm_map_tile_v2_flags() >>> 0) : 0;
+          const tileV2 = new Uint8Array(wasm.memory.buffer, ptr, 2048).slice();
+          self.postMessage(
+            {
+              type: "MAP_TILE_DONE",
+              reqId: m.reqId,
+              mapEpoch: m.mapEpoch,
+              workerId: m.workerId,
+              dim: m.dim | 0,
+              cx: m.cx | 0,
+              cz: m.cz | 0,
+              sliceY: m.sliceY == null ? null : (m.sliceY | 0),
+              flags,
+              tileV2Buf: tileV2.buffer,
+            },
+            [tileV2.buffer]
+          );
+        } else {
+          self.postMessage({ type: "MAP_TILE_ERROR", reqId: m.reqId, mapEpoch: m.mapEpoch, error: "wasm_render_map_tile unavailable" });
+        }
+      } catch (err) {
+        self.postMessage({ type: "MAP_TILE_ERROR", reqId: m.reqId, mapEpoch: m.mapEpoch, error: String(err) });
       }
     } else if (m.type === "FIND_SPAWN") {
       try {
@@ -292,7 +338,10 @@ if (isComputeThread) {
           new DataView(upload.buffer).setUint32(8, genUs >>> 0, false);
           const meta = extractChunkSummary(wasm, upload, m.dim | 0);
           const tileBuf = meta.tile512 ? meta.tile512.buffer : null;
-          const transfers = tileBuf ? [upload.buffer, tileBuf] : [upload.buffer];
+          const tileV2Buf = meta.tileV2 ? meta.tileV2.buffer : null;
+          const transfers = [upload.buffer];
+          if (tileBuf) transfers.push(tileBuf);
+          if (tileV2Buf) transfers.push(tileV2Buf);
           self.postMessage(
             {
               type: "DONE",
@@ -309,6 +358,8 @@ if (isComputeThread) {
               hash: meta.hash,
               buf: upload.buffer,
               tileBuf,
+              tileV2Buf,
+              mapFlags: meta.mapFlags || 0,
             },
             transfers
           );
@@ -371,6 +422,10 @@ if (isComputeThread) {
   let seq = 1;
   const urgentQueue = [];
   const sectorQueues = [];
+  const mapSectorQueues = []; // lowest-priority Field Book map tiles with spatial affinity for instant Y-slice scrubbing
+  const mapTileQueuedKeys = new Set();
+  let mapTileEpoch = 0;
+  let biomeNamesEpochSent = -1;
   const auditQueue = []; // strictly lowest-priority peer audit jobs (capped at 8)
   const locateQueue = []; // locate requests queued cleanly onto compute workers (capped at 16)
   const auditCache = new Map(); // auditId -> ArrayBuffer (last 4 audited frames)
@@ -452,6 +507,14 @@ if (isComputeThread) {
     return `${basePath}${sep}v=${encodeURIComponent(v)}`;
   }
 
+  function clearMapTileQueues() {
+    mapTileEpoch++;
+    for (let i = 0; i < mapSectorQueues.length; i++) {
+      if (mapSectorQueues[i]) mapSectorQueues[i].length = 0;
+    }
+    mapTileQueuedKeys.clear();
+  }
+
   function clearAllQueuesAndCaches() {
     urgentQueue.length = 0;
     auditQueue.length = 0;
@@ -484,6 +547,8 @@ if (isComputeThread) {
     bootedWasmVersion = null;
     bootedWorldgenVersion = null;
     bootedWorldgenUrl = null;
+    biomeNamesEpochSent = -1;
+    clearMapTileQueues();
     clearAllQueuesAndCaches();
   }
 
@@ -514,22 +579,34 @@ if (isComputeThread) {
     return WebAssembly.compile(ab);
   }
 
-  function clearSlotBusy(slot, reqId) {
+  function notifyChunkDropped(dim, cx, cz) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "CHUNK_DROPPED", chunks: [[dim | 0, cx | 0, cz | 0]] }));
+    }
+  }
+
+  function clearSlotBusy(slot, reqId, jobEpoch) {
     const prevKey = slot.curKey;
     const prevReq = slot.curReqId;
+    const prevEpoch = slot.curEpoch;
+    const prevJob = slot.curJob;
     slot.busy = false;
     slot.curKey = null;
     slot.curChunk = null;
     slot.curReqId = null;
+    slot.curEpoch = 0;
+    slot.curJob = null;
+    const sameEpoch = (jobEpoch != null ? jobEpoch : prevEpoch) === sessionEpoch;
     const rid = reqId ?? prevReq;
     if (rid != null) {
       const qk = inflightByReq.get(rid);
       if (qk) {
-        queuedKeys.delete(qk);
+        if (sameEpoch) queuedKeys.delete(qk);
         inflightByReq.delete(rid);
       }
     }
-    if (prevKey) queuedKeys.delete(prevKey);
+    if (sameEpoch && prevKey) queuedKeys.delete(prevKey);
+    return { prevJob, sameEpoch };
   }
 
   function scheduleSlotRespawn(idx, myEpoch, reason) {
@@ -550,9 +627,10 @@ if (isComputeThread) {
     const myEpoch = bootEpoch;
     const vParam = wasmVersion ? `&v=${encodeURIComponent(wasmVersion)}` : "";
     const w = new Worker(`/worker.js?role=compute&id=${idx}${vParam}`);
-    const slot = { id: idx, worker: w, ready: false, busy: false, curKey: null, curChunk: null, curReqId: null, chunksDone: 0, lastMs: 0 };
+    const slot = { id: idx, worker: w, ready: false, busy: false, curKey: null, curChunk: null, curReqId: null, curEpoch: 0, curJob: null, chunksDone: 0, lastMs: 0 };
     pool[idx] = slot;
     if (!sectorQueues[idx]) sectorQueues[idx] = [];
+    if (!mapSectorQueues[idx]) mapSectorQueues[idx] = [];
 
     return new Promise((resolve, reject) => {
       let settled = false;
@@ -565,7 +643,13 @@ if (isComputeThread) {
           if (pool[idx] === slot) pool[idx] = null;
           reject(err);
         } else {
-          clearSlotBusy(slot, slot.curReqId);
+          const { prevJob, sameEpoch } = clearSlotBusy(slot, slot.curReqId, slot.curEpoch);
+          if (sameEpoch && prevJob && !prevJob.isAudit && !prevJob.isMapTile) {
+            notifyChunkDropped(prevJob.dim, prevJob.cx, prevJob.cz);
+          }
+          if (prevJob && prevJob.isMapTile && prevJob.mqk) {
+            mapTileQueuedKeys.delete(prevJob.mqk);
+          }
           try { w.terminate(); } catch (_) {}
           if (pool[idx] === slot) pool[idx] = null;
           emitStats();
@@ -579,8 +663,38 @@ if (isComputeThread) {
         const m = ev.data;
         if (m.type === "READY") {
           slot.ready = true;
+          if (m.biomeNamesJson && biomeNamesEpochSent !== myEpoch) {
+            biomeNamesEpochSent = myEpoch;
+            try {
+              self.postMessage({ type: "BIOME_NAMES", names: JSON.parse(m.biomeNamesJson) });
+            } catch (_) {}
+          }
           if (!settled) { settled = true; resolve(); }
           emitStats();
+          scheduleThreadSnapshot();
+          drain();
+        } else if (m.type === "MAP_TILE_DONE") {
+          const { prevJob } = clearSlotBusy(slot, m.reqId, slot.curEpoch);
+          if (prevJob && prevJob.mqk) mapTileQueuedKeys.delete(prevJob.mqk);
+          if (m.tileV2Buf) {
+            self.postMessage(
+              {
+                type: "MAP_TILE_READY",
+                dim: m.dim | 0,
+                cx: m.cx | 0,
+                cz: m.cz | 0,
+                sliceY: m.sliceY == null ? null : (m.sliceY | 0),
+                flags: m.flags >>> 0,
+                tileV2Buf: m.tileV2Buf,
+              },
+              [m.tileV2Buf]
+            );
+          }
+          scheduleThreadSnapshot();
+          drain();
+        } else if (m.type === "MAP_TILE_ERROR") {
+          const { prevJob } = clearSlotBusy(slot, m.reqId, slot.curEpoch);
+          if (prevJob && prevJob.mqk) mapTileQueuedKeys.delete(prevJob.mqk);
           scheduleThreadSnapshot();
           drain();
         } else if (m.type === "INIT_ERROR") {
@@ -591,7 +705,7 @@ if (isComputeThread) {
             reject(new Error(m.error || "INIT_ERROR"));
           }
         } else if (m.type === "DONE") {
-          clearSlotBusy(slot, m.reqId);
+          clearSlotBusy(slot, m.reqId, m.sessionEpoch);
           slot.chunksDone++;
           slot.lastMs = Number((m.genUs / 1000).toFixed(1));
           slotRespawnCounts.delete(idx);
@@ -601,7 +715,7 @@ if (isComputeThread) {
           scheduleThreadSnapshot();
           drain();
         } else if (m.type === "AUDIT_HASH_DONE") {
-          clearSlotBusy(slot, m.reqId);
+          clearSlotBusy(slot, m.reqId, m.sessionEpoch);
           if (m.sessionEpoch === sessionEpoch) {
             cacheAuditFrame(m.auditId, m.buf);
             if (ws && ws.readyState === WebSocket.OPEN && m.sha256) {
@@ -618,26 +732,26 @@ if (isComputeThread) {
           scheduleThreadSnapshot();
           drain();
         } else if (m.type === "AUDIT_FULL_DONE") {
-          clearSlotBusy(slot, m.reqId);
+          clearSlotBusy(slot, m.reqId, m.sessionEpoch);
           if (m.sessionEpoch === sessionEpoch && ws && ws.readyState === WebSocket.OPEN && m.buf) {
             ws.send(m.buf);
           }
           scheduleThreadSnapshot();
           drain();
         } else if (m.type === "SPAWN_FOUND") {
-          clearSlotBusy(slot, null);
+          clearSlotBusy(slot, null, m.sessionEpoch);
           if (m.sessionEpoch === sessionEpoch && ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: "WASM_SPAWN", spawn_x: m.spawnX | 0, spawn_z: m.spawnZ | 0 }));
           }
           scheduleThreadSnapshot();
           drain();
         } else if (m.type === "SPAWN_ERROR") {
-          clearSlotBusy(slot, null);
+          clearSlotBusy(slot, null, m.sessionEpoch);
           self.postMessage({ type: "WORKER_ERROR", workerId: idx, error: `FIND_SPAWN failed: ${m.error || "unknown"}` });
           scheduleThreadSnapshot();
           drain();
         } else if (m.type === "LOCATE_DONE") {
-          clearSlotBusy(slot, null);
+          clearSlotBusy(slot, null, m.sessionEpoch);
           if (m.sessionEpoch === sessionEpoch && ws && ws.readyState === WebSocket.OPEN) {
             try {
               const parsed = JSON.parse(m.resJson || "{\"found\":false}");
@@ -651,7 +765,13 @@ if (isComputeThread) {
           scheduleThreadSnapshot();
           drain();
         } else if (m.type === "TASK_ERROR") {
-          clearSlotBusy(slot, m.reqId);
+          const { prevJob, sameEpoch } = clearSlotBusy(slot, m.reqId, m.sessionEpoch);
+          if (sameEpoch && prevJob && !prevJob.isAudit && !prevJob.isMapTile) {
+            notifyChunkDropped(prevJob.dim, prevJob.cx, prevJob.cz);
+          }
+          if (prevJob && prevJob.isMapTile && prevJob.mqk) {
+            mapTileQueuedKeys.delete(prevJob.mqk);
+          }
           const errStr = String(m.error || "task_error");
           const isTrap = /RuntimeError|unreachable|out of bounds|memory/i.test(errStr);
           if (isTrap) {
@@ -711,12 +831,15 @@ if (isComputeThread) {
             poolSize: targetThreads,
             hwThreads,
           });
-          emitStatus("paired", `WASM ready (${initial}/${targetThreads} threads)`);
+          emitStatus(
+            (ws && ws.readyState === WebSocket.OPEN) ? "paired" : "exploring",
+            `WASM ready (${initial}/${targetThreads} threads)`
+          );
           scheduleThreadSnapshot();
           drain();
           (async () => {
             for (let start = initial; start < targetThreads; start += 2) {
-              if (manualStop || myEpoch !== bootEpoch) break;
+              if (myEpoch !== bootEpoch) break;
               try {
                 const pair = [];
                 for (let i = start; i < Math.min(start + 2, targetThreads); i++) {
@@ -744,6 +867,16 @@ if (isComputeThread) {
           inlineWasm = null;
           throw new Error(detail ? `inline wasm_init_worldgen_bundle failed: ${detail}` : "inline wasm_init_worldgen_bundle failed");
         }
+        if (biomeNamesEpochSent !== myEpoch && typeof inlineWasm.wasm_biome_names_json === "function" && typeof inlineWasm.wasm_query_out_ptr === "function") {
+          const blen = inlineWasm.wasm_biome_names_json() >>> 0;
+          if (blen > 0 && blen <= 131072) {
+            biomeNamesEpochSent = myEpoch;
+            try {
+              const str = new TextDecoder().decode(new Uint8Array(inlineWasm.memory.buffer, inlineWasm.wasm_query_out_ptr() >>> 0, blen));
+              self.postMessage({ type: "BIOME_NAMES", names: JSON.parse(str) });
+            } catch (_) {}
+          }
+        }
         self.postMessage({
           type: "WASM_READY",
           wasmBytes,
@@ -751,7 +884,10 @@ if (isComputeThread) {
           poolSize: 1,
           hwThreads,
         });
-        emitStatus("paired", "WASM ready (1 thread fallback)");
+        emitStatus(
+          (ws && ws.readyState === WebSocket.OPEN) ? "paired" : "exploring",
+          "WASM ready (1 thread fallback)"
+        );
         scheduleThreadSnapshot();
         drain();
       }
@@ -779,15 +915,29 @@ if (isComputeThread) {
     if (pool.length > targetThreads) {
       for (let i = targetThreads; i < pool.length; i++) {
         const victim = pool[i];
-        if (victim) clearSlotBusy(victim, victim.curReqId);
+        if (victim) {
+          const { prevJob, sameEpoch } = clearSlotBusy(victim, victim.curReqId, victim.curEpoch);
+          if (sameEpoch && prevJob && !prevJob.isAudit && !prevJob.isMapTile) {
+            notifyChunkDropped(prevJob.dim, prevJob.cx, prevJob.cz);
+          }
+          if (prevJob && prevJob.isMapTile && prevJob.mqk) {
+            mapTileQueuedKeys.delete(prevJob.mqk);
+          }
+        }
         try { victim?.worker?.terminate(); } catch (_) {}
         if (sectorQueues[i]?.length) {
           for (const item of sectorQueues[i]) urgentQueue.push(item);
           sectorQueues[i] = [];
         }
+        if (mapSectorQueues[i]?.length) {
+          if (!mapSectorQueues[0]) mapSectorQueues[0] = [];
+          for (const item of mapSectorQueues[i]) mapSectorQueues[0].push(item);
+          mapSectorQueues[i] = [];
+        }
       }
       pool.length = targetThreads;
       sectorQueues.length = targetThreads;
+      mapSectorQueues.length = targetThreads;
       emitStats();
       scheduleThreadSnapshot();
     } else if (pool.length < targetThreads) {
@@ -824,9 +974,14 @@ if (isComputeThread) {
           maxY: meta.maxY ?? 64,
           chunksPerSec: cps,
           tileBuf: meta.tileBuf || null,
+          tileV2Buf: meta.tileV2Buf || null,
+          mapFlags: meta.mapFlags || 0,
         };
-        if (meta.tileBuf) {
-          self.postMessage(msg, [meta.tileBuf]);
+        const xfers = [];
+        if (meta.tileBuf) xfers.push(meta.tileBuf);
+        if (meta.tileV2Buf) xfers.push(meta.tileV2Buf);
+        if (xfers.length > 0) {
+          self.postMessage(msg, xfers);
         } else {
           self.postMessage(msg);
         }
@@ -1046,20 +1201,66 @@ if (isComputeThread) {
     return q.splice(bestIdx, 1)[0];
   }
 
-  function nextJobFor(slotIdx) {
-    if (urgentQueue.length > 0) {
-      return popBestFromQueue(urgentQueue);
+  function enqueueMapTiles(dim, sliceY, chunks, replace) {
+    if (!Array.isArray(chunks)) return;
+    if (replace) {
+      clearMapTileQueues();
     }
-    if (sectorQueues[slotIdx]?.length > 0) return popBestFromQueue(sectorQueues[slotIdx]);
+    const d = dim | 0;
+    const sy = sliceY == null ? null : (sliceY | 0);
+    const sliceKey = sy == null ? "S" : String(sy);
+    const limit = Math.min(chunks.length, 320);
+    for (let i = 0; i < limit; i++) {
+      const item = chunks[i];
+      if (!Array.isArray(item) || item.length < 2) continue;
+      const cx = item[0] | 0;
+      const cz = item[1] | 0;
+      const mqk = `${d}:${sliceKey}:${cx},${cz}`;
+      if (mapTileQueuedKeys.has(mqk)) continue;
+      mapTileQueuedKeys.add(mqk);
+      const owner = sectorOwner(cx, cz);
+      if (!mapSectorQueues[owner]) mapSectorQueues[owner] = [];
+      mapSectorQueues[owner].push({
+        isMapTile: true,
+        dim: d,
+        cx,
+        cz,
+        sliceY: sy,
+        mqk,
+        mapEpoch: mapTileEpoch,
+      });
+    }
+    drain();
+  }
+
+  function nextMapJobFor(slotIdx) {
+    if (mapSectorQueues[slotIdx]?.length > 0) return mapSectorQueues[slotIdx].shift();
     let best = -1;
     let bestLen = 0;
-    for (let j = 0; j < sectorQueues.length; j++) {
-      const l = sectorQueues[j]?.length || 0;
+    for (let j = 0; j < mapSectorQueues.length; j++) {
+      const l = mapSectorQueues[j]?.length || 0;
       if (l > bestLen) { bestLen = l; best = j; }
     }
-    if (best >= 0) return popBestFromQueue(sectorQueues[best]);
-    if (auditQueue.length > 0) return auditQueue.shift();
+    if (best >= 0) return mapSectorQueues[best].shift();
     return null;
+  }
+
+  function nextJobFor(slotIdx, allowWsJobs) {
+    if (allowWsJobs) {
+      if (urgentQueue.length > 0) {
+        return popBestFromQueue(urgentQueue);
+      }
+      if (sectorQueues[slotIdx]?.length > 0) return popBestFromQueue(sectorQueues[slotIdx]);
+      let best = -1;
+      let bestLen = 0;
+      for (let j = 0; j < sectorQueues.length; j++) {
+        const l = sectorQueues[j]?.length || 0;
+        if (l > bestLen) { bestLen = l; best = j; }
+      }
+      if (best >= 0) return popBestFromQueue(sectorQueues[best]);
+      if (auditQueue.length > 0) return auditQueue.shift();
+    }
+    return nextMapJobFor(slotIdx);
   }
 
   function ensureInlineWasmSeed() {
@@ -1083,14 +1284,12 @@ if (isComputeThread) {
 
   function drain() {
     if (!seedReady) return;
-    if (ws && ws.readyState === WebSocket.OPEN && ws.bufferedAmount > MAX_WS_BUFFERED) {
-      if (!backpressureTimer) {
-        backpressureTimer = setTimeout(() => {
-          backpressureTimer = null;
-          drain();
-        }, 60);
-      }
-      return;
+    const wsThrottled = Boolean(ws && ws.readyState === WebSocket.OPEN && ws.bufferedAmount > MAX_WS_BUFFERED);
+    if (wsThrottled && !backpressureTimer) {
+      backpressureTimer = setTimeout(() => {
+        backpressureTimer = null;
+        drain();
+      }, 60);
     }
 
     if (inlineWasm) {
@@ -1167,19 +1366,43 @@ if (isComputeThread) {
         }, 0);
         return;
       }
-      const job = nextJobFor(0);
+      const job = nextJobFor(0, !wsThrottled);
       if (!job) return;
       inlineBusy = true;
       scheduleThreadSnapshot();
       setTimeout(async () => {
         try {
           ensureInlineWasmSeed();
+          if (job.isMapTile) {
+            mapTileQueuedKeys.delete(job.mqk);
+            if (typeof inlineWasm.wasm_render_map_tile === "function") {
+              const sliceArg = job.sliceY == null ? -2147483648 : (job.sliceY | 0);
+              const ptr = inlineWasm.wasm_render_map_tile(seedLo, seedHi, job.dim | 0, job.cx | 0, job.cz | 0, sliceArg) >>> 0;
+              const flags = typeof inlineWasm.wasm_map_tile_v2_flags === "function" ? (inlineWasm.wasm_map_tile_v2_flags() >>> 0) : 0;
+              const tileV2 = new Uint8Array(inlineWasm.memory.buffer, ptr, 2048).slice();
+              self.postMessage(
+                {
+                  type: "MAP_TILE_READY",
+                  dim: job.dim | 0,
+                  cx: job.cx | 0,
+                  cz: job.cz | 0,
+                  sliceY: job.sliceY,
+                  flags,
+                  tileV2Buf: tileV2.buffer,
+                },
+                [tileV2.buffer]
+              );
+            }
+            return;
+          }
           const t0 = performance.now();
           const ptr = inlineWasm.wasm_generate_mcpz_chunk_dim(seedLo, seedHi, job.cx, job.cz, 1, job.dim) >>> 0;
           const len = inlineWasm.wasm_last_len() >>> 0;
           const genUs = Math.max(1, Math.round((performance.now() - t0) * 1000));
           const upload = new Uint8Array(inlineWasm.memory.buffer, ptr, len).slice();
-          queuedKeys.delete(job.qk);
+          if (mySessionEpoch === sessionEpoch) {
+            queuedKeys.delete(job.qk);
+          }
           if (mySessionEpoch !== sessionEpoch) return;
           if (job.isAudit) {
             if (job.mode === "full") {
@@ -1213,10 +1436,17 @@ if (isComputeThread) {
               maxY: meta.maxY,
               hash: meta.hash,
               tileBuf: meta.tile512 ? meta.tile512.buffer : null,
+              tileV2Buf: meta.tileV2 ? meta.tileV2.buffer : null,
+              mapFlags: meta.mapFlags || 0,
             });
           }
         } catch (err) {
-          queuedKeys.delete(job.qk);
+          if (job.isMapTile) {
+            mapTileQueuedKeys.delete(job.mqk);
+          } else if (mySessionEpoch === sessionEpoch) {
+            queuedKeys.delete(job.qk);
+            if (!job.isAudit) notifyChunkDropped(job.dim, job.cx, job.cz);
+          }
           self.postMessage({ type: "WORKER_ERROR", workerId: 0, error: String(err) });
         } finally {
           inlineBusy = false;
@@ -1231,11 +1461,13 @@ if (isComputeThread) {
     for (let i = 0; i < pool.length; i++) {
       const slot = pool[i];
       if (!slot || !slot.ready || slot.busy) continue;
-      if (pendingVanillaSpawn) {
+      if (!wsThrottled && pendingVanillaSpawn) {
         pendingVanillaSpawn = false;
         slot.busy = true;
         slot.curKey = null;
         slot.curReqId = null;
+        slot.curEpoch = sessionEpoch;
+        slot.curJob = null;
         slot.curChunk = "spawn";
         dispatched = true;
         slot.worker.postMessage({
@@ -1248,25 +1480,49 @@ if (isComputeThread) {
         });
         continue;
       }
-      if (locateQueue.length > 0) {
+      if (!wsThrottled && locateQueue.length > 0) {
         const loc = locateQueue.shift();
         slot.busy = true;
         slot.curKey = null;
         slot.curReqId = null;
+        slot.curEpoch = sessionEpoch;
+        slot.curJob = null;
         slot.curChunk = loc.type === "LOCATE_BIOME" ? "biome" : "locate";
         dispatched = true;
         slot.worker.postMessage(loc);
         continue;
       }
-      const job = nextJobFor(i);
+      const job = nextJobFor(i, !wsThrottled);
       if (!job) continue;
       slot.busy = true;
-      slot.curKey = job.qk;
-      slot.curChunk = job.isAudit ? `audit ${job.cx},${job.cz}` : `${job.cx},${job.cz}`;
       const reqId = seq++;
       slot.curReqId = reqId;
-      inflightByReq.set(reqId, job.qk);
+      slot.curJob = job;
       dispatched = true;
+      if (job.isMapTile) {
+        slot.curKey = null;
+        slot.curEpoch = sessionEpoch;
+        slot.curChunk = `map ${job.cx},${job.cz}`;
+        slot.worker.postMessage({
+          type: "MAP_TILE",
+          reqId,
+          mapEpoch: job.mapEpoch,
+          workerId: i,
+          seedLo,
+          seedHi,
+          levelTypeCode,
+          generateStructures,
+          dim: job.dim,
+          cx: job.cx,
+          cz: job.cz,
+          sliceY: job.sliceY,
+        });
+        continue;
+      }
+      slot.curKey = job.qk;
+      slot.curEpoch = sessionEpoch;
+      slot.curChunk = job.isAudit ? `audit ${job.cx},${job.cz}` : `${job.cx},${job.cz}`;
+      inflightByReq.set(reqId, job.qk);
       slot.worker.postMessage(job.isAudit ? {
         type: "AUDIT",
         reqId,
@@ -1570,6 +1826,39 @@ if (isComputeThread) {
         threads: targetThreads,
       };
       connectWs();
+    } else if (m.type === "BOOT_EXPLORER") {
+      const nextWasmV = typeof m.wasmVersion === "string" ? m.wasmVersion : "";
+      const nextBundleV = typeof m.worldgenVersion === "string" ? m.worldgenVersion : "";
+      const nextBundleUrl = (typeof m.worldgenUrl === "string" && m.worldgenUrl.startsWith("/"))
+        ? m.worldgenUrl
+        : "/mauve-worldgen.bin";
+      const wsActive = Boolean(ws && ws.readyState === WebSocket.OPEN);
+      if (!wsActive) {
+        if (bootPromise && (
+          (nextWasmV && bootedWasmVersion !== nextWasmV) ||
+          (nextBundleV && bootedWorldgenVersion !== nextBundleV) ||
+          (bootedWorldgenUrl && bootedWorldgenUrl !== nextBundleUrl)
+        )) {
+          resetWasmPoolForReload();
+        }
+        if (nextWasmV) wasmVersion = nextWasmV;
+        if (nextBundleV) worldgenVersion = nextBundleV;
+        worldgenUrl = nextBundleUrl;
+        seedLo = m.seedLo >>> 0;
+        seedHi = m.seedHi >>> 0;
+        levelTypeCode = levelTypeToCode(m.levelType);
+        generateStructures = m.generateStructures !== false;
+        seedReady = true;
+        clearMapTileQueues();
+      }
+      ensureWasmBooted().then(() => {
+        self.postMessage({ type: "EXPLORER_READY", poolSize: targetThreads });
+        drain();
+      }).catch((err) => {
+        self.postMessage({ type: "EXPLORER_ERROR", error: err?.message || String(err) });
+      });
+    } else if (m.type === "RENDER_MAP_TILES") {
+      enqueueMapTiles(m.dim | 0, m.sliceY, m.chunks, m.replace === true);
     } else if (m.type === "SET_THREADS") {
       resizePool(m.threads);
     } else if (m.type === "SET_OUTER_VIEW" || m.type === "SET_VIEW_RANGE") {
