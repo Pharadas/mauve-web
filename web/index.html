@@ -1330,8 +1330,9 @@
     function clearCodeFromUrlBar() {
       try {
         const u = new URL(window.location.href);
-        if (u.searchParams.has("code")) {
+        if (u.searchParams.has("code") || u.searchParams.has("pair")) {
           u.searchParams.delete("code");
+          u.searchParams.delete("pair");
           window.history.replaceState({}, "", u.toString());
         }
       } catch (_) {}
@@ -1388,7 +1389,7 @@
     let pairToken = (params.get("token") || hashParams.get("token") || "").trim();
     let workerToken = (params.get("worker_token") || hashParams.get("worker_token") || "").trim();
     let worldId = (params.get("world") || "world").trim();
-    let pairCode = formatPairCodeDisplay(params.get("code") || "");
+    let pairCode = formatPairCodeDisplay(params.get("code") || params.get("pair") || "");
     const pairCodeFromUrl = Boolean(pairCode);
     let pairAuthPending = false;
 
