@@ -3490,11 +3490,13 @@
 
       const enabled = (serverAdCfg && serverAdCfg.enabled === true)
         || box.dataset.adsEnabled === "true";
+      const provider = String((serverAdCfg && serverAdCfg.provider) || "adsense").trim().toLowerCase();
       const client = ((serverAdCfg && serverAdCfg.client) || box.dataset.adClient || "").trim();
-      const slotDesktop = ((serverAdCfg && (serverAdCfg.slot_worlds || serverAdCfg.slot)) || box.dataset.adSlot || "").trim();
-      const slotMobile = ((serverAdCfg && (serverAdCfg.slot_mobile || serverAdCfg.slot_worlds || serverAdCfg.slot)) || box.dataset.adSlotMobile || slotDesktop).trim();
+      // Keep /worlds ad-free unless MAUVE_AD_SLOT_WORLDS is explicitly set (ads default to Field Book only)
+      const slotDesktop = ((serverAdCfg && serverAdCfg.slot_worlds) || box.dataset.adSlot || "").trim();
+      const slotMobile = ((serverAdCfg && (serverAdCfg.slot_mobile || serverAdCfg.slot_worlds)) || box.dataset.adSlotMobile || slotDesktop).trim();
 
-      if (!enabled || !client || !/^ca-pub-[0-9]+$/.test(client)) {
+      if (!enabled || provider === "gam" || !client || !slotDesktop || !/^ca-pub-[0-9]+$/.test(client)) {
         box.hidden = true;
         return;
       }

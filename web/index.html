@@ -1239,6 +1239,7 @@
     })();
 
     let mauveAdMounted = false;
+    let mauveGamRefreshTimer = null;
     function mountOptionalAdSlot(serverAdCfg) {
       if (mauveAdMounted) return;
       const box = document.getElementById("mauveAdSlot");
@@ -1247,12 +1248,118 @@
 
       const enabled = (serverAdCfg && serverAdCfg.enabled === true)
         || box.dataset.adsEnabled === "true";
+      if (!enabled) {
+        box.hidden = true;
+        return;
+      }
+
+      const rawProvider = String((serverAdCfg && serverAdCfg.provider) || box.dataset.adProvider || "").trim().toLowerCase();
+      const gamUnitDesktop = ((serverAdCfg && serverAdCfg.gam_unit) || box.dataset.gamUnit || "").trim();
+      const gamUnitMobile = ((serverAdCfg && serverAdCfg.gam_unit_mobile) || box.dataset.gamUnitMobile || gamUnitDesktop).trim();
+      const isGam = rawProvider === "gam" || (!rawProvider && /^\/[0-9]+\/[A-Za-z0-9_./-]+$/.test(gamUnitDesktop));
+
+      // --- Path A: Google Ad Manager (GAM / GPT) with Policy-Compliant Viewable Refresh (>=30s) ---
+      if (isGam) {
+        const isPhone = window.matchMedia("(max-width: 780px)").matches;
+        const chosenUnit = (isPhone && /^\/[0-9]+\/[A-Za-z0-9_./-]+$/.test(gamUnitMobile))
+          ? gamUnitMobile
+          : gamUnitDesktop;
+        if (!/^\/[0-9]+\/[A-Za-z0-9_./-]+$/.test(chosenUnit)) {
+          box.hidden = true;
+          return;
+        }
+
+        mauveAdMounted = true;
+        box.hidden = false;
+        const slotDivId = "mauve-gpt-slot";
+        frame.innerHTML = "";
+        const div = document.createElement("div");
+        div.id = slotDivId;
+        div.style.minWidth = isPhone ? "320px" : "728px";
+        div.style.minHeight = isPhone ? "50px" : "90px";
+        frame.appendChild(div);
+
+        const rawRefresh = Number((serverAdCfg && serverAdCfg.refresh_sec) ?? box.dataset.adRefreshSec ?? 0);
+        const refreshSec = (Number.isFinite(rawRefresh) && rawRefresh > 0)
+          ? Math.max(30, Math.min(600, Math.round(rawRefresh)))
+          : 0;
+        const rawMaxRef = Number((serverAdCfg && serverAdCfg.max_refreshes) ?? box.dataset.adMaxRefreshes ?? 0);
+        const maxRefreshes = (Number.isFinite(rawMaxRef) && rawMaxRef > 0) ? Math.round(rawMaxRef) : 0;
+
+        window.googletag = window.googletag || { cmd: [] };
+        const gptScriptId = "mauve-gpt-js";
+        if (!document.getElementById(gptScriptId)) {
+          const s = document.createElement("script");
+          s.id = gptScriptId;
+          s.async = true;
+          s.src = "https://securepubads.g.doubleclick.net/tag/js/gpt.js";
+          document.head.appendChild(s);
+        }
+
+        window.googletag.cmd.push(() => {
+          const gt = window.googletag;
+          const mapping = gt.sizeMapping()
+            .addSize([781, 0], [[728, 90]])
+            .addSize([0, 0], [[320, 100], [320, 50]])
+            .build();
+          const gamSlot = gt.defineSlot(chosenUnit, [[728, 90], [320, 100], [320, 50]], slotDivId);
+          if (!gamSlot) return;
+          gamSlot.defineSizeMapping(mapping);
+          gamSlot.setTargeting("page", "fieldbook");
+          gamSlot.addService(gt.pubads());
+          gt.pubads().enableSingleRequest();
+          gt.pubads().collapseEmptyDivs();
+          gt.enableServices();
+          gt.display(slotDivId);
+
+          // Viewable-only refresh: counts ONLY while tab is visible AND >=50% of slot is in viewport
+          if (refreshSec >= 30) {
+            let slotInView = typeof IntersectionObserver !== "function";
+            if (typeof IntersectionObserver === "function") {
+              try {
+                const io = new IntersectionObserver((entries) => {
+                  for (const entry of entries) {
+                    slotInView = Boolean(entry.isIntersecting && entry.intersectionRatio >= 0.5);
+                  }
+                }, { threshold: [0, 0.5] });
+                io.observe(box);
+              } catch (_) {
+                slotInView = true;
+              }
+            }
+            let viewableSec = 0;
+            let refreshCount = 0;
+            if (mauveGamRefreshTimer) clearInterval(mauveGamRefreshTimer);
+            mauveGamRefreshTimer = setInterval(() => {
+              if (document.hidden || document.visibilityState !== "visible" || !slotInView || box.hidden) return;
+              if (maxRefreshes > 0 && refreshCount >= maxRefreshes) {
+                clearInterval(mauveGamRefreshTimer);
+                mauveGamRefreshTimer = null;
+                return;
+              }
+              viewableSec++;
+              if (viewableSec >= refreshSec) {
+                viewableSec = 0;
+                refreshCount++;
+                try {
+                  gt.cmd.push(() => {
+                    gt.pubads().refresh([gamSlot], { changeCorrelator: true });
+                  });
+                } catch (_) {}
+              }
+            }, 1000);
+          }
+        });
+        return;
+      }
+
+      // --- Path B: Google AdSense (Strictly single-load, zero auto-refresh) ---
       const client = ((serverAdCfg && serverAdCfg.client) || box.dataset.adClient || "").trim();
       const slotDesktop = ((serverAdCfg && serverAdCfg.slot) || box.dataset.adSlot || "").trim();
       const slotMobile = ((serverAdCfg && serverAdCfg.slot_mobile) || box.dataset.adSlotMobile || slotDesktop).trim();
       const styleMode = (((serverAdCfg && serverAdCfg.style) || box.dataset.adStyle || "display") + "").trim().toLowerCase();
 
-      if (!enabled || !client || !/^ca-pub-[0-9]+$/.test(client)) {
+      if (!client || !/^ca-pub-[0-9]+$/.test(client)) {
         box.hidden = true;
         return;
       }
