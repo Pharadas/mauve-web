@@ -652,6 +652,16 @@
                   Direct port fallback: <code id="javaDirectCode" class="mono" style="cursor:pointer;color:var(--fg);" onclick="copyDirectAddr()">—</code>
                 </div>
               </div>
+              <div id="geyserAddrBox" class="wt-inset hidden" style="padding:10px 14px;">
+                <div class="subtle" style="font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Bedrock Cross-Play (Geyser + Floodgate)</div>
+                <div class="row-between" style="margin-top:5px;">
+                  <code id="geyserAddrCode" class="mono" style="font-size:13.5px;font-weight:700;color:var(--accent-fg);">—</code>
+                  <button type="button" class="mc-btn-secondary btn-sm" onclick="copyGeyserAddr()">Copy Bedrock</button>
+                </div>
+                <div class="muted" style="font-size:11px;margin-top:4px;">
+                  Join on Phone, Console, or Windows Bedrock using this host &amp; UDP port (no Java account required).
+                </div>
+              </div>
               <div class="mc-server-slot">
                 <canvas id="mcSlotIconCanvas" width="16" height="16" class="pixelated" style="width:40px;height:40px;border-radius:4px;border:1px solid #2e2e36;flex-shrink:0;"></canvas>
                 <div style="flex:1;min-width:0;">
@@ -740,6 +750,7 @@
       hardcore: false,
       generateStructures: true,
       allowNether: true,
+      geyserEnabled: false,
       renderDistance: 12,
       maxPlayers: 20,
       accessMode: "open",
@@ -863,6 +874,7 @@
         cached_versions: [],
         error: ""
       },
+      geyserAvailable: true,
       consoleLogs: {},
       consoleHistory: [],
       consoleHistIdx: -1,
@@ -1165,6 +1177,7 @@
           hardcore: !!c.hardcore,
           generateStructures: c.generate_structures !== false,
           allowNether: !!c.allow_nether,
+          geyserEnabled: !!c.geyser_enabled,
           renderDistance: Number(c.render_distance) || 12,
           maxPlayers: Number(c.max_players) || 20,
           accessMode: c.access_mode || "open",
@@ -1269,7 +1282,9 @@
         ? `<span class="badge st-info">${modCount} ${modCount === 1 ? "mod" : "mods"}</span>`
         : (isBedrock
           ? `<span class="badge st-info">${packCount > 0 ? `${packCount} ${packCount === 1 ? "pack" : "packs"}` : "Native Client Gen"}</span>`
-          : "");
+          : (w.geyser_enabled
+            ? `<span class="badge st-info" title="Bedrock Edition players can also join via Geyser + Floodgate (UDP :${esc(w.bedrock_port || w.geyser_port || 19132)})">+ Bedrock</span>`
+            : ""));
       const isQueued = Boolean(w.queued && w.status === "sleeping");
       const statusCls = w.status === "live" ? "st-live" : ((w.status === "starting" || isQueued) ? "st-warn" : "st-info");
       const statusLbl = w.status === "live"
@@ -2498,6 +2513,7 @@
           ${isBedrock ? "" : switchRow("hardcore", "Hardcore Mode", "Locks difficulty to Hard with 1-life survival stakes.", "hardcore")}
           ${isEdit || isBedrock ? "" : switchRow("generateStructures", "Generate Structures", "Villages, Trial Chambers, Ancient Cities & Temples.", "generateStructures")}
           ${isBedrock ? "" : switchRow("allowNether", "Allow Nether Portals", "Enable traveling to The Nether via obsidian portals.", "allowNether")}
+          ${(!isBedrock && !isFabric && app.geyserAvailable) ? switchRow("geyserEnabled", "Bedrock Cross-Play (Geyser + Floodgate)", "Optional: lets Minecraft Bedrock players join this Paper world via UDP with Floodgate auth (auto-installs Geyser + Floodgate).", "geyserEnabled") : ""}
           <div style="padding:12px 0;">
             <div class="row-between" style="font-size:12.5px;margin-bottom:6px;">
               <span style="font-weight:700;">Max Players</span>
@@ -2898,6 +2914,7 @@
         hardcore: !!draft.hardcore,
         generate_structures: !!draft.generateStructures,
         allow_nether: !!draft.allowNether,
+        geyser_enabled: normalizedLoader(draft.loader) === "paper" ? !!draft.geyserEnabled : false,
         render_distance: Number(draft.renderDistance) || 12,
         max_players: Number(draft.maxPlayers) || 20,
         access_mode: draft.accessMode === "allowlist" ? "allowlist" : "open",
@@ -3135,7 +3152,9 @@
         ? `<span class="badge st-info">${modCount} ${modCount === 1 ? "mod" : "mods"}</span>`
         : (isBedrock
           ? `<span class="badge st-info">${packCount > 0 ? `${packCount} ${packCount === 1 ? "pack" : "packs"}` : "Native Client Gen"}</span>`
-          : "");
+          : (w.geyser_enabled
+            ? `<span class="badge st-info" title="Bedrock Edition players can also join via Geyser + Floodgate (UDP :${esc(w.bedrock_port || w.geyser_port || 19132)})">+ Bedrock</span>`
+            : ""));
       const lines = [
         `**${w.display_name || w.id}** — ${loaderTxt} ${mcVer} (${w.hardcore ? "Hardcore" : (w.gamemode || "Survival")})`,
       ];
@@ -3150,8 +3169,12 @@
           `Wakes automatically on join with native client-side chunk generation (no mods or browser tab needed).`
         );
       } else {
+        lines.push(`• **Minecraft Java ${mcVer}:** \`${w.join_ip}\``);
+        if (w.geyser_enabled && w.bedrock_port) {
+          const gHost = w.bedrock_host || app.publicHost;
+          lines.push(`• **Minecraft Bedrock (Geyser):** Server Address \`${gHost}\` · Port \`${w.bedrock_port}\``);
+        }
         lines.push(
-          `• **Minecraft Java ${mcVer}:** \`${w.join_ip}\``,
           `• **Field Book (Minimap & Chunk Worker):** ${window.location.origin}/?world=${encodeURIComponent(w.id)}`,
           `Join in Minecraft ${mcVer} and click the link in chat or run \`/mauve link\` to pair.`
         );
@@ -3159,6 +3182,12 @@
       return lines.join("\n");
     }
     function copyDiscordSnippet() { const w = getLaunchWorld(); if (w) copyText(buildDiscordText(w), "Discord invite copied!"); }
+    function copyGeyserAddr() {
+      const w = getLaunchWorld();
+      if (!w || !w.geyser_enabled || !w.bedrock_port) return;
+      const gHost = w.bedrock_host || app.publicHost;
+      copyText(`${gHost}:${w.bedrock_port}`, `Copied Bedrock address ${gHost}:${w.bedrock_port}`);
+    }
     async function wakeSelectedLaunchWorld() {
       const w = getLaunchWorld(); if (!w) return;
       await wakeWorld(w.id, document.getElementById("launchWakeBtn"));
@@ -3225,7 +3254,9 @@
         ? `<span class="badge st-info">${modCount} ${modCount === 1 ? "mod" : "mods"}</span>`
         : (isBedrock
           ? `<span class="badge st-info">${packCount > 0 ? `${packCount} ${packCount === 1 ? "pack" : "packs"}` : "Native Client Gen"}</span>`
-          : "");
+          : (w.geyser_enabled
+            ? `<span class="badge st-info" title="Bedrock Edition players can also join via Geyser + Floodgate (UDP :${esc(w.bedrock_port || w.geyser_port || 19132)})">+ Bedrock</span>`
+            : ""));
       document.getElementById("launchName").textContent = w.display_name || w.id;
       const verB = document.getElementById("launchVersionBadge");
       if (verB) verB.textContent = `${loaderTxt} ${mcVer}`;
@@ -3258,6 +3289,19 @@
         ? `${w.bedrock_host || String(w.join_ip || "").split(":")[0]} · Port ${w.bedrock_port || w.port || 19132}`
         : w.join_ip;
       document.getElementById("javaDirectCode").textContent = w.direct_ip || w.join_ip;
+      const gBox = document.getElementById("geyserAddrBox");
+      const gCode = document.getElementById("geyserAddrCode");
+      const hasGeyser = !isBedrock && !isFabric && Boolean(w.geyser_enabled) && Number(w.bedrock_port || w.geyser_port || 0) > 0;
+      if (gBox && gCode) {
+        if (hasGeyser) {
+          const gHost = w.bedrock_host || app.publicHost;
+          const gPort = w.bedrock_port || w.geyser_port;
+          gCode.textContent = `${gHost} · Port ${gPort}`;
+          gBox.classList.remove("hidden");
+        } else {
+          gBox.classList.add("hidden");
+        }
+      }
       document.getElementById("mcSlotTitle").textContent = w.display_name || w.id;
       document.getElementById("mcSlotPlayers").textContent = `${w.online_players ?? 0}/${w.max_players || 20}`;
       document.getElementById("mcSlotMotd1").textContent = w.motd || `Mauve · ${loaderTxt} ${mcVer} ${w.hardcore ? "Hardcore" : w.gamemode}`;
@@ -3272,7 +3316,7 @@
         comp.classList.toggle("hidden", isBedrock);
       }
       if (ba) {
-        if (isBedrock && w.bedrock_uri) {
+        if ((isBedrock || hasGeyser) && w.bedrock_uri) {
           ba.href = w.bedrock_uri;
           ba.classList.remove("hidden");
         } else {
@@ -3301,8 +3345,9 @@
       }
 
       const rules = [
-        ["Software", `${loaderTxt} ${mcVer}`],
+        ["Software", `${loaderTxt} ${mcVer}${hasGeyser ? " + Geyser" : ""}`],
         ...(isFabric ? [["Fabric Mods", `${modCount} uploaded`]] : []),
+        ...(hasGeyser ? [["Bedrock Cross-Play", `Geyser + Floodgate (UDP :${w.bedrock_port || w.geyser_port})`]] : []),
         ...(isBedrock ? [
           ["Bedrock Packs", `${packCount} installed`],
           ["Chunk Offload", `Client-Side (${w.bedrock_build_ratio || "0.0"})`],
@@ -3335,6 +3380,7 @@
       app.isAdminOwner = Boolean(d.is_admin_owner);
       app.routingMode = d.routing_mode || "hybrid";
       app.wildcardDomain = d.wildcard_domain || "";
+      if (typeof d.geyser_available === "boolean") app.geyserAvailable = d.geyser_available;
       MauveUI.updateOnboardingMeta({ host: app.wildcardDomain || app.publicHost, maxWorlds: app.maxWorldsPerUser });
       app.wakeQueueSize = Number(d.wake_queue_size || 0);
       const nextSiteKey = d.turnstile_site_key || "";
