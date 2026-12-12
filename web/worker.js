@@ -241,6 +241,16 @@ if (isComputeThread) {
         if (typeof wasm.wasm_render_map_tile === "function") {
           const ptr = wasm.wasm_render_map_tile(sLo, sHi, m.dim | 0, m.cx | 0, m.cz | 0, sliceArg) >>> 0;
           const flags = typeof wasm.wasm_map_tile_v2_flags === "function" ? (wasm.wasm_map_tile_v2_flags() >>> 0) : 0;
+          let structures = null;
+          if ((flags & 1) !== 0 && typeof wasm.wasm_chunk_structures_json === "function" && typeof wasm.wasm_query_out_ptr === "function") {
+            const slen = wasm.wasm_chunk_structures_json(m.dim | 0, m.cx | 0, m.cz | 0) >>> 0;
+            if (slen > 2 && slen <= 65536) {
+              try {
+                const sptr = wasm.wasm_query_out_ptr() >>> 0;
+                structures = JSON.parse(new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, sptr, slen)));
+              } catch (_) {}
+            }
+          }
           const tileV2 = new Uint8Array(wasm.memory.buffer, ptr, 2048).slice();
           self.postMessage(
             {
@@ -253,6 +263,7 @@ if (isComputeThread) {
               cz: m.cz | 0,
               sliceY: m.sliceY == null ? null : (m.sliceY | 0),
               flags,
+              structures,
               tileV2Buf: tileV2.buffer,
             },
             [tileV2.buffer]
@@ -685,6 +696,7 @@ if (isComputeThread) {
                 cz: m.cz | 0,
                 sliceY: m.sliceY == null ? null : (m.sliceY | 0),
                 flags: m.flags >>> 0,
+                structures: Array.isArray(m.structures) ? m.structures : null,
                 tileV2Buf: m.tileV2Buf,
               },
               [m.tileV2Buf]
@@ -1400,6 +1412,16 @@ if (isComputeThread) {
               const sliceArg = job.sliceY == null ? -2147483648 : (job.sliceY | 0);
               const ptr = inlineWasm.wasm_render_map_tile(seedLo, seedHi, job.dim | 0, job.cx | 0, job.cz | 0, sliceArg) >>> 0;
               const flags = typeof inlineWasm.wasm_map_tile_v2_flags === "function" ? (inlineWasm.wasm_map_tile_v2_flags() >>> 0) : 0;
+              let structures = null;
+              if ((flags & 1) !== 0 && typeof inlineWasm.wasm_chunk_structures_json === "function" && typeof inlineWasm.wasm_query_out_ptr === "function") {
+                const slen = inlineWasm.wasm_chunk_structures_json(job.dim | 0, job.cx | 0, job.cz | 0) >>> 0;
+                if (slen > 2 && slen <= 65536) {
+                  try {
+                    const sptr = inlineWasm.wasm_query_out_ptr() >>> 0;
+                    structures = JSON.parse(new TextDecoder().decode(new Uint8Array(inlineWasm.memory.buffer, sptr, slen)));
+                  } catch (_) {}
+                }
+              }
               const tileV2 = new Uint8Array(inlineWasm.memory.buffer, ptr, 2048).slice();
               self.postMessage(
                 {
@@ -1409,6 +1431,7 @@ if (isComputeThread) {
                   cz: job.cz | 0,
                   sliceY: job.sliceY,
                   flags,
+                  structures,
                   tileV2Buf: tileV2.buffer,
                 },
                 [tileV2.buffer]

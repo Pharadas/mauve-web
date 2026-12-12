@@ -177,6 +177,33 @@
       font-family: var(--mono);
       pointer-events: none;
       backdrop-filter: blur(4px);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .map-overlay-pill.is-action {
+      pointer-events: auto;
+    }
+    .map-wake-btn {
+      appearance: none;
+      border: 1px solid rgba(52, 211, 153, 0.55);
+      background: rgba(16, 185, 129, 0.24);
+      color: #a7f3d0;
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 10.5px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.14s ease, transform 0.1s ease;
+    }
+    .map-wake-btn:hover:not(:disabled) {
+      background: rgba(16, 185, 129, 0.4);
+      color: #ecfdf5;
+    }
+    .map-wake-btn:disabled {
+      opacity: 0.65;
+      cursor: default;
     }
     .map-overlay-pill.is-error {
       bottom: auto;
@@ -962,6 +989,9 @@
         </div>
 
         <div class="mob-bar">
+          <button id="btnShowStructures" type="button" class="btn-sm active" title="Show discovered structure markers (surface structures in Surface view, underground structures in Caves/Y-Slice view)">
+            Structures <span id="structCountBadge" class="mono" style="opacity:0.85;">0</span>
+          </button>
           <button id="btnShowMobs" type="button" class="btn-sm active" title="Show live mobs on the map">
             Mobs <span id="mobCountBadge" class="mono" style="opacity:0.85;">0</span>
           </button>
@@ -1704,6 +1734,9 @@
     let mapSliceY = null; // null = Surface / Caverns mode; integer = Y-slice elevation
     let exploreAllMode = true; // true = stream & explore full world in WASM; false = Fog of War
     let showChunkGrid = false;
+    let showStructures = true;
+    const discoveredStructures = new Map(); // `"dim:id:cx,cz"` -> `{ dim, id, label, glyph, color, underground, cx, cz, x, y, z, minY, maxY }`
+    let hoveredStructure = null;
     let showMobs = true;
     let mobCategoryFilter = "all"; // "all" | "hostile" | "passive" | "villager"
     let liveMobs = [];
@@ -1711,6 +1744,7 @@
     let explorerWorldInfo = null;
     let explorerReady = false;
     let explorerPrivateError = "";
+    let wakingWorldInFlight = false;
     const requestedMapKeys = new Set();
     let mapReqThrottleTimer = null;
     let ySliderThrottleTimer = null;
@@ -1751,23 +1785,71 @@
       if (explorerPrivateError) {
         el.className = "map-overlay-pill is-error";
         el.textContent = explorerPrivateError;
-        el.style.display = "block";
+        el.style.display = "inline-flex";
         return;
       }
       el.className = "map-overlay-pill";
       if (!explorerReady && explorerWorldInfo) {
         el.textContent = `Loading ${explorerWorldInfo.mc_version || currentMcVersion} terrain engine...`;
-        el.style.display = "block";
+        el.style.display = "inline-flex";
       } else if (pendingMapTilesCount > 4) {
         el.textContent = mapSliceY == null
           ? `Sketching terrain (${pendingMapTilesCount})...`
           : `Slicing Y ${mapSliceY} (${pendingMapTilesCount})...`;
-        el.style.display = "block";
+        el.style.display = "inline-flex";
       } else if (explorerWorldInfo && explorerWorldInfo.sleeping && !playerPos) {
-        el.textContent = "World sleeping · Exploring terrain offline";
-        el.style.display = "block";
+        el.className = "map-overlay-pill is-action";
+        el.replaceChildren();
+        const txt = document.createElement("span");
+        txt.textContent = wakingWorldInFlight
+          ? "Waking world for live mobs..."
+          : "World sleeping · Offline map";
+        el.appendChild(txt);
+        if (worldId && worldId !== "world") {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "map-wake-btn";
+          btn.disabled = wakingWorldInFlight;
+          btn.textContent = wakingWorldInFlight ? "Starting..." : "Wake World";
+          btn.onclick = (e) => {
+            e.stopPropagation();
+            wakeCurrentWorldFromFieldBook();
+          };
+          el.appendChild(btn);
+        }
+        el.style.display = "inline-flex";
       } else {
         el.style.display = "none";
+      }
+    }
+
+    async function wakeCurrentWorldFromFieldBook() {
+      if (wakingWorldInFlight || !worldId || worldId === "world") return;
+      wakingWorldInFlight = true;
+      updateMapOverlayStatus();
+      try {
+        const headers = { "Content-Type": "application/json" };
+        try {
+          const meRes = await fetch("/api/auth/me", { credentials: "same-origin", cache: "no-store" });
+          const me = await meRes.json().catch(() => null);
+          if (me && me.csrf_token) headers["X-Mauve-CSRF"] = me.csrf_token;
+        } catch (_) {}
+        const res = await fetch("/api/worlds/wake", {
+          method: "POST",
+          credentials: "same-origin",
+          headers,
+          body: JSON.stringify({ id: worldId }),
+        });
+        const d = await res.json().catch(() => null);
+        if (!res.ok || (d && d.ok === false)) {
+          throw new Error((d && (d.message || d.error)) || `HTTP ${res.status}`);
+        }
+        addLog("#10b981", "WORLD", `Waking world "${worldId}" — live mobs will appear automatically once booted.`);
+        startStandaloneLivePoll(false);
+      } catch (err) {
+        wakingWorldInFlight = false;
+        addLog("#f59e0b", "WORLD", `Wake failed: ${err?.message || err}`);
+        updateMapOverlayStatus();
       }
     }
 
@@ -1827,7 +1909,9 @@
       const normalized = (nextY == null) ? null : Math.max(bounds.min, Math.min(bounds.max, Math.round(nextY)));
       if (normalized === mapSliceY && !immediate) return;
       mapSliceY = normalized;
+      hoveredStructure = null;
       syncHeightControlsUi();
+      syncStructureControlsUi();
       requestedMapKeys.clear();
       if (immediate) {
         if (ySliderThrottleTimer) { clearTimeout(ySliderThrottleTimer); ySliderThrottleTimer = null; }
@@ -1889,6 +1973,7 @@
       }
       syncDimButtonsUi();
       syncHeightControlsUi();
+      syncStructureControlsUi();
       syncMobControlsUi();
       requestedMapKeys.clear();
       requestVisibleMapTiles(true);
@@ -2382,6 +2467,113 @@
     }
 
     // =========================================================================
+    // Discovered Structure Markers (Clean 1-pin-per-structure, Surface vs Cave)
+    // =========================================================================
+    function classifyStructureMeta(rawId, dim, maxY) {
+      const short = String(rawId || "").replace(/^minecraft:/, "").toLowerCase();
+      if (short.startsWith("village")) return { label: "Village", glyph: "V", color: "#fbbf24", underground: false };
+      if (short.startsWith("ruined_portal")) {
+        const buried = dim === 0 && typeof maxY === "number" && maxY < 52;
+        return { label: buried ? "Buried Portal" : "Ruined Portal", glyph: "P", color: "#c084fc", underground: buried };
+      }
+      if (short === "pillager_outpost") return { label: "Outpost", glyph: "O", color: "#fb7185", underground: false };
+      if (short === "mansion") return { label: "Mansion", glyph: "M", color: "#d97706", underground: false };
+      if (short === "desert_pyramid") return { label: "Desert Temple", glyph: "T", color: "#f59e0b", underground: false };
+      if (short === "jungle_pyramid") return { label: "Jungle Temple", glyph: "T", color: "#84cc16", underground: false };
+      if (short === "swamp_hut") return { label: "Witch Hut", glyph: "W", color: "#a855f7", underground: false };
+      if (short === "igloo") return { label: "Igloo", glyph: "I", color: "#e0f2fe", underground: false };
+      if (short.startsWith("shipwreck")) return { label: "Shipwreck", glyph: "S", color: "#38bdf8", underground: false };
+      if (short.startsWith("ocean_ruin")) return { label: "Ocean Ruin", glyph: "R", color: "#22d3ee", underground: false };
+      if (short === "monument") return { label: "Monument", glyph: "M", color: "#2dd4bf", underground: false };
+      if (short === "trail_ruins") return { label: "Trail Ruins", glyph: "R", color: "#f97316", underground: false };
+      if (short === "fortress") return { label: "Fortress", glyph: "F", color: "#ef4444", underground: false };
+      if (short === "bastion_remnant") return { label: "Bastion", glyph: "B", color: "#f59e0b", underground: false };
+      if (short === "nether_fossil") return { label: "Fossil", glyph: "F", color: "#e2e8f0", underground: false };
+      if (short === "end_city") return { label: "End City", glyph: "E", color: "#e879f9", underground: false };
+      if (short.startsWith("mineshaft")) return { label: "Mineshaft", glyph: "X", color: "#d4a373", underground: true };
+      if (short === "stronghold") return { label: "Stronghold", glyph: "S", color: "#818cf8", underground: true };
+      if (short === "ancient_city") return { label: "Ancient City", glyph: "A", color: "#06b6d4", underground: true };
+      if (short === "trial_chambers") return { label: "Trial Chambers", glyph: "C", color: "#fb923c", underground: true };
+      if (short === "buried_treasure") return { label: "Buried Treasure", glyph: "$", color: "#facc15", underground: true };
+      const pretty = short.split("_").map((w) => (w ? w[0].toUpperCase() + w.slice(1) : "")).join(" ") || "Structure";
+      const ug = dim === 0 && typeof maxY === "number" && maxY < 50;
+      return { label: pretty, glyph: "S", color: "#fbbf24", underground: ug };
+    }
+
+    function ingestDiscoveredStructures(dim, list) {
+      if (!Array.isArray(list) || list.length === 0) return;
+      const d = dim | 0;
+      let changed = false;
+      for (const s of list) {
+        if (!s || !s.id) continue;
+        const scx = s.cx | 0;
+        const scz = s.cz | 0;
+        const key = `${d}:${s.id}:${scx},${scz}`;
+        if (discoveredStructures.has(key)) continue;
+        const meta = classifyStructureMeta(s.id, d, s.max_y);
+        discoveredStructures.set(key, {
+          key,
+          dim: d,
+          id: String(s.id),
+          label: meta.label,
+          glyph: meta.glyph,
+          color: meta.color,
+          underground: meta.underground,
+          cx: scx,
+          cz: scz,
+          x: typeof s.x === "number" ? s.x : scx * 16 + 8,
+          y: typeof s.y === "number" ? s.y : 64,
+          z: typeof s.z === "number" ? s.z : scz * 16 + 8,
+          minY: typeof s.min_y === "number" ? s.min_y : 64,
+          maxY: typeof s.max_y === "number" ? s.max_y : 64,
+        });
+        changed = true;
+      }
+      if (changed) syncStructureControlsUi();
+    }
+
+    function getVisibleStructuresForDim() {
+      if (!showStructures || discoveredStructures.size === 0) return [];
+      const inSlice = mapSliceY != null;
+      const out = [];
+      for (const s of discoveredStructures.values()) {
+        if (s.dim !== activeDim) continue;
+        if (!inSlice && s.underground) continue;
+        out.push(s);
+      }
+      return out;
+    }
+
+    function syncStructureControlsUi() {
+      const btn = document.getElementById("btnShowStructures");
+      const badge = document.getElementById("structCountBadge");
+      const inSlice = mapSliceY != null;
+      let count = 0;
+      for (const s of discoveredStructures.values()) {
+        if (s.dim === activeDim && (inSlice || !s.underground)) count++;
+      }
+      if (badge) badge.textContent = String(count);
+      if (btn) btn.classList.toggle("active", showStructures);
+    }
+
+    function findHoveredStructureAtScreen(sx, sy, rectW, rectH) {
+      const vis = getVisibleStructuresForDim();
+      let best = null;
+      let bestD2 = 225; // 15px radius
+      for (const s of vis) {
+        const [px, pz] = worldToScreen(s.x, s.z, rectW, rectH);
+        const dx = px - sx;
+        const dz = pz - sy;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          best = s;
+        }
+      }
+      return best;
+    }
+
+    // =========================================================================
     // Live Mobs Filter & Visual Helpers
     // =========================================================================
     function formatMobSpecies(type) {
@@ -2550,17 +2742,6 @@
             ctx.lineWidth = 1;
             ctx.strokeRect(drawX + 0.5, drawY + 0.5, drawW, drawH);
           }
-
-          const bInfo = builtChunks.get(bKey);
-          if (bInfo && bInfo.hasStruct && mapZoom >= 1) {
-            ctx.fillStyle = "rgba(251, 191, 36, 0.9)";
-            ctx.beginPath();
-            ctx.arc(sx + chunkPx * 0.5, sy + chunkPx * 0.5, Math.max(2.4, Math.min(4.5, mapZoom * 1.1)), 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
-            ctx.lineWidth = 1;
-            ctx.stroke();
-          }
         }
       }
 
@@ -2715,13 +2896,55 @@
         }
       }
 
-      // 4b. Live Mobs Layer (category-coded, height-aware opacity, hover tooltip!)
+      // 4a. Discovered Structure Pins (1 clean labeled marker per structure)
+      const visStructs = getVisibleStructuresForDim();
+      for (const st of visStructs) {
+        const [px, pz] = worldToScreen(st.x, st.z, rect.width, rect.height);
+        if (px < -40 || px > rect.width + 40 || pz < -40 || pz > rect.height + 40) continue;
+        const isHov = hoveredStructure && hoveredStructure.key === st.key;
+        const r = isHov ? 8.5 : 7.0;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(px, pz - r);
+        ctx.lineTo(px + r, pz);
+        ctx.lineTo(px, pz + r);
+        ctx.lineTo(px - r, pz);
+        ctx.closePath();
+        ctx.fillStyle = st.color || "#fbbf24";
+        ctx.fill();
+        ctx.strokeStyle = isHov ? "#ffffff" : "#0f172a";
+        ctx.lineWidth = isHov ? 2.2 : 1.6;
+        ctx.stroke();
+
+        ctx.font = "800 9px Inter, system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#0f172a";
+        ctx.fillText(st.glyph || "S", px, pz + 0.5);
+
+        if (mapZoom >= 0.75 || isHov) {
+          ctx.font = "600 10px Inter, system-ui, sans-serif";
+          const lbl = st.label;
+          const tw = ctx.measureText(lbl).width;
+          ctx.fillStyle = "rgba(14, 15, 20, 0.86)";
+          ctx.fillRect(px - tw / 2 - 4, pz + r + 2, tw + 8, 13);
+          ctx.strokeStyle = st.color || "#fbbf24";
+          ctx.lineWidth = 0.8;
+          ctx.strokeRect(px - tw / 2 - 4, pz + r + 2, tw + 8, 13);
+          ctx.fillStyle = "#f8fafc";
+          ctx.fillText(lbl, px, pz + r + 8.5);
+        }
+        ctx.restore();
+      }
+
+      // 4b. Live Mobs Layer (high-contrast markers, height-aware opacity, tap/hover tooltip!)
       const visMobs = getVisibleMobsForDim();
+      const mobLabelBoxes = [];
       for (const mob of visMobs) {
         const [mx, mz] = worldToScreen(mob.x, mob.z, rect.width, rect.height);
         if (mx < -16 || mx > rect.width + 16 || mz < -16 || mz > rect.height + 16) continue;
 
-        let alpha = 0.94;
+        let alpha = 0.98;
         let nearSlice = false;
         if (mapSliceY != null) {
           const dy = Math.abs((mob.y ?? 64) - mapSliceY);
@@ -2729,7 +2952,7 @@
             alpha = 1.0;
             nearSlice = true;
           } else {
-            alpha = 0.28;
+            alpha = 0.30;
           }
         } else {
           // Subtle dim for mobs deep underground in Surface view
@@ -2740,7 +2963,7 @@
           if (st) {
             const surfY = st.heights[(mlz << 4) | mlx];
             if (surfY !== -32768 && (surfY - (mob.y ?? surfY)) > 14) {
-              alpha = 0.56;
+              alpha = 0.62;
             }
           }
         }
@@ -2749,23 +2972,23 @@
         ctx.save();
         ctx.globalAlpha = isHovered ? 1.0 : alpha;
 
-        const rScale = mapZoom >= 4 ? 1.25 : (mapZoom <= 0.6 ? 0.85 : 1.0);
+        const rScale = mapZoom >= 4 ? 1.3 : (mapZoom <= 0.6 ? 0.9 : 1.05);
         if (mob.cat === "boss") {
-          const r = 6.2 * rScale;
+          const r = 6.5 * rScale;
           ctx.beginPath();
-          ctx.arc(mx, mz, r + 2.5, 0, Math.PI * 2);
-          ctx.strokeStyle = "rgba(192, 132, 252, 0.55)";
-          ctx.lineWidth = 2;
+          ctx.arc(mx, mz, r + 2.8, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(192, 132, 252, 0.65)";
+          ctx.lineWidth = 2.2;
           ctx.stroke();
           ctx.beginPath();
           ctx.arc(mx, mz, r, 0, Math.PI * 2);
           ctx.fillStyle = "#c084fc";
           ctx.fill();
           ctx.strokeStyle = "#180b29";
-          ctx.lineWidth = 1.6;
+          ctx.lineWidth = 1.8;
           ctx.stroke();
         } else if (mob.cat === "hostile") {
-          const r = 4.2 * rScale;
+          const r = 5.0 * rScale;
           ctx.beginPath();
           ctx.moveTo(mx, mz - r);
           ctx.lineTo(mx + r, mz);
@@ -2774,45 +2997,60 @@
           ctx.closePath();
           ctx.fillStyle = "#f87171";
           ctx.fill();
-          ctx.strokeStyle = "#2b0c0e";
-          ctx.lineWidth = 1.3;
+          ctx.strokeStyle = "#1c0709";
+          ctx.lineWidth = 1.7;
           ctx.stroke();
         } else if (mob.cat === "villager") {
-          const r = 3.8 * rScale;
+          const r = 4.6 * rScale;
           ctx.fillStyle = "#34d399";
-          ctx.strokeStyle = "#08291d";
-          ctx.lineWidth = 1.3;
+          ctx.strokeStyle = "#042016";
+          ctx.lineWidth = 1.7;
           ctx.fillRect(mx - r, mz - r, r * 2, r * 2);
           ctx.strokeRect(mx - r, mz - r, r * 2, r * 2);
         } else {
-          const r = (mob.cat === "neutral" ? 3.7 : 3.3) * rScale;
+          const r = (mob.cat === "neutral" ? 4.4 : 4.2) * rScale;
+          ctx.beginPath();
+          ctx.arc(mx, mz, r + 1.1, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(9, 13, 20, 0.72)";
+          ctx.fill();
           ctx.beginPath();
           ctx.arc(mx, mz, r, 0, Math.PI * 2);
-          ctx.fillStyle = mob.cat === "neutral" ? "#fbbf24" : (mob.cat === "water" ? "#38bdf8" : "#bef264");
+          ctx.fillStyle = mob.cat === "neutral" ? "#fbbf24" : (mob.cat === "water" ? "#38bdf8" : "#fef08a");
           ctx.fill();
-          ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
-          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = "#0f172a";
+          ctx.lineWidth = 1.5;
           ctx.stroke();
         }
 
         if (nearSlice || isHovered) {
           ctx.beginPath();
-          ctx.arc(mx, mz, (isHovered ? 8.5 : 6.5) * rScale, 0, Math.PI * 2);
-          ctx.strokeStyle = isHovered ? "#ffffff" : "rgba(255, 255, 255, 0.65)";
-          ctx.lineWidth = isHovered ? 1.8 : 1.1;
+          ctx.arc(mx, mz, (isHovered ? 9.0 : 7.0) * rScale, 0, Math.PI * 2);
+          ctx.strokeStyle = isHovered ? "#ffffff" : "rgba(255, 255, 255, 0.7)";
+          ctx.lineWidth = isHovered ? 2.0 : 1.2;
           ctx.stroke();
         }
 
-        if (mob.cat === "boss" || (mob.name && mapZoom >= 2)) {
+        const showLbl = isHovered || mob.cat === "boss" || (mob.name && mapZoom >= 2) || (mapZoom >= 2.2);
+        if (showLbl) {
           const lbl = mob.name || formatMobSpecies(mob.type);
           ctx.font = "600 10px Inter, system-ui, sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           const tw = ctx.measureText(lbl).width;
-          ctx.fillStyle = "rgba(14, 15, 20, 0.86)";
-          ctx.fillRect(mx - tw / 2 - 4, mz - 19, tw + 8, 13);
-          ctx.fillStyle = mob.cat === "boss" ? "#e9d5ff" : "#f4f4f5";
-          ctx.fillText(lbl, mx, mz - 12.5);
+          const bx = mx - tw / 2 - 4;
+          const by = mz - 19;
+          const bw = tw + 8;
+          const bh = 13;
+          const overlaps = !isHovered && mob.cat !== "boss" && mobLabelBoxes.some(
+            (b) => bx < b.x + b.w + 2 && bx + bw + 2 > b.x && by < b.y + b.h + 2 && by + bh + 2 > b.y
+          );
+          if (!overlaps) {
+            mobLabelBoxes.push({ x: bx, y: by, w: bw, h: bh });
+            ctx.fillStyle = "rgba(14, 15, 20, 0.86)";
+            ctx.fillRect(bx, by, bw, bh);
+            ctx.fillStyle = mob.cat === "boss" ? "#e9d5ff" : (mob.cat === "hostile" ? "#fecaca" : "#f4f4f5");
+            ctx.fillText(lbl, mx, mz - 12.5);
+          }
         }
         ctx.restore();
       }
@@ -2993,6 +3231,17 @@
           `${nm} [${hoveredMob.cat}] · HP ${hoveredMob.hp}/${hoveredMob.max_hp} · X ${Math.round(hoveredMob.x)}, Y ${Math.round(hoveredMob.y)}, Z ${Math.round(hoveredMob.z)}`;
         return;
       }
+      if (hoveredStructure && hoveredStructure.dim === activeDim) {
+        const ref = (playerPos && playerDim === activeDim) ? playerPos : (activeDim === 0 ? worldSpawnPos : [0, 64, 0]);
+        const sdx = hoveredStructure.x - ref[0];
+        const sdz = hoveredStructure.z - ref[2];
+        const sdist = Math.round(Math.hypot(sdx, sdz));
+        const sdir = sdist > 1 ? bearingArrow(sdx, sdz) : "here";
+        const tag = hoveredStructure.underground ? "Underground" : "Surface";
+        document.getElementById("mapHoverText").textContent =
+          `${hoveredStructure.label} [${tag}] · X ${hoveredStructure.x}, Y ${hoveredStructure.minY}..${hoveredStructure.maxY}, Z ${hoveredStructure.z} · ${sdist}m ${sdir}`;
+        return;
+      }
       const cx = Math.floor(bx / 16);
       const cz = Math.floor(bz / 16);
       const lx = ((bx % 16) + 16) % 16;
@@ -3148,6 +3397,7 @@
         const [bx, bz] = screenToWorld(sx, sy);
         hoverWorld = { bx, bz };
         hoveredMob = findHoveredMobAtScreen(sx, sy, rect.width, rect.height);
+        hoveredStructure = hoveredMob ? null : findHoveredStructureAtScreen(sx, sy, rect.width, rect.height);
         updateHoverReadout(bx, bz);
         scheduleDrawRadar();
       }
@@ -3165,6 +3415,7 @@
           const [bx, bz] = screenToWorld(sx, sy);
           hoverWorld = { bx, bz };
           hoveredMob = findHoveredMobAtScreen(sx, sy, rect.width, rect.height);
+          hoveredStructure = hoveredMob ? null : findHoveredStructureAtScreen(sx, sy, rect.width, rect.height);
           updateHoverReadout(bx, bz);
           scheduleDrawRadar();
         }
@@ -3186,9 +3437,10 @@
     canvas.addEventListener("pointerup", releaseMapPointer);
     canvas.addEventListener("pointercancel", releaseMapPointer);
     canvas.addEventListener("pointerleave", (ev) => {
-      if (ev.pointerType === "mouse" && (hoverWorld || hoveredMob)) {
+      if (ev.pointerType === "mouse" && (hoverWorld || hoveredMob || hoveredStructure)) {
         hoverWorld = null;
         hoveredMob = null;
+        hoveredStructure = null;
         scheduleDrawRadar();
       }
     });
@@ -3283,6 +3535,13 @@
       scheduleDrawRadar();
     };
 
+    document.getElementById("btnShowStructures").onclick = () => {
+      showStructures = !showStructures;
+      if (!showStructures) hoveredStructure = null;
+      syncStructureControlsUi();
+      scheduleDrawRadar();
+    };
+
     document.getElementById("btnShowMobs").onclick = () => {
       showMobs = !showMobs;
       if (!showMobs) hoveredMob = null;
@@ -3320,6 +3579,7 @@
     syncExploreModeBtn();
     syncDimButtonsUi();
     syncHeightControlsUi();
+    syncStructureControlsUi();
     syncMobControlsUi();
 
     function renderPinStrip() {
@@ -4593,6 +4853,9 @@
 
         const nowSleeping = Boolean(d.sleeping || !d.awake);
         const wasSleeping = Boolean(explorerWorldInfo.sleeping);
+        if (!nowSleeping && wakingWorldInFlight) {
+          wakingWorldInFlight = false;
+        }
         if (nowSleeping !== wasSleeping) {
           explorerWorldInfo.sleeping = nowSleeping;
           explorerWorldInfo.awake = !nowSleeping;
@@ -4640,7 +4903,7 @@
         stopStandaloneLivePoll();
         return;
       }
-      const desiredMs = explorerWorldInfo.sleeping ? 5000 : 2000;
+      const desiredMs = wakingWorldInFlight ? 1500 : (explorerWorldInfo.sleeping ? 5000 : 2000);
       if (standaloneLiveTimer && standaloneLiveIntervalMs === desiredMs) return;
       stopStandaloneLivePoll();
       standaloneLiveIntervalMs = desiredMs;
@@ -4756,6 +5019,9 @@
       } else if (m.type === "MAP_TILE_READY") {
         if (m.tileV2Buf) {
           ingestTileV2Buffer(m.cx, m.cz, m.tileV2Buf, m.dim, m.sliceY, m.flags || 0);
+        }
+        if (Array.isArray(m.structures) && m.structures.length > 0) {
+          ingestDiscoveredStructures(m.dim, m.structures);
         }
         const sk = m.sliceY == null ? "S" : String(m.sliceY | 0);
         requestedMapKeys.delete(tileV2Key(m.dim | 0, sk, m.cx | 0, m.cz | 0));

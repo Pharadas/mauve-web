@@ -595,7 +595,7 @@ impl WasmSeedState {
         if let Some((proto, ts)) = self.decorated_caches[dim_idx].get_mut(&(cx, cz)) {
             self.access_clock += 1;
             *ts = self.access_clock;
-            let has_struct = !proto.own_starts().is_empty() || !proto.structures().is_empty();
+            let has_struct = !proto.own_starts().is_empty();
             return map::render_map_tile_v2_from_proto(
                 &self.bundle,
                 proto,
@@ -635,7 +635,7 @@ impl WasmSeedState {
             cx,
             cz,
         );
-        let has_struct = !assembled.own_starts().is_empty() || !assembled.structures().is_empty();
+        let has_struct = !assembled.own_starts().is_empty();
         let flags = map::render_map_tile_v2_from_proto(
             &self.bundle,
             &assembled,
@@ -650,6 +650,64 @@ impl WasmSeedState {
         self.access_clock += 1;
         self.decorated_caches[dim_idx].insert((cx, cz), (assembled, self.access_clock));
         flags
+    }
+
+    /// Returns compact JSON array of structure starts (`own_starts`) originating in cached chunk `(dim, cx, cz)`.
+    pub fn chunk_structures_json(&self, dim: u8, cx: i32, cz: i32) -> String {
+        if dim > 2 {
+            return "[]".to_owned();
+        }
+        let dim_idx = dim as usize;
+        let proto = self.decorated_caches[dim_idx]
+            .get(&(cx, cz))
+            .map(|(p, _)| p)
+            .or_else(|| self.proto_caches[dim_idx].get(&(cx, cz)).map(|cp| &cp.proto));
+        let Some(proto) = proto else {
+            return "[]".to_owned();
+        };
+        let starts = proto.own_starts();
+        if starts.is_empty() {
+            return "[]".to_owned();
+        }
+        let mut out = String::with_capacity(starts.len() * 96 + 4);
+        out.push('[');
+        for (idx, s) in starts.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            let bb = &s.bounding_box;
+            let valid_bb = bb.min[0] <= bb.max[0] && bb.min[2] <= bb.max[2];
+            let x = if valid_bb {
+                (bb.min[0] + bb.max[0]) / 2
+            } else {
+                s.chunk.x * 16 + 8
+            };
+            let z = if valid_bb {
+                (bb.min[2] + bb.max[2]) / 2
+            } else {
+                s.chunk.z * 16 + 8
+            };
+            let (min_y, max_y, y) = if bb.min[1] <= bb.max[1] {
+                (bb.min[1], bb.max[1], (bb.min[1] + bb.max[1]) / 2)
+            } else {
+                (64, 64, 64)
+            };
+            out.push_str("{\"id\":\"");
+            for ch in s.name.chars() {
+                match ch {
+                    '"' => out.push_str("\\\""),
+                    '\\' => out.push_str("\\\\"),
+                    c if (c as u32) >= 0x20 => out.push(c),
+                    _ => {}
+                }
+            }
+            out.push_str(&format!(
+                "\",\"cx\":{},\"cz\":{},\"x\":{},\"y\":{},\"z\":{},\"min_y\":{},\"max_y\":{}}}",
+                s.chunk.x, s.chunk.z, x, y, z, min_y, max_y
+            ));
+        }
+        out.push(']');
+        out
     }
 
     pub fn generate_packed_chunk(
@@ -1829,6 +1887,23 @@ pub extern "C" fn wasm_map_tile_v2_ptr() -> *const u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn wasm_map_tile_v2_flags() -> u32 {
     unsafe { LAST_MAP_TILE_FLAGS }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn wasm_chunk_structures_json(dim: u32, cx: i32, cz: i32) -> usize {
+    unsafe {
+        QUERY_OUT_BUF.clear();
+        if dim <= 2
+            && let Some(state) = CACHED_STATE.as_ref()
+        {
+            let json = state.chunk_structures_json(dim as u8, cx, cz);
+            QUERY_OUT_BUF.extend_from_slice(json.as_bytes());
+        } else {
+            QUERY_OUT_BUF.extend_from_slice(b"[]");
+        }
+        QUERY_OUT_BUF.len()
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
