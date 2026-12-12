@@ -342,9 +342,9 @@
           <span id="connText">Online</span>
         </span>
         <span id="capacityBadge" class="badge muted" title="Worlds created in this browser session">0 / 12 your worlds</span>
-        <a class="mc-btn-secondary btn-sm" href="/companion">Field Book</a>
+        <a class="mc-btn-secondary btn-sm hidden" href="/companion" hidden>Field Book</a>
         <a class="mc-btn-secondary btn-sm" href="/stats">Stats</a>
-        <a class="mc-btn-secondary btn-sm" href="/admin">Admin</a>
+        <a class="mc-btn-secondary btn-sm hidden" href="/admin" hidden>Admin</a>
         <button type="button" class="mc-btn-secondary btn-sm" onclick="MauveUI.openOnboarding({ host: app.wildcardDomain || app.publicHost, maxWorlds: app.maxWorldsPerUser })" title="How Mauve works (4-step walkthrough)">Guide</button>
         <button type="button" id="themeToggleBtn" class="mc-btn-secondary btn-sm" onclick="toggleColorTheme()">Day Paper</button>
       </div>
@@ -682,9 +682,24 @@
         </div>
       </section>
 
+      <!-- AdSense-Compliant Taped Display Advertisement Clipping (Hidden unless MAUVE_ADS_ENABLED=true) -->
+      <aside id="mauveAdSlot" class="ad-clipping" aria-label="Advertisement"
+        data-ads-enabled="false"
+        data-ad-client=""
+        data-ad-slot=""
+        data-ad-slot-mobile=""
+        hidden>
+        <div class="ad-clipping-head">
+          <span>Advertisement</span>
+          <span id="adSlotMeta"></span>
+        </div>
+        <div id="mauveAdFrame" class="ad-clipping-frame"></div>
+      </aside>
+
       <div class="site-footer">
         Mauve Worlds &middot; Paper 1.18+ + Browser WASM Offload &middot;
         <a href="/companion">Field Book</a> &middot; <a href="/">Worlds</a> &middot; <a href="/stats">Stats</a> &middot; <a href="/admin">Admin</a> &middot;
+        <a href="/privacy">Privacy</a> &middot;
         <a href="#guide" onclick="event.preventDefault();MauveUI.openOnboarding({ host: app.wildcardDomain || app.publicHost, maxWorlds: app.maxWorldsPerUser });">Quick Guide</a> &middot;
         Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
       </div>
@@ -3253,7 +3268,7 @@
           : "Sleeping at 0 MB RAM — wakes automatically on join!");
       document.getElementById("discordPreview").textContent = buildDiscordText(w);
       if (comp) {
-        comp.href = `/?world=${encodeURIComponent(w.id)}`;
+        comp.href = `/companion?world=${encodeURIComponent(w.id)}`;
         comp.classList.toggle("hidden", isBedrock);
       }
       if (ba) {
@@ -3466,8 +3481,64 @@
       }
     }
 
+    let mauveWorldsAdMounted = false;
+    function mountOptionalWorldsAdSlot(serverAdCfg) {
+      if (mauveWorldsAdMounted) return;
+      const box = document.getElementById("mauveAdSlot");
+      const frame = document.getElementById("mauveAdFrame");
+      if (!box || !frame) return;
+
+      const enabled = (serverAdCfg && serverAdCfg.enabled === true)
+        || box.dataset.adsEnabled === "true";
+      const client = ((serverAdCfg && serverAdCfg.client) || box.dataset.adClient || "").trim();
+      const slotDesktop = ((serverAdCfg && (serverAdCfg.slot_worlds || serverAdCfg.slot)) || box.dataset.adSlot || "").trim();
+      const slotMobile = ((serverAdCfg && (serverAdCfg.slot_mobile || serverAdCfg.slot_worlds || serverAdCfg.slot)) || box.dataset.adSlotMobile || slotDesktop).trim();
+
+      if (!enabled || !client || !/^ca-pub-[0-9]+$/.test(client)) {
+        box.hidden = true;
+        return;
+      }
+
+      mauveWorldsAdMounted = true;
+      const isPhone = window.matchMedia("(max-width: 780px)").matches;
+      const chosenSlot = (isPhone && slotMobile) ? slotMobile : slotDesktop;
+
+      box.hidden = false;
+      const ins = document.createElement("ins");
+      ins.className = "adsbygoogle";
+      ins.style.display = "inline-block";
+      ins.style.width = isPhone ? "320px" : "728px";
+      ins.style.height = isPhone ? "100px" : "90px";
+      ins.setAttribute("data-ad-client", client);
+      if (chosenSlot) ins.setAttribute("data-ad-slot", chosenSlot);
+      frame.innerHTML = "";
+      frame.appendChild(ins);
+
+      const scriptId = "mauve-adsbygoogle-js";
+      if (!document.getElementById(scriptId)) {
+        const s = document.createElement("script");
+        s.id = scriptId;
+        s.async = true;
+        s.crossOrigin = "anonymous";
+        s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`;
+        document.head.appendChild(s);
+      }
+      try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (_) {}
+    }
+
+    async function loadWorldsAdConfig() {
+      try {
+        const res = await fetch("/api/status", { credentials: "same-origin" });
+        if (!res.ok) return;
+        const st = await safeJson(res);
+        if (st && st.ads) mountOptionalWorldsAdSlot(st.ads);
+      } catch (_) {}
+    }
+
     (function init() {
       MauveUI.initTheme();
+      mountOptionalWorldsAdSlot(null);
+      loadWorldsAdConfig();
       draft.slug = makeSlug();
       const bm = document.getElementById("brandMarkSlot");
       if (bm) bm.innerHTML = MauveUI.brandMarkSvg("doodle");

@@ -848,10 +848,10 @@
         </a>
 
         <nav class="nav-tabs" aria-label="Main navigation">
-          <a class="nav-tab active" href="/companion" aria-current="page">Field Book</a>
+          <a class="nav-tab active hidden" href="/companion" aria-current="page" hidden>Field Book</a>
           <a class="nav-tab" href="/">Worlds</a>
           <a class="nav-tab" href="/stats">Stats</a>
-          <a class="nav-tab" href="/admin">Admin</a>
+          <a class="nav-tab hidden" href="/admin" hidden>Admin</a>
         </nav>
       </div>
 
@@ -1196,6 +1196,7 @@
   <div class="site-footer">
     Mauve Field Book &middot; Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. &middot;
     <a href="/companion">Field Book</a> &middot; <a href="/">Worlds</a> &middot; <a href="/stats">Stats</a> &middot; <a href="/admin">Admin</a> &middot;
+    <a href="/privacy">Privacy</a> &middot;
     <a href="#guide" onclick="event.preventDefault();MauveUI.openOnboarding();">Quick Guide</a>
   </div>
     </div>
@@ -1231,7 +1232,8 @@
       }
       const obParams = new URLSearchParams(window.location.search || "");
       const hasDirectAutoPair = Boolean(
-        obParams.get("token") || obParams.get("code") || obParams.get("pair_code") || obParams.get("worker_token")
+        obParams.get("token") || obParams.get("code") || obParams.get("pair_code")
+        || obParams.get("worker_token") || obParams.get("world")
       );
       MauveUI.initOnboarding({ autoShow: !hasDirectAutoPair });
     })();
@@ -2201,7 +2203,7 @@
         requestedMapKeys.add(item[3]);
         coords.push([item[0], item[1]]);
       }
-      pendingMapTilesCount = replace ? coords.length : (pendingMapTilesCount + coords.length);
+      pendingMapTilesCount = requestedMapKeys.size;
       updateMapOverlayStatus();
       supervisor.postMessage({
         type: "RENDER_MAP_TILES",
@@ -4610,7 +4612,7 @@
         }
         const sk = m.sliceY == null ? "S" : String(m.sliceY | 0);
         requestedMapKeys.delete(tileV2Key(m.dim | 0, sk, m.cx | 0, m.cz | 0));
-        if (pendingMapTilesCount > 0) pendingMapTilesCount--;
+        pendingMapTilesCount = requestedMapKeys.size;
         if (hoverWorld) {
           const hcx = Math.floor(hoverWorld.bx / 16);
           const hcz = Math.floor(hoverWorld.bz / 16);
@@ -4620,11 +4622,22 @@
         }
         updateMapOverlayStatus();
         scheduleDrawRadar();
-        if (pendingMapTilesCount === 0 && !mapTileWaveTimer) {
+        if (requestedMapKeys.size === 0 && !mapTileWaveTimer) {
           mapTileWaveTimer = setTimeout(() => {
             mapTileWaveTimer = null;
             requestVisibleMapTiles(false);
           }, 40);
+        }
+      } else if (m.type === "MAP_TILE_FAILED") {
+        const sk = m.sliceY == null ? "S" : String(m.sliceY | 0);
+        requestedMapKeys.delete(tileV2Key(m.dim | 0, sk, m.cx | 0, m.cz | 0));
+        pendingMapTilesCount = requestedMapKeys.size;
+        updateMapOverlayStatus();
+        if (requestedMapKeys.size === 0 && !mapTileWaveTimer) {
+          mapTileWaveTimer = setTimeout(() => {
+            mapTileWaveTimer = null;
+            requestVisibleMapTiles(false);
+          }, 120);
         }
       } else if (m.type === "WASM_READY") {
         explorerReady = true;
@@ -5278,7 +5291,10 @@
       scheduleDrawRadar();
     };
 
-    window.addEventListener("resize", scheduleDrawRadar);
+    window.addEventListener("resize", () => {
+      scheduleDrawRadar();
+      scheduleViewportTilesThrottled(false);
+    });
 
     // Keep phone screen awake & prevent browser background-tab throttling when Alt-Tabbed into Minecraft
     // Acquired lazily ONLY once this tab is the active paired owner tab!

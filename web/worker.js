@@ -695,6 +695,15 @@ if (isComputeThread) {
         } else if (m.type === "MAP_TILE_ERROR") {
           const { prevJob } = clearSlotBusy(slot, m.reqId, slot.curEpoch);
           if (prevJob && prevJob.mqk) mapTileQueuedKeys.delete(prevJob.mqk);
+          if (prevJob && prevJob.isMapTile) {
+            self.postMessage({
+              type: "MAP_TILE_FAILED",
+              dim: prevJob.dim | 0,
+              cx: prevJob.cx | 0,
+              cz: prevJob.cz | 0,
+              sliceY: prevJob.sliceY == null ? null : (prevJob.sliceY | 0),
+            });
+          }
           scheduleThreadSnapshot();
           drain();
         } else if (m.type === "INIT_ERROR") {
@@ -1443,6 +1452,13 @@ if (isComputeThread) {
         } catch (err) {
           if (job.isMapTile) {
             mapTileQueuedKeys.delete(job.mqk);
+            self.postMessage({
+              type: "MAP_TILE_FAILED",
+              dim: job.dim | 0,
+              cx: job.cx | 0,
+              cz: job.cz | 0,
+              sliceY: job.sliceY == null ? null : (job.sliceY | 0),
+            });
           } else if (mySessionEpoch === sessionEpoch) {
             queuedKeys.delete(job.qk);
             if (!job.isAudit) notifyChunkDropped(job.dim, job.cx, job.cz);

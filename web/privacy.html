@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mauve — Privacy Policy</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/mauve.css" />
+  <script src="/mauve-common.js"></script>
+  <style>
+    .topbar-inner, .stage-inner { max-width: 860px; }
+    .policy-card { padding: 26px 28px; line-height: 1.65; }
+    .policy-card h1 { font-size: 22px; margin: 0 0 6px; }
+    .policy-card h2 { font-size: 15px; margin: 22px 0 8px; }
+    .policy-card p, .policy-card li { font-size: 13.5px; color: var(--muted); }
+    .policy-card ul { margin: 6px 0 12px 20px; }
+    .policy-card li { margin-bottom: 5px; }
+    .policy-card a { color: var(--accent-fg); }
+    .policy-meta { font-family: var(--mono); font-size: 11.5px; color: var(--subtle); margin-bottom: 18px; }
+  </style>
+</head>
+<body class="notebook-page">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <a class="brand-btn" href="/" style="text-decoration:none;color:inherit;">
+          <span id="brandMarkSlot" class="brand-mark-wrap" aria-hidden="true"></span>
+          <span class="brand-text">
+            <strong>Mauve</strong>
+            <span class="brand-sub">Privacy Policy</span>
+          </span>
+        </a>
+      </div>
+      <div class="topbar-right">
+        <a class="nav-tab" href="/">Worlds</a>
+        <a class="nav-tab hidden" href="/companion" hidden>Field Book</a>
+        <button id="btnThemeToggle" type="button" class="theme-toggle-btn" onclick="MauveUI.toggleColorTheme()" title="Toggle light / dark theme">Theme</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="stage-inner">
+      <article class="card sketch-card policy-card">
+        <h1>Privacy Policy</h1>
+        <div class="policy-meta">Mauve Worlds &amp; Field Book &middot; Cookie &amp; Advertising Disclosure</div>
+
+        <p>
+          This Privacy Policy explains what information is processed when you browse this Mauve web portal,
+          use the Field Book companion HUD, or connect to hosted Minecraft worlds.
+        </p>
+
+        <h2>1. Information We Process</h2>
+        <ul>
+          <li><strong>Minecraft Gameplay &amp; Pairing:</strong> Your Minecraft username, UUID, and temporary session pairing tokens used to connect your browser Field Book to your active world.</li>
+          <li><strong>Essential Site Cookies:</strong> Strictly necessary <code>HttpOnly</code> session cookies used to remember worlds you created in <code>/worlds</code> and to authenticate administrators in <code>/admin</code>.</li>
+          <li><strong>Local Browser Preferences:</strong> Theme preference (light/dark), render distance slider, and onboarding state stored locally in your browser's <code>localStorage</code> / <code>sessionStorage</code>.</li>
+          <li><strong>Server Logs:</strong> Standard HTTP/Minecraft connection metadata (such as IP address, timestamp, and requested path) used solely for rate-limiting, abuse prevention, and server stability.</li>
+        </ul>
+
+        <h2>2. Advertising &amp; Google AdSense</h2>
+        <p>
+          To help cover server hosting costs, public pages on this site (such as <code>/worlds</code> and the
+          Field Book companion) may display advertisements served by <strong>Google AdSense</strong>.
+        </p>
+        <ul>
+          <li>Third-party vendors, including Google, use cookies to serve ads based on your prior visits to this website or other websites.</li>
+          <li>Google's use of advertising cookies enables it and its partners to serve ads to you based on your visit to this site and/or other sites on the Internet.</li>
+          <li>You may opt out of personalized advertising at any time by visiting <a href="https://adssettings.google.com" target="_blank" rel="noopener noreferrer">Google Ads Settings</a>, or opt out of third-party vendor cookies for personalized advertising at <a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener noreferrer">aboutads.info</a>.</li>
+          <li>For more details on how Google uses data when you visit partner sites, see <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">How Google uses information from sites or apps that use our services</a>.</li>
+          <li>Pairing tokens and server credentials are stripped from the browser URL before ad scripts load and are never shared with advertising networks.</li>
+        </ul>
+
+        <h2>3. Managing Cookies &amp; Data</h2>
+        <p>
+          You can clear or block cookies at any time through your browser settings. Blocking essential
+          cookies may prevent world-ownership recognition or administrator login. To request removal of
+          world data or server logs hosted on this instance, contact the server operator.
+        </p>
+      </article>
+
+      <div class="site-footer">
+        Mauve &middot; <a href="/companion">Field Book</a> &middot; <a href="/">Worlds</a> &middot; <a href="/stats">Stats</a> &middot; <a href="/admin">Admin</a> &middot; <a href="/privacy">Privacy</a> &middot;
+        Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
+      </div>
+    </div>
+  </main>
+
+  <script>
+    MauveUI.initTheme();
+    const bm = document.getElementById("brandMarkSlot");
+    if (bm) bm.innerHTML = MauveUI.brandMarkSvg("doodle");
+  </script>
+</body>
+</html>
