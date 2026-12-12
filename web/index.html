@@ -4555,15 +4555,31 @@
       scheduleDrawRadar();
     }
 
+    const uploadedSimChunkAt = new Map();
+    let standaloneLiveIntervalMs = 0;
+
     function stopStandaloneLivePoll() {
       if (standaloneLiveTimer) {
         clearInterval(standaloneLiveTimer);
         standaloneLiveTimer = null;
+        standaloneLiveIntervalMs = 0;
+      }
+    }
+
+    function updateStandaloneExplorerBadge(isSleeping) {
+      if (!pairAuthPending || !explorerWorldInfo) return;
+      const disp = explorerWorldInfo.display_name || explorerWorldInfo.world_id || worldId || "World";
+      const badge = document.getElementById("pairBadge");
+      if (badge) {
+        badge.className = isSleeping ? "pill st-info" : "pill st-live";
+        badge.style.background = "";
+        badge.style.color = "";
+        badge.textContent = isSleeping ? `Exploring · ${disp}` : `Exploring Live · ${disp}`;
       }
     }
 
     async function fetchStandaloneLiveOnce() {
-      if (document.hidden || !explorerWorldInfo || explorerWorldInfo.sleeping || !pairAuthPending) return;
+      if (document.hidden || !explorerWorldInfo || !pairAuthPending) return;
       try {
         const qs = new URLSearchParams();
         if (worldId && worldId !== "world") qs.set("world", worldId);
@@ -4574,6 +4590,17 @@
         if (!res.ok) return;
         const d = await res.json();
         if (!d || !d.ok) return;
+
+        const nowSleeping = Boolean(d.sleeping || !d.awake);
+        const wasSleeping = Boolean(explorerWorldInfo.sleeping);
+        if (nowSleeping !== wasSleeping) {
+          explorerWorldInfo.sleeping = nowSleeping;
+          explorerWorldInfo.awake = !nowSleeping;
+          updateStandaloneExplorerBadge(nowSleeping);
+          updateMapOverlayStatus();
+          startStandaloneLivePoll(true);
+        }
+
         if (typeof d.day_time === "number" && d.day_time > 0) updateClockBadge(d.day_time);
         if (Array.isArray(d.players)) onlinePlayers = d.players;
         if (Array.isArray(d.mobs)) {
@@ -4583,20 +4610,42 @@
           }
           syncMobControlsUi();
         }
-        if (d.sleeping && explorerWorldInfo && !explorerWorldInfo.sleeping) {
-          explorerWorldInfo.sleeping = true;
-          explorerWorldInfo.awake = false;
-          updateMapOverlayStatus();
+
+        // If the server is awake and still needs spawn-radius chunks loaded for mob simulation, supply them from WASM
+        if (!nowSleeping && explorerReady && Array.isArray(d.missing_spawn_chunks) && d.missing_spawn_chunks.length > 0) {
+          const nowMs = Date.now();
+          const batch = [];
+          for (const pair of d.missing_spawn_chunks) {
+            if (!Array.isArray(pair) || pair.length < 2) continue;
+            const cx = pair[0] | 0;
+            const cz = pair[1] | 0;
+            const k = `${cx},${cz}`;
+            const prevTs = uploadedSimChunkAt.get(k) || 0;
+            if (nowMs - prevTs < 15000) continue;
+            uploadedSimChunkAt.set(k, nowMs);
+            batch.push([cx, cz]);
+            if (batch.length >= 4) break;
+          }
+          if (batch.length > 0) {
+            const simUrl = `/api/map/sim-chunk${qs.toString() ? "?" + qs.toString() : ""}`;
+            supervisor.postMessage({ type: "UPLOAD_SIM_CHUNKS", uploadUrl: simUrl, chunks: batch });
+          }
         }
         scheduleDrawRadar();
       } catch (_) {}
     }
 
-    function startStandaloneLivePoll() {
+    function startStandaloneLivePoll(skipImmediate = false) {
+      if (!explorerWorldInfo || !pairAuthPending) {
+        stopStandaloneLivePoll();
+        return;
+      }
+      const desiredMs = explorerWorldInfo.sleeping ? 5000 : 2000;
+      if (standaloneLiveTimer && standaloneLiveIntervalMs === desiredMs) return;
       stopStandaloneLivePoll();
-      if (!explorerWorldInfo || explorerWorldInfo.sleeping || !pairAuthPending) return;
-      fetchStandaloneLiveOnce();
-      standaloneLiveTimer = setInterval(fetchStandaloneLiveOnce, 2000);
+      standaloneLiveIntervalMs = desiredMs;
+      if (!skipImmediate) fetchStandaloneLiveOnce();
+      standaloneLiveTimer = setInterval(fetchStandaloneLiveOnce, desiredMs);
     }
 
     async function bootStandaloneExplorer(expiredUrlCode = false) {
@@ -4644,16 +4693,7 @@
 
         // Update greeting badge cleanly for standalone world exploration (no Minecraft required!)
         if (pairAuthPending) {
-          const disp = data.display_name || data.world_id || worldId || "World";
-          const badge = document.getElementById("pairBadge");
-          if (badge) {
-            badge.className = data.sleeping ? "pill st-info" : "pill st-live";
-            badge.style.background = "";
-            badge.style.color = "";
-            badge.textContent = data.sleeping
-              ? `Exploring · ${disp}`
-              : `Exploring Live · ${disp}`;
-          }
+          updateStandaloneExplorerBadge(Boolean(data.sleeping));
           if (!expiredUrlCode) {
             document.getElementById("pairAuthBanner")?.classList.remove("visible");
           }
@@ -4671,7 +4711,7 @@
           worldgenUrl: data.worldgen_url || "/mauve-worldgen.bin",
         });
 
-        if (data.awake && !data.sleeping && pairAuthPending) {
+        if (pairAuthPending) {
           startStandaloneLivePoll();
         }
         scheduleDrawRadar();

@@ -960,40 +960,52 @@ if (isComputeThread) {
     }
   }
 
+  let simChunkUploadUrl = "";
+
   function handleChunkReady(buf, genUs, meta) {
-    if (ws && ws.readyState === WebSocket.OPEN && buf) {
+    const wsOpen = Boolean(ws && ws.readyState === WebSocket.OPEN);
+    if (!buf || (!wsOpen && !simChunkUploadUrl)) return;
+    if (wsOpen) {
       ws.send(buf);
-      chunksGenerated++;
-      totalGenMs += genUs / 1000;
-      totalBytesSent += buf.byteLength;
-      recentTimestamps.push(performance.now());
-      const cps = computeChunksPerSec();
-      emitStats();
-      if (meta) {
-        const msg = {
-          type: "CHUNK_BUILT",
-          workerId: meta.workerId ?? 0,
-          cx: meta.cx,
-          cz: meta.cz,
-          dim: meta.dim | 0,
-          bytes: meta.wireBytes ?? Math.max(0, buf.byteLength - 280),
-          genMs: (genUs / 1000).toFixed(1),
-          hash: meta.hash || "00000000",
-          avgY: meta.avgY ?? 64,
-          maxY: meta.maxY ?? 64,
-          chunksPerSec: cps,
-          tileBuf: meta.tileBuf || null,
-          tileV2Buf: meta.tileV2Buf || null,
-          mapFlags: meta.mapFlags || 0,
-        };
-        const xfers = [];
-        if (meta.tileBuf) xfers.push(meta.tileBuf);
-        if (meta.tileV2Buf) xfers.push(meta.tileV2Buf);
-        if (xfers.length > 0) {
-          self.postMessage(msg, xfers);
-        } else {
-          self.postMessage(msg);
-        }
+    } else {
+      const targetUrl = simChunkUploadUrl;
+      fetch(targetUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: buf,
+        credentials: "same-origin",
+      }).catch(() => {});
+    }
+    chunksGenerated++;
+    totalGenMs += genUs / 1000;
+    totalBytesSent += buf.byteLength;
+    recentTimestamps.push(performance.now());
+    const cps = computeChunksPerSec();
+    emitStats();
+    if (meta) {
+      const msg = {
+        type: "CHUNK_BUILT",
+        workerId: meta.workerId ?? 0,
+        cx: meta.cx,
+        cz: meta.cz,
+        dim: meta.dim | 0,
+        bytes: meta.wireBytes ?? Math.max(0, buf.byteLength - 280),
+        genMs: (genUs / 1000).toFixed(1),
+        hash: meta.hash || "00000000",
+        avgY: meta.avgY ?? 64,
+        maxY: meta.maxY ?? 64,
+        chunksPerSec: cps,
+        tileBuf: meta.tileBuf || null,
+        tileV2Buf: meta.tileV2Buf || null,
+        mapFlags: meta.mapFlags || 0,
+      };
+      const xfers = [];
+      if (meta.tileBuf) xfers.push(meta.tileBuf);
+      if (meta.tileV2Buf) xfers.push(meta.tileV2Buf);
+      if (xfers.length > 0) {
+        self.postMessage(msg, xfers);
+      } else {
+        self.postMessage(msg);
       }
     }
   }
@@ -1875,6 +1887,17 @@ if (isComputeThread) {
       });
     } else if (m.type === "RENDER_MAP_TILES") {
       enqueueMapTiles(m.dim | 0, m.sliceY, m.chunks, m.replace === true);
+    } else if (m.type === "UPLOAD_SIM_CHUNKS") {
+      if (typeof m.uploadUrl === "string" && m.uploadUrl.startsWith("/")) {
+        simChunkUploadUrl = m.uploadUrl;
+      }
+      if (seedReady && Array.isArray(m.chunks)) {
+        for (const item of m.chunks) {
+          if (Array.isArray(item) && item.length >= 2) {
+            enqueueChunk(item[0] | 0, item[1] | 0, 0, false);
+          }
+        }
+      }
     } else if (m.type === "SET_THREADS") {
       resizePool(m.threads);
     } else if (m.type === "SET_OUTER_VIEW" || m.type === "SET_VIEW_RANGE") {

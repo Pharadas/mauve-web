@@ -575,7 +575,9 @@ impl WasmSeedState {
     }
 
     /// Render a 2048-byte true-color cartographic or Y-slice (`slice_y != i32::MIN`) map tile.
-    /// Reuses already-decorated or cached proto chunks so Y-slice scrubbing is near-instant.
+    /// Runs full 3×3 chunk decoration (`assemble_decorated_chunk`) so villages, temples, ruined
+    /// portals, fortresses, end cities, mineshafts, and trees appear directly on the Field Book
+    /// map (and caches the decorated chunk so Y-slice scrubbing stays instant).
     pub fn render_map_tile_v2(
         &mut self,
         dim: u8,
@@ -584,12 +586,12 @@ impl WasmSeedState {
         slice_y: i32,
         out: &mut [u8; 2048],
     ) -> u32 {
-        const MAP_PROTO_CACHE_CAP: usize = 128;
         if dim > 2 {
             out.fill(0);
             return 0;
         }
         let dim_idx = dim as usize;
+        self.ensure_dim_initialized(dim);
         if let Some((proto, ts)) = self.decorated_caches[dim_idx].get_mut(&(cx, cz)) {
             self.access_clock += 1;
             *ts = self.access_clock;
@@ -606,70 +608,47 @@ impl WasmSeedState {
                 out,
             );
         }
-        if let Some(cp) = self.proto_caches[dim_idx].get_mut(&(cx, cz)) {
-            self.access_clock += 1;
-            cp.last_used = self.access_clock;
-            return map::render_map_tile_v2_from_proto(
-                &self.bundle,
-                &cp.proto,
-                dim,
-                cx,
-                cz,
-                slice_y,
-                false,
-                false,
-                out,
-            );
-        }
-        if let Some((proto, ts)) = self.map_proto_caches[dim_idx].get_mut(&(cx, cz)) {
-            self.access_clock += 1;
-            *ts = self.access_clock;
-            return map::render_map_tile_v2_from_proto(
-                &self.bundle,
-                proto,
-                dim,
-                cx,
-                cz,
-                slice_y,
-                false,
-                false,
-                out,
-            );
+
+        if decorate::evict_caches_if_needed(
+            &mut self.proto_caches[dim_idx],
+            &mut self.origin_deltas[dim_idx],
+            &mut self.decorated_caches[dim_idx],
+            cx,
+            cz,
+        ) {
+            self.release_dim_starts(dim_idx);
         }
 
-        if self.map_proto_caches[dim_idx].len() >= MAP_PROTO_CACHE_CAP {
-            let mut entries: Vec<((i32, i32), u64)> = self.map_proto_caches[dim_idx]
-                .iter()
-                .map(|(&k, &(_, ts))| (k, ts))
-                .collect();
-            entries.sort_by_key(|&(_, ts)| ts);
-            let remove_n = entries.len().saturating_sub((MAP_PROTO_CACHE_CAP * 3) / 4);
-            for (k, _) in entries.into_iter().take(remove_n) {
-                self.map_proto_caches[dim_idx].remove(&k);
-            }
-        }
-
-        let pos = ChunkPos::new(cx, cz);
-        let proto = match self.worker_for_dim(dim).generate_proto(pos) {
-            Ok(p) => p,
-            Err(_) => {
-                out.fill(0);
-                return 0;
-            }
+        let worker = match dim {
+            1 => self.nether_worker.as_mut().unwrap(),
+            2 => self.end_worker.as_mut().unwrap(),
+            _ => &mut self.worker,
         };
+        let (assembled, _snap_copy, all_ok) = decorate::assemble_decorated_chunk(
+            &self.bundle,
+            worker,
+            &mut self.proto_caches[dim_idx],
+            &mut self.origin_deltas[dim_idx],
+            &self.decorated_caches[dim_idx],
+            &mut self.decorate_scratch,
+            &mut self.access_clock,
+            cx,
+            cz,
+        );
+        let has_struct = !assembled.own_starts().is_empty() || !assembled.structures().is_empty();
         let flags = map::render_map_tile_v2_from_proto(
             &self.bundle,
-            &proto,
+            &assembled,
             dim,
             cx,
             cz,
             slice_y,
-            false,
-            false,
+            has_struct,
+            all_ok,
             out,
         );
         self.access_clock += 1;
-        self.map_proto_caches[dim_idx].insert((cx, cz), (proto, self.access_clock));
+        self.decorated_caches[dim_idx].insert((cx, cz), (assembled, self.access_clock));
         flags
     }
 
