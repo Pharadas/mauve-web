@@ -1895,7 +1895,7 @@ pub extern "C" fn wasm_chunk_structures_json(dim: u32, cx: i32, cz: i32) -> usiz
     unsafe {
         QUERY_OUT_BUF.clear();
         if dim <= 2
-            && let Some(state) = CACHED_STATE.as_ref()
+            && let Some(state) = CACHED_SEED_STATE.as_ref()
         {
             let json = state.chunk_structures_json(dim as u8, cx, cz);
             QUERY_OUT_BUF.extend_from_slice(json.as_bytes());
