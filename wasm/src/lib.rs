@@ -20,7 +20,8 @@ pub mod map;
 pub mod wire;
 
 pub use bundle::{
-    WIRE_FLAG_FIXED_SIZE_LONGS, WIRE_FLAG_SECTION_FLUID_CNT, WasmWorldgenBundle,
+    WIRE_FLAG_BIOMES_4096, WIRE_FLAG_FIXED_SIZE_LONGS, WIRE_FLAG_SECTION_FLUID_CNT,
+    WasmWorldgenBundle,
 };
 pub use wire::{McpvTrailer, compute_undecorated_proto_fnv, read_varint, write_varint};
 
@@ -983,14 +984,17 @@ impl WasmSeedState {
             }
         }
 
-        // Pack all chunk sections according to target Minecraft 1.18.2–26.3+ `wire_flags`
+        // Pack all chunk sections according to target Minecraft 1.18.2–26.4+ `wire_flags`
         let wire_flags = self.bundle.wire_flags;
         let write_fluid_cnt = (wire_flags & WIRE_FLAG_SECTION_FLUID_CNT) != 0;
         let fixed_longs = (wire_flags & WIRE_FLAG_FIXED_SIZE_LONGS) != 0;
+        let biomes_4096 =
+            (wire_flags & WIRE_FLAG_BIOMES_4096) != 0 || self.bundle.protocol_version >= 778;
         let direct_block_bits = self.bundle.direct_block_bits as usize;
         let mut fallback_states = [0u32; 4096];
         let mut pal_vec: Vec<u32> = Vec::with_capacity(64);
         let mut idx_buf = [0u16; 4096];
+        let mut bidx_4096 = [0u16; 4096];
         let mut pal_map: HashMap<u32, u16> = HashMap::new();
 
         for sec in 0..num_sections {
@@ -1158,6 +1162,33 @@ impl WasmSeedState {
                 if !fixed_longs {
                     sec_buf.push(0);
                 }
+            } else if biomes_4096 {
+                // MC 26.4+ (proto >= 778): Strategy.createForBiomes uses bitsPerAxis=4 (16x16x16 = 4096
+                // entries in YZX order) with indirect palettes 1..=8 bits.
+                for y in 0..16usize {
+                    let qy = (y >> 2) << 4;
+                    let y_off = y << 8;
+                    for z in 0..16usize {
+                        let qyz = qy | ((z >> 2) << 2);
+                        let yz_off = y_off | (z << 4);
+                        for x in 0..16usize {
+                            bidx_4096[yz_off | x] = bidx[qyz | (x >> 2)];
+                        }
+                    }
+                }
+                let needed = (usize::BITS - (bpal_len - 1).leading_zeros()) as usize;
+                let bits = needed.clamp(1, 8);
+                sec_buf.push(bits as u8);
+                write_varint(sec_buf, bpal_len as u32);
+                for &entry in &bpal[..bpal_len] {
+                    write_varint(sec_buf, u32::from(entry));
+                }
+                if !fixed_longs {
+                    let vpl = 64 / bits;
+                    let num_longs = (4096 + vpl - 1) / vpl;
+                    write_varint(sec_buf, num_longs as u32);
+                }
+                wire::pack_u16_indices_be(sec_buf, &bidx_4096, bits);
             } else if bpal_len <= 8 {
                 let needed = (usize::BITS - (bpal_len - 1).leading_zeros()) as usize;
                 let bits = needed.clamp(1, 3);

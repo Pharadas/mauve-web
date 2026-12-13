@@ -452,6 +452,7 @@ pub const WIRE_FLAG_NBT_NAMED_ROOT: u32 = 1 << 1;    // 1.18.0-1.20.1 (proto <= 
 pub const WIRE_FLAG_FIXED_SIZE_LONGS: u32 = 1 << 2;  // 1.21.5+ (proto >= 770)
 pub const WIRE_FLAG_SECTION_FLUID_CNT: u32 = 1 << 3; // 26.1+ (proto >= 775)
 pub const WIRE_FLAG_LIGHT_TRUST_EDGES: u32 = 1 << 4; // 1.18.0-1.19.4 (proto <= 762)
+pub const WIRE_FLAG_BIOMES_4096: u32 = 1 << 5;       // 26.4+ (proto >= 778): 16x16x16 per-block biomes
 
 pub const WIRE_FLAGS_26_3: u32 =
     WIRE_FLAG_HEIGHTMAPS_BINARY | WIRE_FLAG_FIXED_SIZE_LONGS | WIRE_FLAG_SECTION_FLUID_CNT;
