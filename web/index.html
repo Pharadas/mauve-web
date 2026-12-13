@@ -845,19 +845,50 @@
     .control-bar {
       display: flex;
       align-items: center;
-      gap: 16px;
+      gap: 14px;
       flex-wrap: wrap;
       margin-top: 10px;
       padding-top: 10px;
-      border-top: 1px solid var(--border);
+      border-top: 1px dashed var(--border);
     }
-    .control-bar label {
+    .perf-ctrl {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      background: var(--content);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--fg);
+    }
+    .perf-ctrl label {
       display: inline-flex;
       align-items: center;
       gap: 6px;
       margin: 0;
       font-size: 12px;
+      font-weight: 600;
       color: var(--muted);
+      white-space: nowrap;
+    }
+    .perf-ctrl input[type="range"] {
+      width: 120px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .perf-val-pill {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--accent-fg);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      padding: 1px 7px;
+      border-radius: 999px;
+      min-width: 68px;
+      text-align: center;
+      white-space: nowrap;
     }
   </style>
 </head>
@@ -874,7 +905,7 @@
               <span class="hand-title" style="font-size:17px;">Mauve</span>
               <span class="brand-kicker">field book</span>
             </div>
-            <div id="brandSubVersion" class="brand-sub">Survival Sketchbook &middot; Paper 26.3</div>
+            <div id="brandSubVersion" class="brand-sub">Survival Sketchbook &middot; Minecraft 26.3</div>
           </div>
         </a>
 
@@ -932,7 +963,7 @@
       <span id="pairAuthText">Join Minecraft first, then click the Mauve link in chat, run /mauve qr to scan on your phone, or enter your 12-char Pair Code (XXXX-XXXX-XXXX) above.</span>
       <button type="button" class="btn-sm warn-btn" onclick="document.getElementById('pairCodeInput').focus()">Enter Code</button>
     </div>
-    <div id="phoneSecondScreenBox" style="display:none;margin-top:10px;padding:12px 14px;border-radius:8px;background:var(--surface);border:1.5px dashed var(--green-border);border-left:3px solid var(--green);">
+        <div id="phoneSecondScreenBox" style="display:none;margin-top:10px;padding:12px 14px;border-radius:8px;background:var(--surface);border:1.5px dashed var(--green-border);border-left:3px solid var(--green);">
       <div class="phone-qr-grid">
         <div id="phoneQrSlot" class="phone-qr-box" aria-label="Phone QR code"></div>
         <div style="flex:1;min-width:210px;">
@@ -946,6 +977,23 @@
             <button type="button" class="secondary btn-sm" onclick="togglePhoneSheet()">Close</button>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Top Quick Controls: Chunk Distance & Worker Threads -->
+    <div class="control-bar" aria-label="Chunk distance and thread settings">
+      <div class="perf-ctrl">
+        <label for="viewRangeSlider">Chunk Distance</label>
+        <input id="viewRangeSlider" type="range" min="4" max="64" step="1" value="10" />
+        <span id="viewRangeVal" class="perf-val-pill">10 chunks</span>
+      </div>
+      <div class="perf-ctrl">
+        <label for="threadsSlider">Threads</label>
+        <input id="threadsSlider" type="range" min="1" max="16" step="1" value="4" style="width:96px;" />
+        <span id="threadsSliderVal" class="perf-val-pill" style="min-width:64px;">4 threads</span>
+      </div>
+      <div style="margin-left:auto;display:flex;align-items:center;gap:6px;">
+        <button id="btnSimulateClose" type="button" class="danger btn-sm">Pause</button>
       </div>
     </div>
   </div>
@@ -1036,7 +1084,7 @@
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
           <span id="doodleRightPickaxe" aria-hidden="true"></span>
-          <span id="chestJavaBadge" class="pill st-info" title="Packet-only Java BlockDisplay + TextDisplay outline visible through walls">Java Glow</span>
+          <span id="chestJavaBadge" class="pill st-info" title="Highlights matching chests through walls in Minecraft">In-World Glow</span>
         </div>
       </div>
 
@@ -1061,7 +1109,7 @@
             <button id="btnChestSameDim" type="button" class="btn-sm" title="Show only chests in your current dimension">Same Dim</button>
           </div>
 
-          <div class="glow-swatch-group" title="Java BlockDisplay glow outline color (glow_color_override RGB)">
+          <div class="glow-swatch-group" title="In-game chest highlight color">
             <span>Glow</span>
             <button type="button" class="glow-swatch active" data-glow-color="#22d3ee" style="background:#22d3ee;color:#22d3ee;" title="Cyan"></button>
             <button type="button" class="glow-swatch" data-glow-color="#fbbf24" style="background:#fbbf24;color:#fbbf24;" title="Gold"></button>
@@ -1100,7 +1148,7 @@
           <div class="chest-empty-state">
             <div style="margin-bottom:6px;color:var(--subtle);"><svg class="ico ico-lg" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></div>
             <strong style="color:var(--fg);">Chest Search &amp; In-World Outlines</strong><br/>
-            Click any matching container to highlight it through walls in your Minecraft Java client with a packet-only glowing outline.
+            Click any matching container to highlight it through walls in Minecraft.
           </div>
         </div>
       </div>
@@ -1155,78 +1203,6 @@
     </div>
     <div id="mauveAdFrame" class="ad-clipping-frame"></div>
   </aside>
-
-  <!-- Collapsible Pencil Margin Footnote (Tucks Render Distance, Helper Threads, Pause & Engine stats neatly out of sight) -->
-  <section class="margin-footnote">
-    <button id="btnFootnoteToggle" type="button" class="margin-footnote-toggle" aria-expanded="false">
-      <span>&#9998; Margin footnote &middot; horizon distance (<strong id="footnoteViewSummary" class="mono">10ch</strong>) &amp; quiet background helper</span>
-      <span id="footnoteChevron" style="color:var(--accent-fg);font-weight:600;">peek inside &#9662;</span>
-    </button>
-    <div id="footnoteBody" class="margin-footnote-body hidden">
-      <div class="control-bar" style="margin-top:0;padding-top:0;border-top:0;">
-        <label for="viewRangeSlider">
-          Render Distance:
-          <strong id="viewRangeVal" class="mono" style="color:var(--accent-fg);">10 chunks</strong>
-        </label>
-        <input id="viewRangeSlider" type="range" min="4" max="64" step="1" value="10" style="width:150px;" />
-        <label for="threadsSlider">
-          Helper Threads:
-          <strong id="threadsSliderVal" class="mono" style="color:var(--accent-fg);">4</strong>
-        </label>
-        <input id="threadsSlider" type="range" min="1" max="16" step="1" value="4" style="width:110px;" />
-        <span id="simRangeNote" style="font-size:11.5px;color:var(--subtle);">
-          Simulation range stays fixed (zero extra server RAM)
-        </span>
-        <div style="margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <button id="btnNerdMode" type="button" class="btn-sm" title="Toggle WASM worker pool, throughput KPIs &amp; logs">Engine Details</button>
-          <button id="btnSimulateClose" class="danger btn-sm">Pause</button>
-        </div>
-      </div>
-
-      <!-- 4 Live Telemetry KPIs (Hidden by default; shown when Engine Details is toggled) -->
-      <div class="grid-4 nerd-hidden" data-nerd-panel>
-        <div class="card" style="margin-bottom:0;">
-          <div class="stat-lbl">Chunks Packed by Worker Pool</div>
-          <div class="stat-val" id="kpiChunks" style="color:var(--accent-fg);">0</div>
-          <div class="stat-lbl" id="kpiWasmSize">Rust-WASM Engine: -- KB</div>
-        </div>
-        <div class="card" style="margin-bottom:0;">
-          <div class="stat-lbl">Per-Core Time &middot; Pool Throughput</div>
-          <div class="stat-val" id="kpiLatency" style="color:var(--green);">-- ms</div>
-          <div class="stat-lbl" id="kpiThroughput">Peak Pool Rate: 0 chunks/s &middot; Server CPU: 0%</div>
-        </div>
-        <div class="card" style="margin-bottom:0;">
-          <div class="stat-lbl">Paired Vanilla Player Coordinates</div>
-          <div class="stat-val" id="kpiPos" style="font-size:16px;">Waiting for player...</div>
-          <div class="stat-lbl" id="kpiRoomPlayers">Online Players: 0 &middot; Open Tabs: 1</div>
-        </div>
-        <div class="card" style="margin-bottom:0;">
-          <div class="stat-lbl">Persisted Anvil (.mca) Block Actions</div>
-          <div class="stat-val" id="kpiEdits" style="color:var(--amber);">0</div>
-          <div class="stat-lbl" id="kpiChecks">Seed Spot-Checks OK: 0</div>
-        </div>
-      </div>
-
-      <!-- BOTTOM DIAGNOSTICS SPLIT: Multi-Core Worker Pool + Live WASM Build Log -->
-      <div class="bottom-split nerd-hidden" data-nerd-panel style="margin-top:12px;">
-        <div class="card" style="margin-bottom:0;">
-          <div class="row">
-            <strong style="font-size:13px;font-weight:600;" id="poolHeader">Parallel Rust-WASM Web Worker Pool (Initializing...)</strong>
-            <span style="font-size:11.5px;color:var(--muted);" id="queueLabel">Priority Queue: 0 pending &middot; 0% Server Encode CPU</span>
-          </div>
-          <div id="threadGrid" class="thread-grid"></div>
-        </div>
-
-        <div class="card" style="margin-bottom:0;">
-          <div class="row" style="margin-bottom:8px;">
-            <strong style="font-size:13px;font-weight:600;">WASM Worldgen Log</strong>
-            <span id="wasmLogVerBadge" style="font-size:11.5px;color:var(--muted);">Paper 26.3</span>
-          </div>
-          <div id="logBox" class="log"></div>
-        </div>
-      </div>
-    </div>
-  </section>
 
   <div class="site-footer">
     Mauve Field Book &middot; Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. &middot;
@@ -1514,7 +1490,7 @@
       const clean = String(mcVer || "").trim();
       if (clean) currentMcVersion = clean;
       const sub = document.getElementById("brandSubVersion");
-      if (sub) sub.textContent = `Survival Sketchbook · Paper ${currentMcVersion}`;
+      if (sub) sub.textContent = `Survival Sketchbook · Minecraft ${currentMcVersion}`;
       const jt = document.getElementById("joinCardTitle");
       if (jt) jt.textContent = `Join Minecraft ${currentMcVersion} World`;
       const logVer = document.getElementById("wasmLogVerBadge");
@@ -1575,7 +1551,7 @@
     if (threadsSliderEl) {
       threadsSliderEl.max = String(maxHwThreads);
       threadsSliderEl.value = String(selectedThreads);
-      if (threadsSliderValEl) threadsSliderValEl.textContent = String(selectedThreads);
+      if (threadsSliderValEl) threadsSliderValEl.textContent = `${selectedThreads} ${selectedThreads === 1 ? "thread" : "threads"}`;
     }
 
     const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -1590,7 +1566,8 @@
     syncPairedPlayerChip();
     if (pairCode) document.getElementById("pairCodeInput").value = pairCode;
     document.getElementById("serverAddrCode").textContent = currentMcAddr;
-    document.getElementById("kpiPos").textContent = `Waiting on ${currentMcAddr}...`;
+    const initKpiPos = document.getElementById("kpiPos");
+    if (initKpiPos) initKpiPos.textContent = `Waiting on ${currentMcAddr}...`;
 
     async function pollPublicStatusForAddresses() {
       try {
@@ -1636,10 +1613,13 @@
     let nerdModeEnabled = false;
     try { nerdModeEnabled = localStorage.getItem(NERD_KEY) === "1"; } catch (_) {}
     applyNerdMode(nerdModeEnabled);
-    document.getElementById("btnNerdMode").onclick = () => {
-      nerdModeEnabled = !nerdModeEnabled;
-      applyNerdMode(nerdModeEnabled);
-    };
+    const nerdBtnEl = document.getElementById("btnNerdMode");
+    if (nerdBtnEl) {
+      nerdBtnEl.onclick = () => {
+        nerdModeEnabled = !nerdModeEnabled;
+        applyNerdMode(nerdModeEnabled);
+      };
+    }
 
 
     // =========================================================================
@@ -2047,6 +2027,7 @@
 
     const logBox = document.getElementById("logBox");
     function addLog(color, tag, text) {
+      if (!logBox) return;
       const el = document.createElement("div");
       const ts = new Date().toLocaleTimeString([], { hour12: false });
       el.innerHTML = `<span style="color:var(--subtle)">${ts}</span> <strong style="color:${color}">[${escapeHtml(tag)}]</strong> ${escapeHtml(text)}`;
@@ -5119,9 +5100,10 @@
     // Multi-Core WASM Pool Visualizer & Supervisor Bridge
     // =========================================================================
     function renderThreadPool(threads, queueDepth) {
-      document.getElementById("queueLabel").textContent =
-        `Priority Queue: ${queueDepth} pending · Shared WebAssembly.Module (0% Server Encode CPU)`;
+      const ql = document.getElementById("queueLabel");
+      if (ql) ql.textContent = `Priority Queue: ${queueDepth} pending`;
       const grid = document.getElementById("threadGrid");
+      if (!grid) return;
       if (grid.children.length !== threads.length) {
         grid.innerHTML = "";
         for (const t of threads) {
@@ -5166,8 +5148,8 @@
       if (Array.isArray(p.pos)) {
         playerPos = p.pos;
         const dimTag = playerDim === 1 ? "[Nether] " : (playerDim === 2 ? "[End] " : "");
-        document.getElementById("kpiPos").textContent =
-          `${dimTag}X:${p.pos[0]} Y:${p.pos[1]} Z:${p.pos[2]}`;
+        const kp = document.getElementById("kpiPos");
+        if (kp) kp.textContent = `${dimTag}X:${p.pos[0]} Y:${p.pos[1]} Z:${p.pos[2]}`;
         syncHeightControlsUi();
       }
       if (typeof p.yaw === "number") playerYaw = p.yaw;
@@ -5449,10 +5431,10 @@
       } else if (m.type === "WASM_READY") {
         explorerReady = true;
         const sizeTxt = m.wasmBytes > 0 ? `${(m.wasmBytes / 1024).toFixed(1)} KB` : "ready";
-        document.getElementById("kpiWasmSize").textContent =
-          `Vanilla ${currentMcVersion} WASM: ${sizeTxt} · ${m.poolSize} Threads`;
-        document.getElementById("poolHeader").textContent =
-          `Parallel Rust-WASM Web Worker Pool (${m.poolSize} Dedicated Compute Threads on ${m.hwThreads}-Core CPU)`;
+        const kws = document.getElementById("kpiWasmSize");
+        if (kws) kws.textContent = `Vanilla ${currentMcVersion} WASM: ${sizeTxt} · ${m.poolSize} Threads`;
+        const ph = document.getElementById("poolHeader");
+        if (ph) ph.textContent = `Parallel Web Worker Pool (${m.poolSize} Threads)`;
         addLog(
           "#10b981",
           "POOL",
@@ -5559,10 +5541,12 @@
         } else if (m.tileBuf) {
           ingestTileBuffer(m.cx, m.cz, m.tileBuf, cdim);
         }
-        document.getElementById("kpiChunks").textContent = String(localChunkCount);
-        document.getElementById("kpiLatency").textContent = `${m.genMs} ms`;
-        document.getElementById("kpiThroughput").textContent =
-          `Pool Rate: ${m.chunksPerSec} ch/s (Peak ${peakChunksPerSec}) · Server: 0%`;
+        const kc = document.getElementById("kpiChunks");
+        if (kc) kc.textContent = String(localChunkCount);
+        const kl = document.getElementById("kpiLatency");
+        if (kl) kl.textContent = `${m.genMs} ms`;
+        const kt = document.getElementById("kpiThroughput");
+        if (kt) kt.textContent = `Pool Rate: ${m.chunksPerSec} ch/s (Peak ${peakChunksPerSec})`;
         addLog(
           "#38bdf8",
           `T#${m.workerId}`,
@@ -5642,13 +5626,18 @@
         }
         if (typeof d.day_time === "number") updateClockBadge(d.day_time);
         updateBadge(d.mc_online, false, undefined, d.unlocked);
-        document.getElementById("kpiPos").textContent = d.player_pos
-          ? `X:${d.player_pos[0]} Y:${d.player_pos[1]} Z:${d.player_pos[2]}`
-          : (pairedPlayer ? `Waiting for ${pairedPlayer} on ${window.location.host}...` : "Enter your Pair Code above!");
-        document.getElementById("kpiRoomPlayers").textContent =
-          `Online Vanilla: ${onlinePlayers.length} · Open Tabs: ${d.open_tabs}`;
-        document.getElementById("kpiEdits").textContent = String(d.persisted_edits);
-        document.getElementById("kpiChecks").textContent = `Seed Spot-Checks OK: ${d.spot_checks}`;
+        const kp2 = document.getElementById("kpiPos");
+        if (kp2) {
+          kp2.textContent = d.player_pos
+            ? `X:${d.player_pos[0]} Y:${d.player_pos[1]} Z:${d.player_pos[2]}`
+            : (pairedPlayer ? `Waiting for ${pairedPlayer} on ${window.location.host}...` : "Enter your Pair Code above!");
+        }
+        const krp = document.getElementById("kpiRoomPlayers");
+        if (krp) krp.textContent = `Online Players: ${onlinePlayers.length} · Open Tabs: ${d.open_tabs}`;
+        const ke = document.getElementById("kpiEdits");
+        if (ke) ke.textContent = String(d.persisted_edits);
+        const kch = document.getElementById("kpiChecks");
+        if (kch) kch.textContent = `Seed Spot-Checks OK: ${d.spot_checks}`;
         if (d.player) {
           applyCompanionPlayerSnapshot(d.player, true);
         } else {
@@ -5994,11 +5983,12 @@
     let viewRangeInitialized = false;
 
     function updateViewRangeLabel(chunks) {
-      document.getElementById("viewRangeVal").textContent = `${chunks} chunks`;
+      const vrv = document.getElementById("viewRangeVal");
+      if (vrv) vrv.textContent = `${chunks} chunks`;
       const fnSum = document.getElementById("footnoteViewSummary");
       if (fnSum) fnSum.textContent = `${chunks}ch`;
-      document.getElementById("simRangeNote").textContent =
-        `Sim range stays ${knownSimDist} chunks (0 extra server RAM · Pass-Through WASM)`;
+      const srn = document.getElementById("simRangeNote");
+      if (srn) srn.textContent = `Sim range stays ${knownSimDist} chunks`;
     }
 
     function applyViewRange(chunks, persistAndSend) {
@@ -6078,7 +6068,7 @@
     if (threadsSliderEl) {
       threadsSliderEl.addEventListener("input", () => {
         selectedThreads = Number(threadsSliderEl.value) | 0;
-        if (threadsSliderValEl) threadsSliderValEl.textContent = String(selectedThreads);
+        if (threadsSliderValEl) threadsSliderValEl.textContent = `${selectedThreads} ${selectedThreads === 1 ? "thread" : "threads"}`;
         supervisor.postMessage({ type: "SET_THREADS", threads: selectedThreads });
       });
     }
