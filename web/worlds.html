@@ -2493,6 +2493,7 @@
       const box = document.getElementById("workbenchControls");
       if (app.configCat === "core") {
         const isBedrock = normalizedLoader(draft.loader) === "bedrock";
+        const isFabric = normalizedLoader(draft.loader) === "fabric";
         const gmOpts = isBedrock
           ? [{ v: "survival", l: "Survival" }, { v: "creative", l: "Creative" }, { v: "adventure", l: "Adventure" }]
           : [{ v: "survival", l: "Survival" }, { v: "creative", l: "Creative" }, { v: "adventure", l: "Adventure" }, { v: "spectator", l: "Spectator" }];
@@ -2981,6 +2982,7 @@
       const mods = [];
       if (isFabric) mods.push("Fabric");
       if (isBedrock) mods.push("Bedrock BDS · Native Client Gen");
+      if (!isBedrock && !isFabric && p.geyser_enabled) mods.push("Geyser + Floodgate (Bedrock Cross-Play)");
       if (!isBedrock && p.mc_version !== "26.3") mods.push(`MC ${p.mc_version}`);
       if (p.hardcore) mods.push("Hardcore");
       if (p.keep_inventory) mods.push("Keep Inventory");
