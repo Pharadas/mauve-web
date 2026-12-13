@@ -54,6 +54,7 @@
     arrowRight: '<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>',
     clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
     users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    message: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
   };
 
   /* Hand-drawn inline SVG margin doodles (adapt automatically via CSS vars) */
@@ -1421,6 +1422,511 @@
     }
   }
 
+  /* =========================================================================
+     Global Feedback Button & Modal (auto-mounted on every Mauve screen)
+     ========================================================================= */
+  let feedbackModalEl = null;
+  let feedbackKeyHandler = null;
+  let feedbackPasteHandler = null;
+  let feedbackCooldownTimer = null;
+  let feedbackLimits = {
+    max_text_len: 2000,
+    max_images_per_post: 3,
+    max_images_total: 10,
+    max_image_bytes: 2 * 1024 * 1024,
+    used_images: 0,
+    remaining_images: 10,
+    burst_max: 2,
+    burst_window_sec: 600,
+    remaining_burst: 2,
+    daily_max: 6,
+    remaining_daily: 6,
+    retry_after_sec: 0,
+  };
+  let feedbackCooldownUntilMs = 0;
+
+  function formatCountdown(sec) {
+    const s = Math.max(0, Math.ceil(sec));
+    if (s < 60) return `${s}s`;
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    if (m < 60) return rem > 0 ? `${m}m ${rem}s` : `${m}m`;
+    const h = Math.floor(m / 60);
+    const rm = m % 60;
+    return rm > 0 ? `${h}h ${rm}m` : `${h}h`;
+  }
+
+  function currentPageContext() {
+    let page = "/";
+    let world = "";
+    try {
+      const path = window.location.pathname || "/";
+      const search = window.location.search || "";
+      page = (path + search).slice(0, 200);
+      const q = new URLSearchParams(search);
+      world = (q.get("world") || "").trim().slice(0, 64);
+    } catch (_) {}
+    return { page, world };
+  }
+
+  function fileToDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Could not read file."));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function estimateDataUrlBytes(dataUrl) {
+    const comma = dataUrl.indexOf(",");
+    if (comma < 0) return dataUrl.length;
+    return Math.floor(((dataUrl.length - comma - 1) * 3) / 4);
+  }
+
+  async function compressImageFile(file, maxBytes) {
+    const allowedMimes = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+    const mime = String(file.type || "").toLowerCase();
+    if (mime && !allowedMimes.includes(mime)) {
+      throw new Error("Only PNG, JPEG, WebP, and GIF images are supported.");
+    }
+    const rawUrl = await fileToDataUrl(file);
+    if (!rawUrl.startsWith("data:image/")) {
+      throw new Error("File is not a valid image.");
+    }
+    // Preserve animated GIFs directly when within size cap
+    if (mime === "image/gif") {
+      if (estimateDataUrlBytes(rawUrl) <= maxBytes) {
+        return { name: file.name || "image.gif", data_url: rawUrl, size: estimateDataUrlBytes(rawUrl) };
+      }
+      throw new Error(`GIF is too large (max ${Math.round(maxBytes / (1024 * 1024))} MB).`);
+    }
+
+    // Load into Image so we can downscale large screenshots / phone photos cleanly
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Could not decode image."));
+      el.src = rawUrl;
+    });
+
+    const maxDim = 1600;
+    const rawSize = estimateDataUrlBytes(rawUrl);
+    if (img.naturalWidth <= maxDim && img.naturalHeight <= maxDim && rawSize <= Math.min(maxBytes, 600 * 1024)) {
+      return { name: file.name || "screenshot.png", data_url: rawUrl, size: rawSize };
+    }
+
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const w = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+    const h = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, 0, 0, w, h);
+
+    const qualities = [0.84, 0.72, 0.56];
+    for (const q of qualities) {
+      let out = canvas.toDataURL("image/webp", q);
+      if (!out.startsWith("data:image/webp")) {
+        out = canvas.toDataURL("image/jpeg", q);
+      }
+      const sz = estimateDataUrlBytes(out);
+      if (sz <= maxBytes) {
+        return { name: file.name || "screenshot.webp", data_url: out, size: sz };
+      }
+    }
+    throw new Error(`Image is still larger than ${Math.round(maxBytes / (1024 * 1024))} MB after compression.`);
+  }
+
+  function closeFeedback() {
+    if (feedbackCooldownTimer) {
+      clearInterval(feedbackCooldownTimer);
+      feedbackCooldownTimer = null;
+    }
+    if (feedbackKeyHandler) {
+      document.removeEventListener("keydown", feedbackKeyHandler, true);
+      feedbackKeyHandler = null;
+    }
+    if (feedbackPasteHandler) {
+      document.removeEventListener("paste", feedbackPasteHandler, true);
+      feedbackPasteHandler = null;
+    }
+    if (!feedbackModalEl) return;
+    const el = feedbackModalEl;
+    feedbackModalEl = null;
+    el.classList.remove("open");
+    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 180);
+  }
+
+  function openFeedback() {
+    if (feedbackModalEl) return;
+    const ctx = currentPageContext();
+    let selectedCategory = "bug";
+    let attachedImages = []; // [{name, data_url, size}]
+    let submitting = false;
+
+    const backdrop = document.createElement("div");
+    backdrop.id = "mauveFeedbackBackdrop";
+    backdrop.className = "fb-backdrop";
+    backdrop.setAttribute("role", "dialog");
+    backdrop.setAttribute("aria-modal", "true");
+    backdrop.setAttribute("aria-labelledby", "fbModalTitle");
+
+    backdrop.innerHTML = `
+      <div class="fb-dialog">
+        <div class="fb-head">
+          <div>
+            <h2 id="fbModalTitle" class="fb-title">Send Feedback</h2>
+            <div class="fb-sub">Report a bug, terrain glitch, or idea — screenshots welcome!</div>
+          </div>
+          <button type="button" class="fb-close" id="fbCloseBtn" aria-label="Close feedback dialog">${iconSvg("x")}</button>
+        </div>
+
+        <div id="fbFormView">
+          <div class="fb-cats" role="radiogroup" aria-label="Feedback category">
+            <button type="button" class="fb-cat active" data-cat="bug">Bug</button>
+            <button type="button" class="fb-cat" data-cat="idea">Idea</button>
+            <button type="button" class="fb-cat" data-cat="terrain">Terrain</button>
+            <button type="button" class="fb-cat" data-cat="other">Other</button>
+          </div>
+
+          <div class="fb-field">
+            <div class="fb-label-row">
+              <label for="fbMessage">What happened or what would you like to see?</label>
+              <span id="fbCharCounter" class="fb-counter">0 / 2000</span>
+            </div>
+            <textarea id="fbMessage" class="fb-textarea" maxlength="2000" placeholder="Describe the issue or suggestion..."></textarea>
+          </div>
+
+          <div class="fb-field">
+            <div class="fb-label-row">
+              <label for="fbFileInput">Screenshots (optional)</label>
+              <span id="fbImgQuota" class="fb-counter">0 / 3 attached</span>
+            </div>
+            <div id="fbDropzone" class="fb-dropzone" tabindex="0" role="button" aria-label="Attach images">
+              <input id="fbFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
+              <div class="fb-dropzone-text">
+                ${iconSvg("camera")}
+                <span>Click to pick images, drag &amp; drop, or paste a screenshot</span>
+              </div>
+              <div id="fbDropSub" class="fb-dropzone-sub">Up to 3 images &middot; PNG, JPEG, WebP, GIF</div>
+            </div>
+            <div id="fbThumbs" class="fb-thumbs hidden"></div>
+          </div>
+
+          <div class="fb-field">
+            <div class="fb-label-row">
+              <label for="fbContact">Contact (optional)</label>
+              <span class="fb-counter">Discord / IGN / email</span>
+            </div>
+            <input id="fbContact" class="fb-input" type="text" maxlength="100" placeholder="Only if you want a reply" />
+          </div>
+
+          <div id="fbStatus" class="fb-status hidden"></div>
+
+          <div class="fb-foot">
+            <div class="fb-context" title="${escapeHtml(ctx.page)}">
+              Page: ${escapeHtml(ctx.page)}${ctx.world ? ` · World: ${escapeHtml(ctx.world)}` : ""}
+            </div>
+            <div class="fb-actions">
+              <button type="button" class="secondary btn-sm" id="fbCancelBtn">Cancel</button>
+              <button type="button" class="primary btn-sm" id="fbSubmitBtn">Send Feedback</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="fbDoneView" class="hidden" style="text-align:center;padding:18px 8px 6px;">
+          <div style="margin-bottom:8px;">${doodleSvg("sproutCube", "doodle-sm")}</div>
+          <h3 class="fb-title" style="font-size:22px;margin-bottom:6px;">Thanks for the feedback!</h3>
+          <p class="muted" style="font-size:13px;margin:0 0 16px;">Your note has been saved for the server owner to review.</p>
+          <button type="button" class="primary btn-sm" id="fbDoneCloseBtn">Done</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(backdrop);
+    feedbackModalEl = backdrop;
+
+    const msgEl = backdrop.querySelector("#fbMessage");
+    const counterEl = backdrop.querySelector("#fbCharCounter");
+    const contactEl = backdrop.querySelector("#fbContact");
+    const dropzoneEl = backdrop.querySelector("#fbDropzone");
+    const fileInputEl = backdrop.querySelector("#fbFileInput");
+    const thumbsEl = backdrop.querySelector("#fbThumbs");
+    const imgQuotaEl = backdrop.querySelector("#fbImgQuota");
+    const dropSubEl = backdrop.querySelector("#fbDropSub");
+    const statusEl = backdrop.querySelector("#fbStatus");
+    const submitBtn = backdrop.querySelector("#fbSubmitBtn");
+    const cancelBtn = backdrop.querySelector("#fbCancelBtn");
+    const closeBtn = backdrop.querySelector("#fbCloseBtn");
+    const doneCloseBtn = backdrop.querySelector("#fbDoneCloseBtn");
+    const formView = backdrop.querySelector("#fbFormView");
+    const doneView = backdrop.querySelector("#fbDoneView");
+
+    function setStatus(kind, text) {
+      if (!text) {
+        statusEl.className = "fb-status hidden";
+        statusEl.textContent = "";
+        return;
+      }
+      statusEl.className = `fb-status ${kind}`;
+      statusEl.textContent = text;
+    }
+
+    function maxAttachableNow() {
+      const perPost = Math.max(0, Number(feedbackLimits.max_images_per_post) || 3);
+      const remTotal = Math.max(0, Number(feedbackLimits.remaining_images ?? 10));
+      return Math.min(perPost, remTotal);
+    }
+
+    function remainingCooldownSec() {
+      return Math.max(0, Math.ceil((feedbackCooldownUntilMs - Date.now()) / 1000));
+    }
+
+    function renderQuotaAndState() {
+      const maxLen = Math.max(100, Number(feedbackLimits.max_text_len) || 2000);
+      msgEl.maxLength = maxLen;
+      counterEl.textContent = `${msgEl.value.length} / ${maxLen}`;
+
+      const perPost = Math.max(0, Number(feedbackLimits.max_images_per_post) || 3);
+      const maxTotal = Math.max(0, Number(feedbackLimits.max_images_total) || 10);
+      const remTotal = Math.max(0, Number(feedbackLimits.remaining_images ?? maxTotal));
+      const allowedHere = maxAttachableNow();
+
+      imgQuotaEl.textContent = `${attachedImages.length} / ${perPost} attached · ${remTotal} total left`;
+      const noSlotsLeft = remTotal <= 0 || attachedImages.length >= allowedHere;
+      dropzoneEl.classList.toggle("disabled", noSlotsLeft);
+      if (remTotal <= 0) {
+        dropSubEl.textContent = `Image upload limit (${maxTotal} total) reached — text-only feedback still works.`;
+      } else {
+        dropSubEl.textContent = `Up to ${allowedHere} image${allowedHere === 1 ? "" : "s"} this post · ${remTotal}/${maxTotal} total left`;
+      }
+
+      const cd = remainingCooldownSec();
+      if (cd > 0) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = `Wait ${formatCountdown(cd)}`;
+        setStatus("info", `Rate limit active — please wait ${formatCountdown(cd)} before sending another submission.`);
+      } else {
+        submitBtn.disabled = submitting;
+        submitBtn.textContent = submitting ? "Sending..." : "Send Feedback";
+        if (statusEl.classList.contains("info") && statusEl.textContent.startsWith("Rate limit active")) {
+          setStatus("", "");
+        }
+      }
+    }
+
+    function renderThumbs() {
+      if (!attachedImages.length) {
+        thumbsEl.classList.add("hidden");
+        thumbsEl.innerHTML = "";
+        renderQuotaAndState();
+        return;
+      }
+      thumbsEl.classList.remove("hidden");
+      thumbsEl.innerHTML = attachedImages.map((img, i) => `
+        <div class="fb-thumb">
+          <img src="${img.data_url}" alt="${escapeHtml(img.name)}" />
+          <button type="button" class="fb-thumb-rm" data-idx="${i}" aria-label="Remove image">&times;</button>
+          <div class="fb-thumb-meta">${escapeHtml(img.name)} (${Math.max(1, Math.round(img.size / 1024))} KB)</div>
+        </div>
+      `).join("");
+      thumbsEl.querySelectorAll(".fb-thumb-rm").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const i = Number(btn.dataset.idx);
+          if (i >= 0 && i < attachedImages.length) {
+            attachedImages.splice(i, 1);
+            renderThumbs();
+          }
+        });
+      });
+      renderQuotaAndState();
+    }
+
+    async function addFiles(fileList) {
+      if (!fileList || !fileList.length) return;
+      const allowedHere = maxAttachableNow();
+      if (allowedHere <= 0) {
+        setStatus("err", "You've reached the maximum total image uploads across all feedback. You can still submit text-only feedback.");
+        return;
+      }
+      setStatus("", "");
+      const maxBytes = Number(feedbackLimits.max_image_bytes) || (2 * 1024 * 1024);
+      for (const file of Array.from(fileList)) {
+        if (attachedImages.length >= allowedHere) {
+          setStatus("err", `You can attach up to ${allowedHere} image${allowedHere === 1 ? "" : "s"} right now.`);
+          break;
+        }
+        try {
+          const processed = await compressImageFile(file, maxBytes);
+          attachedImages.push(processed);
+        } catch (err) {
+          setStatus("err", err && err.message ? err.message : "Could not attach image.");
+        }
+      }
+      renderThumbs();
+    }
+
+    function applyLimits(lim) {
+      if (!lim || typeof lim !== "object") return;
+      feedbackLimits = Object.assign({}, feedbackLimits, lim);
+      const retrySec = Number(lim.retry_after_sec) || 0;
+      feedbackCooldownUntilMs = retrySec > 0 ? (Date.now() + retrySec * 1000) : 0;
+      renderQuotaAndState();
+    }
+
+    backdrop.querySelectorAll(".fb-cat").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedCategory = btn.dataset.cat || "other";
+        backdrop.querySelectorAll(".fb-cat").forEach((b) => b.classList.toggle("active", b === btn));
+      });
+    });
+
+    msgEl.addEventListener("input", renderQuotaAndState);
+
+    dropzoneEl.addEventListener("click", () => {
+      if (dropzoneEl.classList.contains("disabled")) return;
+      fileInputEl.click();
+    });
+    dropzoneEl.addEventListener("keydown", (ev) => {
+      if ((ev.key === "Enter" || ev.key === " ") && !dropzoneEl.classList.contains("disabled")) {
+        ev.preventDefault();
+        fileInputEl.click();
+      }
+    });
+    fileInputEl.addEventListener("change", () => {
+      addFiles(fileInputEl.files);
+      fileInputEl.value = "";
+    });
+    dropzoneEl.addEventListener("dragover", (ev) => {
+      ev.preventDefault();
+      if (!dropzoneEl.classList.contains("disabled")) dropzoneEl.classList.add("drag");
+    });
+    dropzoneEl.addEventListener("dragleave", () => dropzoneEl.classList.remove("drag"));
+    dropzoneEl.addEventListener("drop", (ev) => {
+      ev.preventDefault();
+      dropzoneEl.classList.remove("drag");
+      if (!dropzoneEl.classList.contains("disabled") && ev.dataTransfer && ev.dataTransfer.files) {
+        addFiles(ev.dataTransfer.files);
+      }
+    });
+
+    feedbackPasteHandler = (ev) => {
+      if (!feedbackModalEl || !ev.clipboardData || !ev.clipboardData.items) return;
+      const imgs = [];
+      for (const item of Array.from(ev.clipboardData.items)) {
+        if (item.kind === "file" && item.type && item.type.startsWith("image/")) {
+          const f = item.getAsFile();
+          if (f) imgs.push(f);
+        }
+      }
+      if (imgs.length) {
+        ev.preventDefault();
+        addFiles(imgs);
+      }
+    };
+    document.addEventListener("paste", feedbackPasteHandler, true);
+
+    submitBtn.addEventListener("click", async () => {
+      if (submitting || remainingCooldownSec() > 0) return;
+      const text = msgEl.value.trim();
+      if (text.length < 3) {
+        setStatus("err", "Please write at least 3 characters before sending.");
+        msgEl.focus();
+        return;
+      }
+      submitting = true;
+      setStatus("", "");
+      renderQuotaAndState();
+      try {
+        const res = await fetch("/api/feedback", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            category: selectedCategory,
+            message: text,
+            contact: contactEl.value.trim(),
+            page: ctx.page,
+            world: ctx.world,
+            images: attachedImages.map((im) => ({ name: im.name, data_url: im.data_url })),
+          }),
+        });
+        const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+        if (data && data.limits) applyLimits(data.limits);
+        if (!res.ok || !data.ok) {
+          if (data && data.retry_after_sec > 0) {
+            feedbackCooldownUntilMs = Date.now() + Number(data.retry_after_sec) * 1000;
+          }
+          setStatus("err", (data && data.error) || `Could not send feedback (HTTP ${res.status}).`);
+          return;
+        }
+        formView.classList.add("hidden");
+        doneView.classList.remove("hidden");
+      } catch (err) {
+        setStatus("err", "Network error while sending feedback. Please try again.");
+      } finally {
+        submitting = false;
+        renderQuotaAndState();
+      }
+    });
+
+    closeBtn.addEventListener("click", closeFeedback);
+    cancelBtn.addEventListener("click", closeFeedback);
+    doneCloseBtn.addEventListener("click", closeFeedback);
+    backdrop.addEventListener("click", (ev) => {
+      if (ev.target === backdrop) closeFeedback();
+    });
+
+    feedbackKeyHandler = (ev) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        closeFeedback();
+      }
+    };
+    document.addEventListener("keydown", feedbackKeyHandler, true);
+
+    feedbackCooldownTimer = setInterval(() => {
+      if (!feedbackModalEl) return;
+      if (feedbackCooldownUntilMs > 0) renderQuotaAndState();
+    }, 1000);
+
+    renderQuotaAndState();
+    fetch("/api/feedback/limits", { credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((lim) => { if (lim && lim.ok) applyLimits(lim); })
+      .catch(() => {});
+
+    requestAnimationFrame(() => {
+      if (feedbackModalEl === backdrop) {
+        backdrop.classList.add("open");
+        try { msgEl.focus({ preventScroll: true }); } catch (_) {}
+      }
+    });
+  }
+
+  function mountFeedbackButton() {
+    if (typeof document === "undefined" || !document.body) return;
+    if (document.getElementById("mauveFeedbackFab")) return;
+    const btn = document.createElement("button");
+    btn.id = "mauveFeedbackFab";
+    btn.type = "button";
+    btn.className = "fb-fab";
+    btn.setAttribute("aria-label", "Send feedback");
+    btn.innerHTML = `${iconSvg("message")}<span>Feedback</span>`;
+    btn.addEventListener("click", openFeedback);
+    document.body.appendChild(btn);
+  }
+
+  if (typeof document !== "undefined") {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", mountFeedbackButton, { once: true });
+    } else {
+      mountFeedbackButton();
+    }
+  }
+
   global.MauveUI = {
     iconSvg,
     doodleSvg,
@@ -1444,6 +1950,8 @@
     closeOnboarding,
     updateOnboardingMeta,
     initOnboarding,
+    openFeedback,
+    closeFeedback,
   };
   global.toggleColorTheme = toggleColorTheme;
 })(window);

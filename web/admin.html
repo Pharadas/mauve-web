@@ -202,6 +202,7 @@
         <button type="button" class="nav-tab" data-tab="files" data-need-any="files">Files</button>
         <button type="button" class="nav-tab" data-tab="backups" data-need-any="backups">Backups</button>
         <button type="button" class="nav-tab" data-tab="tasks" data-need-any="power">Tasks</button>
+        <button type="button" class="nav-tab" data-tab="feedback">Feedback <span id="feedbackOpenBadge" class="pill st-info hidden" style="margin-left:4px;padding:1px 6px;font-size:10.5px;">0</span></button>
         <button type="button" class="nav-tab" data-tab="users">Access</button>
         <div class="admin-world-bar">
           <label for="adminWorldSwitch">Inspecting:</label>
@@ -1098,7 +1099,28 @@
         </section>
 
         <!-- =============================================================== -->
-        <!-- TAB 9: SHARED ACCESS (GRANULAR PERMISSIONS) & ACCOUNT           -->
+        <!-- TAB 9: USER FEEDBACK INBOX                                      -->
+        <!-- =============================================================== -->
+        <section class="wb-panel hidden" id="panel-feedback">
+          <div class="card">
+            <div class="row" style="margin-bottom:10px;flex-wrap:wrap;gap:10px;">
+              <div>
+                <h2 style="margin:0;">User Feedback Inbox</h2>
+                <div id="feedbackSummaryMeta" class="muted" style="font-size:12px;margin-top:2px;">Loading submissions...</div>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-left:auto;">
+                <button type="button" class="sub-tab active" data-fb-filter="open">Open</button>
+                <button type="button" class="sub-tab" data-fb-filter="all">All</button>
+                <button type="button" class="sub-tab" data-fb-filter="resolved">Resolved</button>
+                <button type="button" id="refreshFeedbackBtn" class="secondary btn-sm">Refresh</button>
+              </div>
+            </div>
+            <div id="feedbackListWrap" class="empty">Loading feedback...</div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- TAB 10: SHARED ACCESS (GRANULAR PERMISSIONS) & ACCOUNT          -->
         <!-- =============================================================== -->
         <section class="wb-panel hidden" id="panel-users">
           <div class="card hidden" id="sharedUsersCard">
@@ -2606,6 +2628,7 @@
       if (tab === "files") { loadFiles(""); }
       if (tab === "backups") { loadBackups(); }
       if (tab === "tasks") { loadTasks(); }
+      if (tab === "feedback") { loadFeedback(); }
     }
 
     async function boot() {
@@ -2640,6 +2663,7 @@
       }
 
       try { await loadAccess(); } catch (_) {}
+      try { await loadFeedback(); } catch (_) {}
       try { await pollTelemetry(); } catch (_) {}
       if (!pollTimer) pollTimer = setInterval(pollTelemetry, 1500);
       if (!logPollTimer) logPollTimer = setInterval(pollLiveLogs, 1200);
@@ -3182,8 +3206,145 @@
         if (tab === "files") { loadFiles(currentFilesPath); }
         if (tab === "backups") { loadBackups(); }
         if (tab === "tasks") { loadTasks(); }
+        if (tab === "feedback") { loadFeedback(); }
       };
     });
+
+    // =========================================================================
+    // User Feedback Inbox
+    // =========================================================================
+    let cachedFeedbackItems = [];
+    let feedbackFilter = "open";
+
+    function openFeedbackLightbox(src, alt) {
+      const lb = document.createElement("div");
+      lb.className = "fb-lightbox";
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = alt || "Feedback screenshot";
+      lb.appendChild(img);
+      const close = () => {
+        document.removeEventListener("keydown", onKey, true);
+        if (lb.parentNode) lb.parentNode.removeChild(lb);
+      };
+      const onKey = (ev) => { if (ev.key === "Escape") { ev.preventDefault(); close(); } };
+      lb.addEventListener("click", close);
+      document.addEventListener("keydown", onKey, true);
+      document.body.appendChild(lb);
+    }
+
+    function renderFeedbackList() {
+      const wrap = document.getElementById("feedbackListWrap");
+      if (!wrap) return;
+      const items = cachedFeedbackItems.filter((it) => {
+        if (feedbackFilter === "open") return it.status !== "resolved";
+        if (feedbackFilter === "resolved") return it.status === "resolved";
+        return true;
+      });
+      if (!items.length) {
+        wrap.innerHTML = `<div class="empty">No ${feedbackFilter === "all" ? "" : feedbackFilter + " "}feedback submissions yet.</div>`;
+        return;
+      }
+      const isOwner = currentRole === "owner";
+      wrap.innerHTML = items.map((it) => {
+        const isRes = it.status === "resolved";
+        const cat = String(it.category || "other").toUpperCase();
+        const ts = it.created_at_ms ? new Date(it.created_at_ms).toLocaleString() : "";
+        const imgs = Array.isArray(it.images) ? it.images : [];
+        const imgHtml = imgs.length ? `
+          <div class="fb-admin-gallery">
+            ${imgs.map((im) => `
+              <img class="fb-admin-img" src="${esc(im.url)}" alt="${esc(im.name || "screenshot")}"
+                   title="${esc(im.name || "screenshot")} (${Math.max(1, Math.round((im.size_bytes || 0) / 1024))} KB) — Click to zoom" />
+            `).join("")}
+          </div>
+        ` : "";
+        const actionsHtml = isOwner ? `
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button type="button" class="secondary btn-sm" data-fb-toggle="${esc(it.id)}" data-fb-next="${isRes ? "open" : "resolved"}">
+              ${isRes ? "Reopen" : "Mark Resolved"}
+            </button>
+            <button type="button" class="danger btn-sm" data-fb-delete="${esc(it.id)}">Delete</button>
+          </div>
+        ` : "";
+        return `
+          <div class="fb-admin-item${isRes ? " resolved" : ""}">
+            <div class="fb-admin-meta">
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                <span class="pill ${cat === "BUG" ? "st-err" : (cat === "IDEA" ? "st-purple" : "st-info")}">${esc(cat)}</span>
+                <span class="pill ${isRes ? "st-ok" : "st-warn"}">${isRes ? "Resolved" : "Open"}</span>
+                ${it.world ? `<span class="pill">World: ${esc(it.world)}</span>` : ""}
+                ${it.page ? `<span class="mono muted" style="font-size:11px;">${esc(it.page)}</span>` : ""}
+              </div>
+              <div class="mono muted" style="font-size:11px;">
+                ${esc(ts)}${it.ip_hash ? ` · #${esc(it.ip_hash.slice(0, 8))}` : ""}
+              </div>
+            </div>
+            <p class="fb-admin-msg">${esc(it.message || "")}</p>
+            ${imgHtml}
+            <div class="row" style="gap:8px;flex-wrap:wrap;font-size:11.5px;">
+              <div class="muted">
+                ${it.contact ? `<strong>Contact:</strong> ${esc(it.contact)}` : "<span>Anonymous</span>"}
+              </div>
+              ${actionsHtml}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      wrap.querySelectorAll(".fb-admin-img").forEach((imgEl) => {
+        imgEl.onclick = () => openFeedbackLightbox(imgEl.src, imgEl.alt);
+      });
+      wrap.querySelectorAll("[data-fb-toggle]").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            await api("POST", "/api/admin/feedback/status", {
+              id: btn.dataset.fbToggle,
+              status: btn.dataset.fbNext,
+            });
+            await loadFeedback();
+          } catch (e) { showMsg(e.message); }
+        };
+      });
+      wrap.querySelectorAll("[data-fb-delete]").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!confirm("Delete this feedback entry and its attached images permanently?")) return;
+          try {
+            await api("POST", "/api/admin/feedback/delete", { id: btn.dataset.fbDelete });
+            showMsg("Feedback deleted.", true);
+            await loadFeedback();
+          } catch (e) { showMsg(e.message); }
+        };
+      });
+    }
+
+    async function loadFeedback() {
+      const data = await api("GET", "/api/admin/feedback");
+      cachedFeedbackItems = Array.isArray(data.items) ? data.items : [];
+      const openCount = Number(data.open_count) || 0;
+      const badge = document.getElementById("feedbackOpenBadge");
+      if (badge) {
+        badge.textContent = String(openCount);
+        badge.classList.toggle("hidden", openCount <= 0);
+      }
+      const meta = document.getElementById("feedbackSummaryMeta");
+      if (meta) {
+        const mb = ((Number(data.storage_bytes) || 0) / (1024 * 1024)).toFixed(2);
+        const capMb = Math.round((Number(data.storage_limit_bytes) || (200 * 1024 * 1024)) / (1024 * 1024));
+        meta.textContent = `${openCount} open · ${data.total_count || 0} total · ${data.total_images || 0} images (${mb} / ${capMb} MB)`;
+      }
+      renderFeedbackList();
+    }
+
+    document.querySelectorAll("[data-fb-filter]").forEach((btn) => {
+      btn.onclick = () => {
+        feedbackFilter = btn.dataset.fbFilter || "open";
+        document.querySelectorAll("[data-fb-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+        renderFeedbackList();
+      };
+    });
+    const refreshFbBtn = document.getElementById("refreshFeedbackBtn");
+    if (refreshFbBtn) refreshFbBtn.onclick = () => loadFeedback().catch((e) => showMsg(e.message));
 
     document.querySelectorAll(".sub-tabs").forEach((bar) => {
       bar.querySelectorAll(".sub-tab").forEach((btn) => {
