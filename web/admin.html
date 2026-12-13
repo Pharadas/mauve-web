@@ -1029,12 +1029,14 @@
                     <option value="0">Disabled</option>
                     <option value="60">Every Hour</option>
                     <option value="360">Every 6 Hours</option>
-                    <option value="1440">Daily (24h)</option>
+                    <option value="720">Every 12 Hours</option>
+                    <option value="1440" selected>Daily (24h)</option>
+                    <option value="10080">Weekly (7d)</option>
                   </select>
                 </div>
                 <div style="min-width:130px;">
                   <label for="backupRetention">Keep Last N Auto</label>
-                  <input id="backupRetention" type="number" min="1" max="50" value="5" />
+                  <input id="backupRetention" type="number" min="1" max="50" value="7" />
                 </div>
                 <button type="button" id="saveBackupSchedBtn" class="primary">Save Schedule</button>
               </div>
@@ -2459,8 +2461,8 @@
     // Backups & Restore
     // =========================================================================
     function renderBackups(d) {
-      document.getElementById("backupInterval").value = String(d.intervalMinutes ?? 0);
-      document.getElementById("backupRetention").value = String(d.retention ?? 5);
+      document.getElementById("backupInterval").value = String(d.intervalMinutes ?? 1440);
+      document.getElementById("backupRetention").value = String(d.retention ?? 7);
       const wrap = document.getElementById("backupsTableWrap");
       const list = d.backups || [];
       wrap.innerHTML = !list.length

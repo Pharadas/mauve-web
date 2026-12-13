@@ -301,6 +301,42 @@
       width: 100%; resize: vertical; min-height: 60px; max-height: 150px;
       font-family: var(--sans); font-size: 13px; line-height: 1.45;
     }
+    .bk-modal-backdrop {
+      position: fixed; inset: 0; z-index: 1200;
+      background: rgba(15, 12, 20, 0.62); backdrop-filter: blur(4px);
+      display: flex; align-items: center; justify-content: center;
+      padding: 16px;
+    }
+    .bk-modal-backdrop.hidden { display: none; }
+    .bk-modal-card {
+      width: 100%; max-width: 640px; max-height: 88vh; overflow-y: auto;
+      background: var(--card); border: 1.5px solid var(--border);
+      border-radius: 14px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      padding: 18px 20px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .bk-sched-grid {
+      display: grid; grid-template-columns: 1fr 120px auto; gap: 8px; align-items: end;
+    }
+    .bk-create-row {
+      display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center;
+    }
+    .bk-list {
+      display: flex; flex-direction: column; gap: 8px;
+      max-height: 300px; overflow-y: auto;
+    }
+    .bk-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      flex-wrap: wrap; padding: 10px 12px; border-radius: 10px;
+      background: var(--surface-2); border: 1px solid var(--border);
+    }
+    .bk-empty {
+      text-align: center; padding: 20px 14px; border-radius: 10px;
+      border: 1.5px dashed var(--border); color: var(--muted); font-size: 12.5px;
+    }
+    @media (max-width: 600px) {
+      .bk-sched-grid { grid-template-columns: 1fr; }
+      .bk-create-row { grid-template-columns: 1fr; }
+    }
     @media (max-width: 1020px) { .cat-tabs-4, .cat-tabs-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 900px) {
       .diorama-grid { grid-template-columns: 1fr; }
@@ -676,7 +712,7 @@
                 <a id="launchClientModLink" class="mc-btn-secondary hidden" href="#">Download Client Mod</a>
                 <button type="button" id="launchConsoleBtn" class="mc-btn-secondary hidden" onclick="consoleSelectedLaunchWorld()">Console</button>
                 <button type="button" id="launchEditBtn" class="mc-btn-secondary hidden" onclick="editSelectedLaunchWorld()">Edit Settings</button>
-                <a id="launchBackupLink" class="mc-btn-secondary hidden" href="#">Download .zip</a>
+                <button type="button" id="launchBackupLink" class="mc-btn-secondary hidden" onclick="openSelectedLaunchBackups()">Backups</button>
               </div>
             </div>
 
@@ -715,6 +751,66 @@
       </div>
     </div>
   </main>
+
+  <div id="worldBackupsModal" class="bk-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="bkModalTitle">
+    <div class="bk-modal-card">
+      <div class="row-between" style="gap:10px;">
+        <div>
+          <h2 id="bkModalTitle" class="hand-title" style="font-size:18px;font-weight:700;margin:0;">World Backups</h2>
+          <div id="bkModalSub" class="muted" style="font-size:12px;margin-top:2px;">Automatic daily snapshots + one-click restore</div>
+        </div>
+        <button type="button" class="mc-btn-secondary btn-sm" onclick="closeWorldBackupsModal()">Close</button>
+      </div>
+
+      <div class="wt-inset" style="padding:12px 14px;">
+        <div class="row-between" style="margin-bottom:8px;">
+          <strong style="font-size:12.5px;">Automatic Backups</strong>
+          <span id="bkScheduleBadge" class="badge st-live">Daily &middot; Keep 7</span>
+        </div>
+        <div class="bk-sched-grid">
+          <div>
+            <label for="bkIntervalSelect" class="field-lbl" style="margin-bottom:4px;">Schedule</label>
+            <select id="bkIntervalSelect" class="mc-input">
+              <option value="1440">Daily (Every 24h)</option>
+              <option value="720">Every 12 Hours</option>
+              <option value="360">Every 6 Hours</option>
+              <option value="10080">Weekly (Every 7 days)</option>
+              <option value="0">Off (Manual Only)</option>
+            </select>
+          </div>
+          <div>
+            <label for="bkRetentionInput" class="field-lbl" style="margin-bottom:4px;">Keep Last</label>
+            <input id="bkRetentionInput" type="number" min="1" max="14" value="7" class="mc-input mono" />
+          </div>
+          <button type="button" id="bkSaveSchedBtn" class="mc-btn-secondary" onclick="saveWorldBackupSchedule()">Save</button>
+        </div>
+        <div class="muted" style="font-size:11.5px;margin-top:7px;">
+          Backups run automatically even while your world is sleeping, skipping days with no changes.
+        </div>
+      </div>
+
+      <div class="wt-inset" style="padding:12px 14px;">
+        <div class="row-between" style="margin-bottom:8px;">
+          <strong style="font-size:12.5px;">Create Snapshot Now</strong>
+          <span id="bkManualQuota" class="muted mono" style="font-size:11.5px;">0 / 10 manual</span>
+        </div>
+        <div class="bk-create-row">
+          <input id="bkLabelInput" type="text" maxlength="64" class="mc-input" placeholder="Optional label (e.g. Before Ender Dragon fight)" />
+          <button type="button" id="bkCreateBtn" class="mc-btn" onclick="createWorldBackupNow()">Backup Now</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="row-between" style="margin-bottom:8px;">
+          <strong style="font-size:13px;">Saved Snapshots</strong>
+          <button type="button" id="bkDownloadLiveBtn" class="mc-btn-secondary btn-sm" onclick="downloadCurrentModalWorldZip()">Download Current .zip</button>
+        </div>
+        <div id="bkListWrap" class="bk-list">
+          <div class="bk-empty">Loading backups...</div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <div id="toastEl" class="toast hidden"></div>
 
@@ -1549,7 +1645,7 @@
               ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="edit-console" data-id="${esc(w.id)}">${MauveUI.iconSvg("terminal", "ico-sm")} Console</button>` : ""}
               ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="edit-core" data-id="${esc(w.id)}">${MauveUI.iconSvg("settings", "ico-sm")} Settings</button>` : ""}
               ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="recovery-key" data-id="${esc(w.id)}" title="Copy secret Recovery Key to restore ownership if cookies are cleared or on another device">${MauveUI.iconSvg("link", "ico-sm")} Key</button>` : ""}
-              ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="backup" data-id="${esc(w.id)}">${MauveUI.iconSvg("download", "ico-sm")} Backup</button>` : ""}
+              ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="backup" data-id="${esc(w.id)}" title="View daily backups, create snapshots, download or restore">${MauveUI.iconSvg("download", "ico-sm")} Backups</button>` : ""}
               ${w.owned ? `<button type="button" class="mc-btn danger btn-sm" data-action="delete" data-id="${esc(w.id)}" data-name="${esc(w.display_name || w.id)}">Delete</button>` : ""}
             </div>
           </div>
@@ -1790,7 +1886,7 @@
         else if (act === "edit-console") openEditWorld(btn.dataset.id, "console");
         else if (act === "edit-core") openEditWorld(btn.dataset.id, "core");
         else if (act === "recovery-key") copyRecoveryKey(btn.dataset.id);
-        else if (act === "backup") downloadWorldBackup(btn.dataset.id);
+        else if (act === "backup") openWorldBackupsModal(btn.dataset.id);
         else if (act === "delete") deleteWorld(btn.dataset.id, btn.dataset.name);
       });
     }
@@ -2835,7 +2931,6 @@
       }
       if (cm) cm.classList.add("hidden");
       if (w.owned) {
-        bk.href = `/api/worlds/backup?id=${encodeURIComponent(w.id)}`;
         bk.classList.remove("hidden");
         ed.classList.remove("hidden");
         ed.textContent = "Edit Settings";
@@ -3078,6 +3173,276 @@
         if (st && st.ads) mountOptionalWorldsAdSlot(st.ads);
       } catch (_) {}
     }
+
+    // =========================================================================
+    // WORLD BACKUPS MODAL (DAILY AUTO-BACKUP + MANUAL SNAPSHOTS + RESTORE)
+    // =========================================================================
+    const backupModalState = {
+      worldId: "",
+      worldName: "",
+      busy: false,
+      data: null,
+    };
+
+    function formatBackupScheduleBadge(iv, ret) {
+      const m = Number(iv) || 0;
+      const r = Number(ret) || 7;
+      if (m <= 0) return { text: "Auto-Backup Off", cls: "badge muted" };
+      if (m >= 10080) return { text: `Weekly · Keep ${r}`, cls: "badge st-live" };
+      if (m === 1440) return { text: `Daily · Keep ${r}`, cls: "badge st-live" };
+      if (m % 60 === 0) return { text: `Every ${m / 60}h · Keep ${r}`, cls: "badge st-live" };
+      return { text: `Every ${m}m · Keep ${r}`, cls: "badge st-live" };
+    }
+
+    function openSelectedLaunchBackups() {
+      if (!app.selectedWorldId) return;
+      openWorldBackupsModal(app.selectedWorldId);
+    }
+
+    function downloadCurrentModalWorldZip() {
+      if (!backupModalState.worldId) return;
+      downloadWorldBackup(backupModalState.worldId);
+    }
+
+    function closeWorldBackupsModal() {
+      document.getElementById("worldBackupsModal")?.classList.add("hidden");
+      backupModalState.worldId = "";
+      backupModalState.busy = false;
+    }
+
+    async function openWorldBackupsModal(worldId) {
+      const w = app.worldsById[worldId]
+        || (app.worlds || []).find((x) => x.id === worldId)
+        || (app.publicWorlds || []).find((x) => x.id === worldId);
+      backupModalState.worldId = worldId;
+      backupModalState.worldName = (w && w.display_name) || worldId;
+      const modal = document.getElementById("worldBackupsModal");
+      if (!modal) return;
+      document.getElementById("bkModalTitle").textContent = `Backups · ${backupModalState.worldName}`;
+      document.getElementById("bkModalSub").textContent = "Automatic daily snapshots + one-click restore";
+      document.getElementById("bkListWrap").innerHTML = `<div class="bk-empty">Loading backups...</div>`;
+      modal.classList.remove("hidden");
+      await refreshWorldBackupsModal();
+    }
+
+    async function refreshWorldBackupsModal() {
+      const wid = backupModalState.worldId;
+      if (!wid) return;
+      try {
+        const res = await fetch(`/api/worlds/backups?id=${encodeURIComponent(wid)}`, { credentials: "same-origin" });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`);
+        backupModalState.data = d;
+        renderWorldBackupsModal(d);
+      } catch (e) {
+        document.getElementById("bkListWrap").innerHTML = `<div class="bk-empty">Could not load backups: ${esc(e.message || String(e))}</div>`;
+      }
+    }
+
+    function renderWorldBackupsModal(d) {
+      const iv = Number(d.intervalMinutes ?? 1440);
+      const ret = Number(d.retention ?? 7);
+      const sel = document.getElementById("bkIntervalSelect");
+      if (sel) {
+        if (![...sel.options].some((o) => Number(o.value) === iv)) {
+          const opt = document.createElement("option");
+          opt.value = String(iv);
+          opt.textContent = iv > 0 ? `Every ${iv} min` : "Off";
+          sel.appendChild(opt);
+        }
+        sel.value = String(iv);
+      }
+      const retEl = document.getElementById("bkRetentionInput");
+      if (retEl) retEl.value = String(ret);
+      const badge = document.getElementById("bkScheduleBadge");
+      if (badge) {
+        const info = formatBackupScheduleBadge(iv, ret);
+        badge.textContent = info.text;
+        badge.className = info.cls;
+      }
+      const mq = document.getElementById("bkManualQuota");
+      if (mq) mq.textContent = `${d.manualCount ?? 0} / ${d.maxManual ?? 10} manual`;
+
+      const list = Array.isArray(d.backups) ? d.backups : [];
+      const wrap = document.getElementById("bkListWrap");
+      if (!list.length) {
+        wrap.innerHTML = `<div class="bk-empty">No snapshots yet. Click <strong>Backup Now</strong> above or wait for the automatic daily backup.</div>`;
+        return;
+      }
+      wrap.innerHTML = list.map((b) => {
+        const when = b.createdAtMs ? new Date(b.createdAtMs).toLocaleString() : "—";
+        const kindBadge = b.auto
+          ? `<span class="badge st-info">Daily Auto</span>`
+          : `<span class="badge st-live">Manual</span>`;
+        return `
+          <div class="bk-row">
+            <div style="min-width:0;flex:1;">
+              <div class="row-gap" style="gap:6px;">
+                <strong style="font-size:13px;">${esc(b.label || "Backup")}</strong>
+                ${kindBadge}
+              </div>
+              <div class="muted mono" style="font-size:11px;margin-top:3px;">${esc(when)} &middot; ${formatModSize(b.sizeBytes || 0)}</div>
+            </div>
+            <div class="row-gap" style="gap:6px;">
+              <button type="button" class="mc-btn-secondary btn-sm" data-bk-action="download" data-bid="${esc(b.id)}" data-fn="${esc(b.fileName || (b.id + '.zip'))}">Download</button>
+              <button type="button" class="mc-btn-secondary btn-sm" data-bk-action="restore" data-bid="${esc(b.id)}" data-label="${esc(b.label || b.id)}">Restore</button>
+              <button type="button" class="mc-btn danger btn-sm" data-bk-action="delete" data-bid="${esc(b.id)}">Delete</button>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    async function saveWorldBackupSchedule() {
+      const wid = backupModalState.worldId;
+      if (!wid || backupModalState.busy) return;
+      const btn = document.getElementById("bkSaveSchedBtn");
+      const iv = Number(document.getElementById("bkIntervalSelect")?.value ?? 1440);
+      const ret = Math.max(1, Math.min(14, Number(document.getElementById("bkRetentionInput")?.value ?? 7) || 7));
+      backupModalState.busy = true;
+      if (btn) { btn.disabled = true; btn.textContent = "Saving..."; }
+      try {
+        const res = await fetch("/api/worlds/backups/schedule", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ id: wid, intervalMinutes: iv, retention: ret }),
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Failed to save schedule");
+        renderWorldBackupsModal(d);
+        showToast(iv > 0 ? "Backup schedule updated!" : "Automatic backups paused for this world.");
+      } catch (e) {
+        showToast(e.message || "Failed to update backup schedule");
+      } finally {
+        backupModalState.busy = false;
+        if (btn) { btn.disabled = false; btn.textContent = "Save"; }
+      }
+    }
+
+    async function createWorldBackupNow() {
+      const wid = backupModalState.worldId;
+      if (!wid || backupModalState.busy) return;
+      const btn = document.getElementById("bkCreateBtn");
+      const inp = document.getElementById("bkLabelInput");
+      const label = (inp?.value || "").trim() || "Manual Backup";
+      backupModalState.busy = true;
+      if (btn) { btn.disabled = true; btn.textContent = "Saving..."; }
+      try {
+        const res = await fetch("/api/worlds/backups/create", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ id: wid, label }),
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Backup failed");
+        if (inp) inp.value = "";
+        renderWorldBackupsModal(d);
+        showToast("Backup snapshot saved!");
+      } catch (e) {
+        showToast(e.message || "Could not create backup");
+      } finally {
+        backupModalState.busy = false;
+        if (btn) { btn.disabled = false; btn.textContent = "Backup Now"; }
+      }
+    }
+
+    async function downloadWorldBackupSnapshot(bid, fallbackName) {
+      const wid = backupModalState.worldId;
+      if (!wid || !bid) return;
+      try {
+        showToast("Downloading backup snapshot...");
+        const res = await fetch(`/api/worlds/backups/download?id=${encodeURIComponent(wid)}&backup_id=${encodeURIComponent(bid)}`, {
+          credentials: "same-origin",
+        });
+        if (!res.ok) {
+          const d = await safeJson(res);
+          throw new Error(d?.error || `HTTP ${res.status}`);
+        }
+        const blob = await res.blob();
+        const cd = res.headers.get("content-disposition") || "";
+        const m = /filename="?([^";\n]+)"?/i.exec(cd);
+        const fname = (m && m[1]) ? m[1] : (fallbackName || `${wid}-${bid}.zip`);
+        const objUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = objUrl;
+        a.download = fname;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
+        showToast(`Downloaded ${fname}`);
+      } catch (e) {
+        showToast(`Download failed: ${e.message || e}`);
+      }
+    }
+
+    async function restoreWorldBackupSnapshot(bid, label) {
+      const wid = backupModalState.worldId;
+      if (!wid || !bid || backupModalState.busy) return;
+      const ok = window.confirm(
+        `Restore "${backupModalState.worldName}" to snapshot "${label}"?\n\n` +
+        `If the world is running, it will stop cleanly first, and a pre-restore safety backup will be saved automatically.`
+      );
+      if (!ok) return;
+      backupModalState.busy = true;
+      showToast("Restoring world snapshot...");
+      try {
+        const res = await fetch("/api/worlds/backups/restore", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ id: wid, backup_id: bid }),
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Restore failed");
+        renderWorldBackupsModal(d);
+        showToast("World restored! Start the world whenever you're ready to play.");
+        await loadWorlds();
+      } catch (e) {
+        showToast(`Restore failed: ${e.message || e}`);
+      } finally {
+        backupModalState.busy = false;
+      }
+    }
+
+    async function deleteWorldBackupSnapshot(bid) {
+      const wid = backupModalState.worldId;
+      if (!wid || !bid || backupModalState.busy) return;
+      if (!window.confirm("Delete this backup snapshot permanently?")) return;
+      backupModalState.busy = true;
+      try {
+        const res = await fetch("/api/worlds/backups/delete", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ id: wid, backup_id: bid }),
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Delete failed");
+        renderWorldBackupsModal(d);
+        showToast("Backup snapshot deleted.");
+      } catch (e) {
+        showToast(`Delete failed: ${e.message || e}`);
+      } finally {
+        backupModalState.busy = false;
+      }
+    }
+
+    document.getElementById("bkListWrap")?.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-bk-action]");
+      if (!btn) return;
+      const act = btn.dataset.bkAction;
+      if (act === "download") downloadWorldBackupSnapshot(btn.dataset.bid, btn.dataset.fn);
+      else if (act === "restore") restoreWorldBackupSnapshot(btn.dataset.bid, btn.dataset.label || btn.dataset.bid);
+      else if (act === "delete") deleteWorldBackupSnapshot(btn.dataset.bid);
+    });
+    document.getElementById("worldBackupsModal")?.addEventListener("click", (ev) => {
+      if (ev.target && ev.target.id === "worldBackupsModal") closeWorldBackupsModal();
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && backupModalState.worldId) closeWorldBackupsModal();
+    });
 
     (function init() {
       MauveUI.initTheme();
