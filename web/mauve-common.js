@@ -836,6 +836,9 @@
 
     // 5. Composite fog layer onto destination map canvas
     ctx.save();
+    if (typeof opts.opacity === "number" && opts.opacity >= 0 && opts.opacity < 1) {
+      ctx.globalAlpha = opts.opacity;
+    }
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(fogBufferCanvas, 0, 0, W, H);
     ctx.restore();

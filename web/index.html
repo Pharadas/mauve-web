@@ -969,10 +969,11 @@
           <button type="button" class="btn-sm" data-zoom="4">4x</button>
           <button type="button" class="btn-sm" data-zoom="8">8x</button>
           <button id="btnFollow" type="button" class="btn-sm active" title="Lock camera onto paired player">Follow</button>
-          <button id="btnExploreMode" type="button" class="btn-sm active" title="Explore the entire world in WASM or switch to Fog of War">Explore</button>
+          <button id="btnExploreMode" type="button" class="btn-sm active" title="Show soft drifting fog veil over unsimulated terrain while still exploring the whole world">Fog</button>
           <button id="btnGridToggle" type="button" class="btn-sm" title="Show 16x16 chunk boundaries">Grid</button>
+          <button id="btnSimMode" type="button" class="btn-sm" title="Click anywhere on the Overworld map to simulate the 6 chunks around that spot">Sim Zone</button>
           <button id="btnPinMode" type="button" class="btn-sm" title="Click anywhere on map (or Shift+Click) to add a custom waypoint">+ Pin</button>
-          <button id="btnFogAnim" type="button" class="btn-sm active" style="display:none;" title="Toggle smooth fog drift animation on unexplored chunks">Fog Drift</button>
+          <button id="btnFogAnim" type="button" class="btn-sm active" title="Toggle smooth fog drift animation on unsimulated chunks">Fog Drift</button>
         </div>
       </div>
 
@@ -1732,8 +1733,16 @@
     let activeDim = 0;
     let playerDim = 0;
     let mapSliceY = null; // null = Surface / Caverns mode; integer = Y-slice elevation
-    let exploreAllMode = true; // true = stream & explore full world in WASM; false = Fog of War
+    let showFogVeil = true; // Explore full world terrain while softly fogging unsimulated/unvisited chunks
     let showChunkGrid = false;
+    let simSelectMode = false;
+    let simCenterBlocks = null; // [x, z] active Overworld simulation anchor
+    let simCenterChunk = null; // [cx, cz]
+    let simRadiusChunks = 6;
+    let simIsCustom = false;
+    let pendingSimCenterBlocks = null;
+    const simLoadedChunkKeys = new Set(); // `"cx,cz"` currently loaded inside the Overworld simulation bubble
+    const serverVisitedChunks = new Set(); // `"dim:cx,cz"` visited/built on the live server
     let showStructures = true;
     const discoveredStructures = new Map(); // `"dim:id:cx,cz"` -> `{ dim, id, label, glyph, color, underground, cx, cz, x, y, z, minY, maxY }`
     let hoveredStructure = null;
@@ -1858,7 +1867,7 @@
       if (!el) return;
       const dName = activeDim === 1 ? "The Nether" : (activeDim === 2 ? "The End" : "Overworld");
       const hName = mapSliceY == null ? (activeDim === 1 ? "Caverns" : "Surface") : `Y ${mapSliceY} Slice`;
-      const mName = exploreAllMode ? "Exploring" : "Fog of War";
+      const mName = showFogVeil ? "Explore + Fog" : "Explore";
       el.textContent = `${dName} · ${hName} · ${mName}`;
     }
 
@@ -2373,10 +2382,6 @@
         for (let cx = minCx; cx <= maxCx; cx++) {
           const v2k = tileV2Key(activeDim, sliceKey, cx, cz);
           if (tileCacheV2.has(v2k) || requestedMapKeys.has(v2k)) continue;
-          if (!exploreAllMode) {
-            const bKey = `${activeDim}:${cx},${cz}`;
-            if (!builtChunks.has(bKey) && !tileCache.has(bKey)) continue;
-          }
           const dx = cx - camCx;
           const dz = cz - camCz;
           missing.push([cx, cz, dx * dx + dz * dz, v2k]);
@@ -2731,7 +2736,7 @@
                 ctx.fillStyle = fallbackColorForChunk(summary);
                 ctx.fillRect(drawX, drawY, drawW, drawH);
                 missingVisible++;
-              } else if (exploreAllMode) {
+              } else {
                 missingVisible++;
               }
             }
@@ -2749,10 +2754,19 @@
         scheduleViewportTilesThrottled(false);
       }
 
-      // Soft drifting fog of war ONLY when Fog mode is selected
+      // Combined Explore + Fog veil: terrain stays visible everywhere, while actively simulated
+      // and server-visited chunks punch crystal-clear windows through the drifting fog!
       let fogDrawn = false;
-      if (!exploreAllMode) {
+      if (showFogVeil) {
         const [originX, originY] = worldToScreen(0, 0, rect.width, rect.height);
+        const simR2 = simRadiusChunks * simRadiusChunks;
+        const pCx = (playerPos && playerDim === activeDim) ? Math.floor(playerPos[0] / 16) : null;
+        const pCz = (playerPos && playerDim === activeDim) ? Math.floor(playerPos[2] / 16) : null;
+        const activeSimCx = (activeDim === 0 && simCenterChunk) ? simCenterChunk[0]
+          : (activeDim === 0 ? Math.floor((worldSpawnPos[0] || 8) / 16) : null);
+        const activeSimCz = (activeDim === 0 && simCenterChunk) ? simCenterChunk[1]
+          : (activeDim === 0 ? Math.floor((worldSpawnPos[2] || 8) / 16) : null);
+        const worldIsAwake = Boolean(!explorerWorldInfo || explorerWorldInfo.awake || playerPos);
         fogDrawn = MauveUI.drawUnexploredFog(ctx, {
           width: rect.width,
           height: rect.height,
@@ -2761,16 +2775,61 @@
           originX,
           originY,
           dim: activeDim,
-          maskKey: worldId,
+          maskKey: `${worldId}:${simLoadedChunkKeys.size}:${activeSimCx},${activeSimCz}:${serverVisitedChunks.size}`,
           isDayPaper,
+          opacity: 0.48,
           isExplored: (cx, cz) => {
-            const k = `${activeDim}:${cx},${cz}`;
-            return tileCacheV2.has(tileV2Key(activeDim, sliceKey, cx, cz))
-              || tileCacheV2.has(tileV2Key(activeDim, "S", cx, cz))
-              || tileCache.has(k)
-              || builtChunks.has(k);
+            if (activeDim === 0 && simLoadedChunkKeys.has(`${cx},${cz}`)) return true;
+            if (serverVisitedChunks.has(`${activeDim}:${cx},${cz}`)) return true;
+            if (pCx != null && pCz != null) {
+              const pdx = cx - pCx, pdz = cz - pCz;
+              if (pdx * pdx + pdz * pdz <= simR2) return true;
+            }
+            if (activeDim === 0 && worldIsAwake && simLoadedChunkKeys.size === 0
+                && activeSimCx != null && activeSimCz != null) {
+              const sdx = cx - activeSimCx, sdz = cz - activeSimCz;
+              if (sdx * sdx + sdz * sdz <= simR2) return true;
+            }
+            return false;
           },
         });
+      }
+
+      // 3b. Active 6-Chunk Simulation Zone Ring (Overworld)
+      if (activeDim === 0 && simRadiusChunks > 0) {
+        const scX = simCenterBlocks ? simCenterBlocks[0] : (worldSpawnPos[0] ?? 8);
+        const scZ = simCenterBlocks ? simCenterBlocks[1] : (worldSpawnPos[2] ?? 8);
+        const [ringX, ringZ] = worldToScreen(scX, scZ, rect.width, rect.height);
+        const ringR = simRadiusChunks * 16 * mapZoom;
+        if (ringX + ringR > -20 && ringX - ringR < rect.width + 20 && ringZ + ringR > -20 && ringZ - ringR < rect.height + 20) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(ringX, ringZ, ringR, 0, Math.PI * 2);
+          ctx.setLineDash([7, 5]);
+          ctx.strokeStyle = simIsCustom ? "rgba(52, 211, 153, 0.85)" : "rgba(56, 189, 248, 0.58)";
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+          ctx.setLineDash([]);
+          if (simIsCustom) {
+            ctx.beginPath();
+            ctx.arc(ringX, ringZ, 6, 0, Math.PI * 2);
+            ctx.fillStyle = "#10b981";
+            ctx.fill();
+            ctx.strokeStyle = "#06231a";
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+            ctx.font = "700 10px Inter, system-ui, sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            const sLbl = `Sim Zone (${simRadiusChunks}ch)`;
+            const tw = ctx.measureText(sLbl).width;
+            ctx.fillStyle = "rgba(10, 15, 20, 0.86)";
+            ctx.fillRect(ringX - tw / 2 - 4, ringZ + 9, tw + 8, 13);
+            ctx.fillStyle = "#a7f3d0";
+            ctx.fillText(sLbl, ringX, ringZ + 15.5);
+          }
+          ctx.restore();
+        }
       }
 
       // Helper for labeled map pins (clamped cleanly to screen edge when off-screen!)
@@ -3287,9 +3346,80 @@
       const dz = bz - ref[2];
       const dist = Math.round(Math.hypot(dx, dz));
       const dir = dist > 1 ? bearingArrow(dx, dz) : "here";
-      const hint = pinDropMode ? " · Click to place waypoint!" : " · Shift+Click to pin";
+      const hint = simSelectMode
+        ? ` · Click/Tap to simulate ${simRadiusChunks} chunks here!`
+        : (pinDropMode ? " · Click to place waypoint!" : " · Shift+Click to pin");
       document.getElementById("mapHoverText").textContent =
         `X ${bx}, Z ${bz} (Chunk ${cx}, ${cz}) · ${yStr} · ${bioStr} · ${dist}m ${dir}${hint}`;
+    }
+
+    async function selectSimCenterAt(bx, bz, reset = false) {
+      simSelectMode = false;
+      document.getElementById("btnSimMode")?.classList.remove("active");
+      canvas.classList.toggle("pin-mode", pinDropMode);
+
+      if (!reset && activeDim !== 0) {
+        addLog("#f59e0b", "SIM", "Live simulation zones can only be placed in the Overworld.");
+        return;
+      }
+
+      if (reset) {
+        simIsCustom = false;
+        simCenterBlocks = [worldSpawnPos[0] ?? 8, worldSpawnPos[2] ?? 8];
+        simCenterChunk = [Math.floor(simCenterBlocks[0] / 16), Math.floor(simCenterBlocks[1] / 16)];
+        pendingSimCenterBlocks = null;
+      } else {
+        const cx = Math.floor(bx / 16);
+        const cz = Math.floor(bz / 16);
+        simCenterChunk = [cx, cz];
+        simCenterBlocks = [cx * 16 + 8, cz * 16 + 8];
+        simIsCustom = true;
+      }
+      simLoadedChunkKeys.clear();
+      uploadedSimChunkAt.clear();
+      renderPinStrip();
+      scheduleDrawRadar();
+
+      if (explorerWorldInfo && explorerWorldInfo.sleeping && !playerPos) {
+        if (!reset) {
+          pendingSimCenterBlocks = [simCenterBlocks[0], simCenterBlocks[1]];
+          addLog("#10b981", "SIM", `Queued ${simRadiusChunks}-chunk simulation at (${simCenterBlocks[0]}, ${simCenterBlocks[1]}) — waking world now...`);
+          wakeCurrentWorldFromFieldBook();
+        }
+        return;
+      }
+
+      try {
+        const qs = new URLSearchParams();
+        if (worldId && worldId !== "world") qs.set("world", worldId);
+        if (pairCode) qs.set("code", pairCode);
+        if (pairToken) qs.set("token", pairToken);
+        const url = `/api/map/sim-center${qs.toString() ? "?" + qs.toString() : ""}`;
+        const payload = reset ? { reset: true } : { x: simCenterBlocks[0], z: simCenterBlocks[1] };
+        const res = await fetch(url, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const d = await res.json().catch(() => null);
+        if (!res.ok || !d || !d.ok) {
+          throw new Error((d && d.error) || `HTTP ${res.status}`);
+        }
+        if (Array.isArray(d.sim_center)) simCenterBlocks = d.sim_center;
+        if (Array.isArray(d.sim_center_chunk)) simCenterChunk = d.sim_center_chunk;
+        if (typeof d.spawn_sim_radius === "number") simRadiusChunks = d.spawn_sim_radius;
+        simIsCustom = Boolean(d.sim_custom);
+        pendingSimCenterBlocks = null;
+        addLog("#10b981", "SIM", simIsCustom
+          ? `Simulating ${simRadiusChunks} chunks around (${simCenterBlocks[0]}, ${simCenterBlocks[1]}) — streaming terrain & spawning mobs!`
+          : `Reset ${simRadiusChunks}-chunk simulation back to World Spawn.`);
+        renderPinStrip();
+        scheduleDrawRadar();
+        fetchStandaloneLiveOnce();
+      } catch (err) {
+        addLog("#f59e0b", "SIM", `Could not update simulation zone: ${err?.message || err}`);
+      }
     }
 
     function promptAndAddWaypoint(bx, bz) {
@@ -3328,6 +3458,11 @@
       const rect = canvas.getBoundingClientRect();
       const sx = ev.clientX - rect.left;
       const sy = ev.clientY - rect.top;
+      if (simSelectMode && activeMapPointers.size === 0) {
+        const [bx, bz] = screenToWorld(sx, sy);
+        selectSimCenterAt(bx, bz, false);
+        return;
+      }
       if ((pinDropMode || ev.shiftKey) && activeMapPointers.size === 0) {
         const [bx, bz] = screenToWorld(sx, sy);
         promptAndAddWaypoint(bx, bz);
@@ -3513,19 +3648,18 @@
       const btn = document.getElementById("btnExploreMode");
       const fogBtn = document.getElementById("btnFogAnim");
       if (btn) {
-        btn.classList.toggle("active", exploreAllMode);
-        btn.textContent = exploreAllMode ? "Explore" : "Fog";
-        btn.title = exploreAllMode
-          ? "Exploring full world terrain via WASM — click to switch to Fog of War"
-          : "Fog of War mode (showing visited chunks) — click to Explore entire world";
+        btn.classList.toggle("active", showFogVeil);
+        btn.textContent = "Fog";
+        btn.title = showFogVeil
+          ? "Explore + Fog ON (full terrain visible; unsimulated chunks softly veiled) — click to clear fog"
+          : "Fog veil OFF — click to show soft fog over unsimulated chunks";
       }
-      if (fogBtn) fogBtn.style.display = exploreAllMode ? "none" : "";
+      if (fogBtn) fogBtn.style.display = showFogVeil ? "" : "none";
       updateDimensionLabel();
     }
     document.getElementById("btnExploreMode").onclick = () => {
-      exploreAllMode = !exploreAllMode;
+      showFogVeil = !showFogVeil;
       syncExploreModeBtn();
-      if (exploreAllMode) requestVisibleMapTiles(true);
       scheduleDrawRadar();
     };
 
@@ -3556,10 +3690,29 @@
       };
     });
 
+    document.getElementById("btnSimMode").onclick = () => {
+      if (activeDim !== 0) setMapDim(0, false);
+      simSelectMode = !simSelectMode;
+      if (simSelectMode && pinDropMode) {
+        pinDropMode = false;
+        document.getElementById("btnPinMode").classList.remove("active");
+      }
+      document.getElementById("btnSimMode").classList.toggle("active", simSelectMode);
+      canvas.classList.toggle("pin-mode", simSelectMode || pinDropMode);
+      if (simSelectMode) {
+        document.getElementById("mapHoverText").textContent =
+          `Click or tap anywhere on the Overworld map to simulate ${simRadiusChunks} chunks around that spot!`;
+      }
+    };
+
     document.getElementById("btnPinMode").onclick = () => {
       pinDropMode = !pinDropMode;
+      if (pinDropMode && simSelectMode) {
+        simSelectMode = false;
+        document.getElementById("btnSimMode").classList.remove("active");
+      }
       document.getElementById("btnPinMode").classList.toggle("active", pinDropMode);
-      canvas.classList.toggle("pin-mode", pinDropMode);
+      canvas.classList.toggle("pin-mode", pinDropMode || simSelectMode);
     };
 
     function syncFogAnimBtn() {
@@ -3593,6 +3746,15 @@
           `<span class="pin-chip" tabindex="0" role="button" data-pan="${worldSpawnPos[0]},${worldSpawnPos[2]}" title="Click to center map on World Spawn">` +
           `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#fbbf24;"></span> Spawn <span style="color:var(--muted)">(${Math.round(worldSpawnPos[0])}, ${Math.round(worldSpawnPos[2])} · ${spDist}m)</span></span>`
         );
+        if (simIsCustom && simCenterBlocks) {
+          const sx = Math.round(simCenterBlocks[0]), sz = Math.round(simCenterBlocks[1]);
+          const simLoadedTxt = simLoadedChunkKeys.size > 0 ? ` · ${simLoadedChunkKeys.size}ch` : ` · ${simRadiusChunks}ch`;
+          chips.push(
+            `<span class="pin-chip" tabindex="0" role="button" data-pan="${sx},${sz}" style="border-color:rgba(16,185,129,0.5);" title="Active ${simRadiusChunks}-chunk live simulation anchor — click to center, or × to reset to Spawn">` +
+            `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#10b981;"></span> Sim Zone <span style="color:var(--muted)">(${sx}, ${sz}${simLoadedTxt})</span>` +
+            `<span class="del" tabindex="0" role="button" aria-label="Reset simulation zone to Spawn" data-reset-sim="1" title="Reset simulation zone to Spawn">&times;</span></span>`
+          );
+        }
       }
 
       if (playerState && Array.isArray(playerState.bed_spawn) && dimMatchesActive(playerState.bed_spawn_dim ?? 0)) {
@@ -3627,6 +3789,11 @@
       strip.innerHTML = chips.join("");
       strip.querySelectorAll("[data-pan]").forEach((el) => {
         const activate = (e) => {
+          if (e.target && e.target.getAttribute && e.target.getAttribute("data-reset-sim")) {
+            e.stopPropagation();
+            selectSimCenterAt(0, 0, true);
+            return;
+          }
           const delId = e.target && e.target.getAttribute && e.target.getAttribute("data-del-wp");
           if (delId) {
             e.stopPropagation();
@@ -4866,6 +5033,38 @@
 
         if (typeof d.day_time === "number" && d.day_time > 0) updateClockBadge(d.day_time);
         if (Array.isArray(d.players)) onlinePlayers = d.players;
+        if (typeof d.spawn_sim_radius === "number" && d.spawn_sim_radius > 0) {
+          simRadiusChunks = d.spawn_sim_radius | 0;
+        }
+        if (Array.isArray(d.sim_center) && d.sim_center.length >= 2) {
+          const prevCustom = simIsCustom;
+          const prevX = simCenterBlocks ? simCenterBlocks[0] : null;
+          const prevZ = simCenterBlocks ? simCenterBlocks[1] : null;
+          simCenterBlocks = [d.sim_center[0], d.sim_center[1]];
+          if (Array.isArray(d.sim_center_chunk) && d.sim_center_chunk.length >= 2) {
+            simCenterChunk = [d.sim_center_chunk[0] | 0, d.sim_center_chunk[1] | 0];
+          }
+          simIsCustom = Boolean(d.sim_custom);
+          if (prevCustom !== simIsCustom || prevX !== simCenterBlocks[0] || prevZ !== simCenterBlocks[1]) {
+            renderPinStrip();
+          }
+        }
+        if (Array.isArray(d.sim_loaded_chunks)) {
+          simLoadedChunkKeys.clear();
+          for (const pair of d.sim_loaded_chunks) {
+            if (Array.isArray(pair) && pair.length >= 2) {
+              simLoadedChunkKeys.add(`${pair[0] | 0},${pair[1] | 0}`);
+            }
+          }
+        } else if (nowSleeping) {
+          simLoadedChunkKeys.clear();
+        }
+        if (!nowSleeping && pendingSimCenterBlocks) {
+          const [px, pz] = pendingSimCenterBlocks;
+          pendingSimCenterBlocks = null;
+          selectSimCenterAt(px, pz, false);
+          return;
+        }
         if (Array.isArray(d.mobs)) {
           liveMobs = d.mobs;
           if (hoveredMob) {
@@ -4874,7 +5073,7 @@
           syncMobControlsUi();
         }
 
-        // If the server is awake and still needs spawn-radius chunks loaded for mob simulation, supply them from WASM
+        // If the server is awake and still needs simulation-radius chunks loaded for mob simulation, supply them from WASM
         if (!nowSleeping && explorerReady && Array.isArray(d.missing_spawn_chunks) && d.missing_spawn_chunks.length > 0) {
           const nowMs = Date.now();
           const batch = [];
@@ -4884,10 +5083,10 @@
             const cz = pair[1] | 0;
             const k = `${cx},${cz}`;
             const prevTs = uploadedSimChunkAt.get(k) || 0;
-            if (nowMs - prevTs < 15000) continue;
+            if (nowMs - prevTs < 10000) continue;
             uploadedSimChunkAt.set(k, nowMs);
             batch.push([cx, cz]);
-            if (batch.length >= 4) break;
+            if (batch.length >= 8) break;
           }
           if (batch.length > 0) {
             const simUrl = `/api/map/sim-chunk${qs.toString() ? "?" + qs.toString() : ""}`;
@@ -5121,7 +5320,9 @@
         if (Array.isArray(m.data.chunk_radar)) {
           for (const e of m.data.chunk_radar) {
             const edim = typeof e.dim === "number" ? (e.dim | 0) : 0;
-            builtChunks.set(`${edim}:${e.cx},${e.cz}`, {
+            const k = `${edim}:${e.cx},${e.cz}`;
+            serverVisitedChunks.add(k);
+            builtChunks.set(k, {
               avgY: e.avg_y,
               maxY: e.max_y,
               hasStruct: !!e.has_struct,
@@ -5151,6 +5352,7 @@
         if (m.chunksPerSec > peakChunksPerSec) peakChunksPerSec = m.chunksPerSec;
         const cdim = typeof m.dim === "number" ? (m.dim | 0) : activeDim;
         const ckey = `${cdim}:${m.cx},${m.cz}`;
+        serverVisitedChunks.add(ckey);
         const prev = builtChunks.get(ckey);
         builtChunks.set(ckey, {
           avgY: m.avgY,
