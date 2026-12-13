@@ -161,6 +161,10 @@
       border: 1.5px dashed var(--border-strong);
       background: var(--map-bg);
       user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: none;
+      overscroll-behavior: contain;
     }
     .map-overlay-pill {
       position: absolute;
@@ -2660,6 +2664,7 @@
     }
 
     function panMapTo(wx, wz) {
+      if (typeof stopMapInertia === "function") stopMapInertia();
       followPlayer = false;
       camWorldX = wx;
       camWorldZ = wz;
@@ -2778,6 +2783,7 @@
           maskKey: `${worldId}:${simLoadedChunkKeys.size}:${activeSimCx},${activeSimCz}:${serverVisitedChunks.size}`,
           isDayPaper,
           opacity: 0.48,
+          interacting: isDraggingMap || activeMapPointers.size >= 2,
           isExplored: (cx, cz) => {
             if (activeDim === 0 && simLoadedChunkKeys.has(`${cx},${cz}`)) return true;
             if (serverVisitedChunks.has(`${activeDim}:${cx},${cz}`)) return true;
@@ -3442,68 +3448,172 @@
       scheduleDrawRadar();
     }
 
-    // Unified pointer drag + two-finger pinch-zoom (desktop mouse + mobile touch)
+    // Unified pointer drag + inertia + two-finger pinch-zoom + cursor-anchored wheel/double-tap zoom
     const activeMapPointers = new Map();
     let pinchStartDist = 0;
     let pinchStartZoom = mapZoom;
     let pinchStartCenterWorld = [0, 0];
+    let dragMoved = false;
+    let hadPinchInGesture = false;
+    let panVelX = 0; // world blocks / ms
+    let panVelZ = 0;
+    let lastPanSample = null; // { x, y, t }
+    let inertiaRafId = 0;
+    let lastTapInfo = null; // { x, y, t }
 
-    function snapZoomLevel(z) {
-      const clamped = Math.max(0.5, Math.min(8, z));
-      return Math.round(clamped * 20) / 20;
+    function clampZoomLevel(z) {
+      return Math.max(0.35, Math.min(10, z));
     }
 
+    function stopMapInertia() {
+      if (inertiaRafId) {
+        cancelAnimationFrame(inertiaRafId);
+        inertiaRafId = 0;
+      }
+      panVelX = 0;
+      panVelZ = 0;
+    }
+
+    function startMapInertia() {
+      if (inertiaRafId) cancelAnimationFrame(inertiaRafId);
+      let prevT = performance.now();
+      const step = (now) => {
+        const dt = Math.min(40, Math.max(1, now - prevT));
+        prevT = now;
+        if (isDraggingMap || activeMapPointers.size > 0 || followPlayer) {
+          stopMapInertia();
+          return;
+        }
+        camWorldX += panVelX * dt;
+        camWorldZ += panVelZ * dt;
+        const decay = Math.pow(0.90, dt / 16.667);
+        panVelX *= decay;
+        panVelZ *= decay;
+        scheduleDrawRadar();
+        const pxSpeed = Math.hypot(panVelX, panVelZ) * mapZoom * 16.667;
+        if (pxSpeed < 0.25) {
+          stopMapInertia();
+          requestVisibleMapTiles(false);
+          return;
+        }
+        scheduleViewportTilesThrottled(false);
+        inertiaRafId = requestAnimationFrame(step);
+      };
+      inertiaRafId = requestAnimationFrame(step);
+    }
+
+    function beginPinchFromActivePointers(rect) {
+      const pts = Array.from(activeMapPointers.values()).slice(0, 2);
+      if (pts.length < 2) return;
+      isDraggingMap = false;
+      hadPinchInGesture = true;
+      dragMoved = true;
+      stopMapInertia();
+      pinchStartDist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+      pinchStartZoom = mapZoom;
+      const midX = (pts[0].x + pts[1].x) * 0.5 - rect.left;
+      const midY = (pts[0].y + pts[1].y) * 0.5 - rect.top;
+      pinchStartCenterWorld = [
+        camWorldX + (midX - rect.width / 2) / mapZoom,
+        camWorldZ + (midY - rect.height / 2) / mapZoom,
+      ];
+    }
+
+    function zoomAtScreenPoint(nextZoom, sx, sy, immediateTiles = false) {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      const clamped = clampZoomLevel(nextZoom);
+      if (Math.abs(clamped - mapZoom) < 0.0005) return;
+      stopMapInertia();
+      const anchorX = camWorldX + (sx - rect.width / 2) / mapZoom;
+      const anchorZ = camWorldZ + (sy - rect.height / 2) / mapZoom;
+      followPlayer = false;
+      document.getElementById("btnFollow")?.classList.remove("active");
+      mapZoom = clamped;
+      camWorldX = anchorX - (sx - rect.width / 2) / mapZoom;
+      camWorldZ = anchorZ - (sy - rect.height / 2) / mapZoom;
+      syncZoomButtons();
+      if (immediateTiles) {
+        requestVisibleMapTiles(true);
+      } else {
+        scheduleViewportTilesThrottled(false);
+      }
+      scheduleDrawRadar();
+    }
+
+    function resetAllMapPointers(fetchTiles = false) {
+      const hadAny = activeMapPointers.size > 0 || isDraggingMap;
+      activeMapPointers.clear();
+      isDraggingMap = false;
+      dragMoved = false;
+      hadPinchInGesture = false;
+      lastPanSample = null;
+      canvas.classList.remove("dragging");
+      if (fetchTiles && hadAny) {
+        requestVisibleMapTiles(false);
+      }
+    }
+
+    // Prevent mobile browsers from hijacking 2-finger pinch or vertical drag on the map canvas
+    canvas.addEventListener("touchmove", (ev) => {
+      if (ev.cancelable) ev.preventDefault();
+    }, { passive: false });
+    canvas.addEventListener("gesturestart", (ev) => ev.preventDefault(), { passive: false });
+    canvas.addEventListener("gesturechange", (ev) => ev.preventDefault(), { passive: false });
+
     canvas.addEventListener("pointerdown", (ev) => {
-      if (ev.button !== 0 && ev.pointerType === "mouse") return;
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      stopMapInertia();
       const rect = canvas.getBoundingClientRect();
       const sx = ev.clientX - rect.left;
       const sy = ev.clientY - rect.top;
-      if (simSelectMode && activeMapPointers.size === 0) {
-        const [bx, bz] = screenToWorld(sx, sy);
-        selectSimCenterAt(bx, bz, false);
-        return;
-      }
-      if ((pinDropMode || ev.shiftKey) && activeMapPointers.size === 0) {
+      if (ev.shiftKey && !simSelectMode && activeMapPointers.size === 0) {
         const [bx, bz] = screenToWorld(sx, sy);
         promptAndAddWaypoint(bx, bz);
         return;
       }
+
+      // Drop stale mouse pointer entries if a previous mouseup was missed outside the window
+      if (ev.pointerType === "mouse") {
+        activeMapPointers.clear();
+      }
       try { canvas.setPointerCapture(ev.pointerId); } catch (_) {}
-      activeMapPointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      activeMapPointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, type: ev.pointerType });
 
       if (activeMapPointers.size === 1) {
         isDraggingMap = true;
+        dragMoved = false;
+        hadPinchInGesture = false;
         dragStartScreen = [ev.clientX, ev.clientY];
         dragStartWorld = [camWorldX, camWorldZ];
+        lastPanSample = { x: ev.clientX, y: ev.clientY, t: performance.now() };
         canvas.classList.add("dragging");
       } else if (activeMapPointers.size === 2) {
-        isDraggingMap = false;
-        const pts = Array.from(activeMapPointers.values());
-        pinchStartDist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
-        pinchStartZoom = mapZoom;
-        const midX = (pts[0].x + pts[1].x) * 0.5 - rect.left;
-        const midY = (pts[0].y + pts[1].y) * 0.5 - rect.top;
-        pinchStartCenterWorld = [
-          camWorldX + (midX - rect.width / 2) / mapZoom,
-          camWorldZ + (midY - rect.height / 2) / mapZoom,
-        ];
+        beginPinchFromActivePointers(rect);
       }
     });
 
     canvas.addEventListener("pointermove", (ev) => {
       const rect = canvas.getBoundingClientRect();
+
+      // Safety: if mouse button was released outside the canvas without pointerup, end drag cleanly
+      if (ev.pointerType === "mouse" && activeMapPointers.has(ev.pointerId) && (ev.buttons & 1) === 0) {
+        resetAllMapPointers(true);
+      }
+
       if (activeMapPointers.has(ev.pointerId)) {
-        activeMapPointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        const prev = activeMapPointers.get(ev.pointerId);
+        activeMapPointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, type: prev.type });
       }
 
       if (activeMapPointers.size >= 2) {
         const pts = Array.from(activeMapPointers.values()).slice(0, 2);
-        const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
-        const nextZoom = snapZoomLevel(pinchStartZoom * (dist / Math.max(10, pinchStartDist)));
+        const dist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        const nextZoom = clampZoomLevel(pinchStartZoom * (dist / Math.max(12, pinchStartDist)));
         const midX = (pts[0].x + pts[1].x) * 0.5 - rect.left;
         const midY = (pts[0].y + pts[1].y) * 0.5 - rect.top;
         followPlayer = false;
-        document.getElementById("btnFollow").classList.remove("active");
+        document.getElementById("btnFollow")?.classList.remove("active");
         mapZoom = nextZoom;
         camWorldX = pinchStartCenterWorld[0] - (midX - rect.width / 2) / mapZoom;
         camWorldZ = pinchStartCenterWorld[1] - (midY - rect.height / 2) / mapZoom;
@@ -3513,20 +3623,38 @@
         return;
       }
 
-      if (isDraggingMap && activeMapPointers.size === 1) {
+      if (isDraggingMap && activeMapPointers.size === 1 && activeMapPointers.has(ev.pointerId)) {
         const dx = ev.clientX - dragStartScreen[0];
         const dy = ev.clientY - dragStartScreen[1];
-        if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
+        const thresh = ev.pointerType === "mouse" ? 2.5 : 5;
+        if (!dragMoved && Math.hypot(dx, dy) >= thresh) {
+          dragMoved = true;
+        }
+        if (dragMoved) {
           followPlayer = false;
-          document.getElementById("btnFollow").classList.remove("active");
+          document.getElementById("btnFollow")?.classList.remove("active");
+          const prevCamX = camWorldX;
+          const prevCamZ = camWorldZ;
           camWorldX = dragStartWorld[0] - dx / mapZoom;
           camWorldZ = dragStartWorld[1] - dy / mapZoom;
+          const now = performance.now();
+          if (lastPanSample) {
+            const dt = Math.max(1, now - lastPanSample.t);
+            if (dt < 120) {
+              const instVx = (camWorldX - prevCamX) / dt;
+              const instVz = (camWorldZ - prevCamZ) / dt;
+              panVelX = panVelX * 0.45 + instVx * 0.55;
+              panVelZ = panVelZ * 0.45 + instVz * 0.55;
+            }
+          }
+          lastPanSample = { x: ev.clientX, y: ev.clientY, t: now };
           scheduleViewportTilesThrottled(false);
           scheduleDrawRadar();
         }
+        return;
       }
 
-      if (ev.pointerType === "mouse" || (!isDraggingMap && activeMapPointers.size <= 1)) {
+      if (ev.pointerType === "mouse" && !isDraggingMap && activeMapPointers.size === 0) {
         const sx = ev.clientX - rect.left;
         const sy = ev.clientY - rect.top;
         const [bx, bz] = screenToWorld(sx, sy);
@@ -3539,40 +3667,96 @@
     });
 
     function releaseMapPointer(ev) {
+      if (!activeMapPointers.has(ev.pointerId)) return;
       const wasDragging = isDraggingMap;
-      if (ev.pointerType !== "mouse" && activeMapPointers.size === 1) {
-        const dx = ev.clientX - dragStartScreen[0];
-        const dy = ev.clientY - dragStartScreen[1];
-        if (Math.hypot(dx, dy) <= 6) {
-          const rect = canvas.getBoundingClientRect();
-          const sx = ev.clientX - rect.left;
-          const sy = ev.clientY - rect.top;
-          const [bx, bz] = screenToWorld(sx, sy);
-          hoverWorld = { bx, bz };
-          hoveredMob = findHoveredMobAtScreen(sx, sy, rect.width, rect.height);
-          hoveredStructure = hoveredMob ? null : findHoveredStructureAtScreen(sx, sy, rect.width, rect.height);
-          updateHoverReadout(bx, bz);
-          scheduleDrawRadar();
+      const wasMoved = dragMoved;
+      const wasPinch = hadPinchInGesture;
+      const countBefore = activeMapPointers.size;
+      const isCancel = ev.type === "pointercancel" || ev.type === "lostpointercapture";
+      try {
+        if (canvas.hasPointerCapture && canvas.hasPointerCapture(ev.pointerId)) {
+          canvas.releasePointerCapture(ev.pointerId);
         }
-      }
+      } catch (_) {}
       activeMapPointers.delete(ev.pointerId);
+
+      if (activeMapPointers.size >= 2) {
+        beginPinchFromActivePointers(canvas.getBoundingClientRect());
+        return;
+      }
+
       if (activeMapPointers.size === 1) {
+        // Transition smoothly from 2-finger pinch to 1-finger pan without jumping or firing a tap
         const remaining = Array.from(activeMapPointers.values())[0];
         isDraggingMap = true;
+        dragMoved = true;
         dragStartScreen = [remaining.x, remaining.y];
         dragStartWorld = [camWorldX, camWorldZ];
-      } else if (activeMapPointers.size === 0) {
-        isDraggingMap = false;
-        canvas.classList.remove("dragging");
-        if (wasDragging) {
+        lastPanSample = { x: remaining.x, y: remaining.y, t: performance.now() };
+        panVelX = 0;
+        panVelZ = 0;
+        return;
+      }
+
+      // All pointers lifted
+      isDraggingMap = false;
+      canvas.classList.remove("dragging");
+
+      if (!isCancel && countBefore === 1 && !wasMoved && !wasPinch) {
+        const rect = canvas.getBoundingClientRect();
+        const sx = ev.clientX - rect.left;
+        const sy = ev.clientY - rect.top;
+        const [bx, bz] = screenToWorld(sx, sy);
+        if (simSelectMode) {
+          selectSimCenterAt(bx, bz, false);
+          lastTapInfo = null;
+          return;
+        }
+        if (pinDropMode) {
+          promptAndAddWaypoint(bx, bz);
+          lastTapInfo = null;
+          return;
+        }
+        // Double-tap / double-click zooms smoothly at tapped position
+        const now = performance.now();
+        if (lastTapInfo && (now - lastTapInfo.t) < 320
+            && Math.hypot(ev.clientX - lastTapInfo.x, ev.clientY - lastTapInfo.y) < 28) {
+          lastTapInfo = null;
+          zoomAtScreenPoint(mapZoom * 1.8, sx, sy, true);
+          return;
+        }
+        lastTapInfo = { x: ev.clientX, y: ev.clientY, t: now };
+        hoverWorld = { bx, bz };
+        hoveredMob = findHoveredMobAtScreen(sx, sy, rect.width, rect.height);
+        hoveredStructure = hoveredMob ? null : findHoveredStructureAtScreen(sx, sy, rect.width, rect.height);
+        updateHoverReadout(bx, bz);
+        scheduleDrawRadar();
+        return;
+      }
+
+      const freshFlick = !isCancel && wasDragging && wasMoved && !wasPinch
+        && lastPanSample && (performance.now() - lastPanSample.t) < 90
+        && Math.hypot(panVelX, panVelZ) * mapZoom * 16.667 > 0.9;
+      lastPanSample = null;
+      if (freshFlick) {
+        startMapInertia();
+      } else {
+        stopMapInertia();
+        if (wasMoved || wasPinch) {
           requestVisibleMapTiles(true);
         }
       }
     }
+
     canvas.addEventListener("pointerup", releaseMapPointer);
     canvas.addEventListener("pointercancel", releaseMapPointer);
+    canvas.addEventListener("lostpointercapture", releaseMapPointer);
+    window.addEventListener("blur", () => { stopMapInertia(); resetAllMapPointers(false); });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { stopMapInertia(); resetAllMapPointers(false); }
+    });
     canvas.addEventListener("pointerleave", (ev) => {
-      if (ev.pointerType === "mouse" && (hoverWorld || hoveredMob || hoveredStructure)) {
+      if (ev.pointerType === "mouse" && !isDraggingMap && (hoverWorld || hoveredMob || hoveredStructure)) {
         hoverWorld = null;
         hoveredMob = null;
         hoveredStructure = null;
@@ -3580,22 +3764,33 @@
       }
     });
 
+    let wheelTileTimer = null;
     canvas.addEventListener("wheel", (ev) => {
       ev.preventDefault();
-      const levels = [0.5, 1, 2, 4, 8];
-      let idx = levels.reduce((best, val, i) => (Math.abs(val - mapZoom) < Math.abs(levels[best] - mapZoom) ? i : best), 2);
-      if (ev.deltaY < 0 && idx < levels.length - 1) idx++;
-      else if (ev.deltaY > 0 && idx > 0) idx--;
-      setMapZoom(levels[idx]);
+      const rect = canvas.getBoundingClientRect();
+      const sx = ev.clientX - rect.left;
+      const sy = ev.clientY - rect.top;
+      let dy = ev.deltaY;
+      if (ev.deltaMode === 1) dy *= 18;
+      else if (ev.deltaMode === 2) dy *= 180;
+      dy = Math.max(-160, Math.min(160, dy));
+      const factor = Math.exp(-dy * 0.0024);
+      zoomAtScreenPoint(mapZoom * factor, sx, sy, false);
+      if (wheelTileTimer) clearTimeout(wheelTileTimer);
+      wheelTileTimer = setTimeout(() => {
+        wheelTileTimer = null;
+        requestVisibleMapTiles(true);
+      }, 140);
     }, { passive: false });
 
     function syncZoomButtons() {
       document.querySelectorAll("[data-zoom]").forEach((btn) => {
-        btn.classList.toggle("active", Math.abs(Number(btn.dataset.zoom) - mapZoom) < 0.05);
+        btn.classList.toggle("active", Math.abs(Number(btn.dataset.zoom) - mapZoom) < 0.08);
       });
     }
     function setMapZoom(z) {
-      mapZoom = z;
+      stopMapInertia();
+      mapZoom = clampZoomLevel(z);
       syncZoomButtons();
       requestVisibleMapTiles(true);
       scheduleDrawRadar();

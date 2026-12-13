@@ -501,17 +501,18 @@
     return atlas;
   }
 
-  function renderPerlinMistLayer(fctx, W, H, ox, oy, chunkPx, tSec, dim, isDayPaper, pal, windChX, windChZ) {
+  function renderPerlinMistLayer(fctx, W, H, ox, oy, chunkPx, tSec, dim, isDayPaper, pal, windChX, windChZ, interacting) {
     const viewChW = W / chunkPx;
     const viewChH = H / chunkPx;
     // Current top-left of viewport in the drifting Perlin world space (moves smoothly along wind direction)
     const curChX = -ox / chunkPx - tSec * windChX;
     const curChZ = -oy / chunkPx - tSec * windChZ;
 
+    const zoomTol = interacting ? 0.45 : 0.22;
     const needsBake = !perlinWin
       || perlinWin.dim !== dim
       || perlinWin.isDayPaper !== isDayPaper
-      || Math.abs(perlinWin.chunkPx - chunkPx) > chunkPx * 0.01
+      || Math.abs(perlinWin.chunkPx - chunkPx) > chunkPx * zoomTol
       || curChX < perlinWin.originChX
       || curChZ < perlinWin.originChZ
       || (curChX + viewChW) > (perlinWin.originChX + perlinWin.spanChX)
@@ -600,7 +601,7 @@
    */
   function drawPerlinCloudAtlasLayer(fctx, atlas, W, H, ox, oy, chunkPx, tSec, dim, cellChunks, driftChX, driftChZ, maxAlpha, seed) {
     if (maxAlpha <= 0.01) return;
-    const cellPx = Math.max(108, chunkPx * cellChunks, W / 24, H / 24);
+    const cellPx = Math.max(48, chunkPx * cellChunks, W / 24, H / 24);
     const effCellChunks = cellPx / chunkPx;
     const driftPxX = tSec * driftChX * chunkPx;
     const driftPxZ = tSec * driftChZ * chunkPx;
@@ -815,7 +816,7 @@
     const mainChX = (-31.0 * windPxScale) / chunkPx;
     const mainChZ = (12.5 * windPxScale) / chunkPx;
 
-    renderPerlinMistLayer(fctx, W, H, ox, oy, chunkPx, tSec, dim, isDayPaper, pal, mistChX, mistChZ);
+    renderPerlinMistLayer(fctx, W, H, ox, oy, chunkPx, tSec, dim, isDayPaper, pal, mistChX, mistChZ, Boolean(opts.interacting));
     drawPerlinCloudAtlasLayer(fctx, atlas, W, H, ox, oy, chunkPx, tSec, dim, 3.8, upperChX, upperChZ, pal.cloudAlpha * 0.55, 509);
     drawPerlinCloudAtlasLayer(fctx, atlas, W, H, ox, oy, chunkPx, tSec, dim, 5.2, mainChX, mainChZ, pal.cloudAlpha, 101);
 
