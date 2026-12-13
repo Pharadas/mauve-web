@@ -2339,8 +2339,47 @@
     // =========================================================================
     // Viewport Map Tile Streamer (Zero Blocky Chunks + Instant Center-Out Fill)
     // =========================================================================
+    function isPlayerInGameLocked() {
+      return !pairAuthPending || Boolean(playerPos) || (Array.isArray(onlinePlayers) && onlinePlayers.length > 0);
+    }
+
+    let lastInGameLockedState = null;
+    function syncInGameMapLockUi() {
+      const locked = isPlayerInGameLocked();
+      const btnSim = document.getElementById("btnSimMode");
+      if (btnSim) {
+        btnSim.classList.toggle("hidden", locked);
+        btnSim.disabled = locked;
+        if (locked) btnSim.classList.remove("active");
+      }
+      if (locked) {
+        if (simSelectMode) {
+          simSelectMode = false;
+          canvas.classList.toggle("pin-mode", pinDropMode);
+        }
+        pendingSimCenterBlocks = null;
+        if (requestedMapKeys.size > 0) {
+          requestedMapKeys.clear();
+          pendingMapTilesCount = 0;
+        }
+        if (mapTileWaveTimer) {
+          clearTimeout(mapTileWaveTimer);
+          mapTileWaveTimer = null;
+        }
+      }
+      if (lastInGameLockedState !== locked) {
+        lastInGameLockedState = locked;
+        if (typeof supervisor !== "undefined") {
+          supervisor.postMessage({ type: "SET_INGAME_LOCK", locked });
+        }
+        renderPinStrip();
+        scheduleDrawRadar();
+      }
+    }
+
     function requestVisibleMapTiles(replace = false) {
       if (!explorerReady || typeof supervisor === "undefined") return;
+      if (isPlayerInGameLocked()) return;
       const rect = canvas.getBoundingClientRect();
       if (rect.width < 10 || rect.height < 10) return;
 
@@ -2782,8 +2821,8 @@
         });
       }
 
-      // 3b. Active 6-Chunk Simulation Zone Ring (Overworld)
-      if (activeDim === 0 && simRadiusChunks > 0) {
+      // 3b. Active 6-Chunk Simulation Zone Ring (Overworld — only when browsing without in-game players)
+      if (!isPlayerInGameLocked() && activeDim === 0 && simRadiusChunks > 0) {
         const scX = simCenterBlocks ? simCenterBlocks[0] : (worldSpawnPos[0] ?? 8);
         const scZ = simCenterBlocks ? simCenterBlocks[1] : (worldSpawnPos[2] ?? 8);
         const [ringX, ringZ] = worldToScreen(scX, scZ, rect.width, rect.height);
@@ -3345,6 +3384,11 @@
       document.getElementById("btnSimMode")?.classList.remove("active");
       canvas.classList.toggle("pin-mode", pinDropMode);
 
+      if (isPlayerInGameLocked()) {
+        addLog("#f59e0b", "SIM", "Sim Zone is disabled while a player is in Minecraft — simulation follows you automatically.");
+        return;
+      }
+
       if (!reset && activeDim !== 0) {
         addLog("#f59e0b", "SIM", "Live simulation zones can only be placed in the Overworld.");
         return;
@@ -3867,6 +3911,7 @@
     });
 
     document.getElementById("btnSimMode").onclick = () => {
+      if (isPlayerInGameLocked()) return;
       if (activeDim !== 0) setMapDim(0, false);
       simSelectMode = !simSelectMode;
       if (simSelectMode && pinDropMode) {
@@ -3922,7 +3967,7 @@
           `<span class="pin-chip" tabindex="0" role="button" data-pan="${worldSpawnPos[0]},${worldSpawnPos[2]}" title="Click to center map on World Spawn">` +
           `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#fbbf24;"></span> Spawn <span style="color:var(--muted)">(${Math.round(worldSpawnPos[0])}, ${Math.round(worldSpawnPos[2])} · ${spDist}m)</span></span>`
         );
-        if (simIsCustom && simCenterBlocks) {
+        if (!isPlayerInGameLocked() && simIsCustom && simCenterBlocks) {
           const sx = Math.round(simCenterBlocks[0]), sz = Math.round(simCenterBlocks[1]);
           const simLoadedTxt = simLoadedChunkKeys.size > 0 ? ` · ${simLoadedChunkKeys.size}ch` : ` · ${simRadiusChunks}ch`;
           chips.push(
@@ -5154,6 +5199,7 @@
       }
       if (typeof p.yaw === "number") playerYaw = p.yaw;
       if (typeof p.pitch === "number") playerPitch = p.pitch;
+      syncInGameMapLockUi();
       renderHeldInspector(false);
       renderPinStrip();
       scheduleDrawRadar();
@@ -5209,7 +5255,10 @@
         }
 
         if (typeof d.day_time === "number" && d.day_time > 0) updateClockBadge(d.day_time);
-        if (Array.isArray(d.players)) onlinePlayers = d.players;
+        if (Array.isArray(d.players)) {
+          onlinePlayers = d.players;
+          syncInGameMapLockUi();
+        }
         if (typeof d.spawn_sim_radius === "number" && d.spawn_sim_radius > 0) {
           simRadiusChunks = d.spawn_sim_radius | 0;
         }
@@ -5251,7 +5300,7 @@
         }
 
         // If the server is awake and still needs simulation-radius chunks loaded for mob simulation, supply them from WASM
-        if (!nowSleeping && explorerReady && Array.isArray(d.missing_spawn_chunks) && d.missing_spawn_chunks.length > 0) {
+        if (!nowSleeping && !isPlayerInGameLocked() && explorerReady && Array.isArray(d.missing_spawn_chunks) && d.missing_spawn_chunks.length > 0) {
           const nowMs = Date.now();
           const batch = [];
           for (const pair of d.missing_spawn_chunks) {
@@ -5465,6 +5514,7 @@
         pairAuthPending = false;
         explorerPrivateError = "";
         stopStandaloneLivePoll();
+        syncInGameMapLockUi();
         const pt = document.getElementById("pairAuthText");
         if (pt) pt.dataset.customError = "0";
         document.getElementById("pairAuthBanner")?.classList.remove("visible");
@@ -5649,6 +5699,8 @@
         }
       } else if (m.type === "PAIR_AUTH_REQUIRED") {
         pairAuthPending = true;
+        playerPos = null;
+        syncInGameMapLockUi();
         releaseBackgroundAntiThrottle();
         const rawErr = String(m.error || "").trim();
         if (rawErr === "invalid_player_token" || rawErr === "missing_token") {

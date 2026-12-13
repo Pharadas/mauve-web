@@ -1234,7 +1234,13 @@ if (isComputeThread) {
     return q.splice(bestIdx, 1)[0];
   }
 
+  let inGameLocked = false;
+
   function enqueueMapTiles(dim, sliceY, chunks, replace) {
+    if (inGameLocked || (ws && ws.readyState === WebSocket.OPEN)) {
+      if (replace) clearMapTileQueues();
+      return;
+    }
     if (!Array.isArray(chunks)) return;
     if (replace) {
       clearMapTileQueues();
@@ -1292,6 +1298,9 @@ if (isComputeThread) {
       }
       if (best >= 0) return popBestFromQueue(sectorQueues[best]);
       if (auditQueue.length > 0) return auditQueue.shift();
+    }
+    if (inGameLocked || (ws && ws.readyState === WebSocket.OPEN)) {
+      return null;
     }
     return nextMapJobFor(slotIdx);
   }
@@ -1732,6 +1741,7 @@ if (isComputeThread) {
         seedReady = true;
         // Bump sessionEpoch and clear any stale queues/caches from prior disconnected session/world;
         // in-flight compute jobs from the old epoch will be discarded upon completion.
+        inGameLocked = true;
         sessionEpoch++;
         clearAllQueuesAndCaches();
         self.postMessage({
@@ -1910,7 +1920,13 @@ if (isComputeThread) {
       });
     } else if (m.type === "RENDER_MAP_TILES") {
       enqueueMapTiles(m.dim | 0, m.sliceY, m.chunks, m.replace === true);
+    } else if (m.type === "CLEAR_MAP_TILES") {
+      clearMapTileQueues();
+    } else if (m.type === "SET_INGAME_LOCK") {
+      inGameLocked = Boolean(m.locked);
+      if (inGameLocked) clearMapTileQueues();
     } else if (m.type === "UPLOAD_SIM_CHUNKS") {
+      if (inGameLocked || (ws && ws.readyState === WebSocket.OPEN)) return;
       if (typeof m.uploadUrl === "string" && m.uploadUrl.startsWith("/")) {
         simChunkUploadUrl = m.uploadUrl;
       }
