@@ -276,6 +276,11 @@
   let fogBlurBuf = null;
   let fogBlurBuf2 = null;
   let lastFogMaskSig = "";
+  let lastFogScanKey = "";
+  let lastFogGeomKey = "";
+  let lastFogAnyExplored = false;
+  let lastFogAnyUnexplored = true;
+  let lastFogMaskRebuildMs = 0;
   let fogAnimEnabled = null;
   let fogAccumMs = 0;
   let fogLastTickMs = null;
@@ -344,6 +349,14 @@
     return (h ^ (h >>> 16)) >>> 0;
   }
 
+  function isMobileTouchDevice() {
+    if (typeof navigator === "undefined") return false;
+    if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")) return true;
+    const coarse = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    const narrow = typeof window !== "undefined" && window.screen && Math.min(window.screen.width || 9999, window.screen.height || 9999) <= 1024;
+    return Boolean((navigator.maxTouchPoints > 1 || coarse) && narrow);
+  }
+
   function isFogAnimated() {
     if (fogAnimEnabled !== null) return fogAnimEnabled;
     let saved = null;
@@ -355,7 +368,8 @@
     } else {
       const reduced = typeof window !== "undefined" && window.matchMedia
         && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      fogAnimEnabled = !reduced;
+      // Default drifting 60fps fog animation OFF on mobile/phones to keep touch scrolling & battery silky smooth
+      fogAnimEnabled = !reduced && !isMobileTouchDevice();
     }
     return fogAnimEnabled;
   }
@@ -715,78 +729,105 @@
     const mh = rows * sub;
     const cellCount = mw * mh;
 
-    if (!fogRawBuf || fogRawBuf.length < cellCount) {
-      fogRawBuf = new Uint8Array(cellCount);
-      fogTmpBuf = new Uint8Array(cellCount);
-      fogBlurBuf = new Uint8Array(cellCount);
-      fogBlurBuf2 = new Uint8Array(cellCount);
-    }
+    const dim = opts.dim | 0;
+    const maskKey = opts.maskKey ? String(opts.maskKey) : "";
+    const geomKey = `${dim}|${gMinCx},${gMaxCx},${gMinCz},${gMaxCz},${stride},${sub}`;
+    const scanKey = maskKey ? `${maskKey}|${geomKey}` : "";
+    const nowMs = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+    const maskThrottleMs = Number(opts.maskThrottleMs) || 0;
 
-    let anyExplored = false;
-    let anyUnexplored = false;
-    let hash = 2166136261;
-    for (let r = 0; r < rows; r++) {
-      const cz = gMinCz + r * stride;
-      const baseY = r * sub;
-      for (let c = 0; c < cols; c++) {
-        const cx = gMinCx + c * stride;
-        let exp = 0;
-        if (stride === 1) {
-          exp = opts.isExplored(cx, cz) ? 255 : 0;
-        } else {
-          outer: for (let dz = 0; dz < stride && cz + dz <= gMaxCz; dz++) {
-            for (let dx = 0; dx < stride && cx + dx <= gMaxCx; dx++) {
-              if (opts.isExplored(cx + dx, cz + dz)) { exp = 255; break outer; }
+    // Fast path: if maskKey + viewport geometry match the previous frame (or we are within the
+    // streaming throttle window for identical viewport geometry), skip scanning & blurring completely!
+    const maskCanvasReady = !lastFogAnyExplored || (fogMaskGridCanvas && fogMaskGridCanvas.width === mw && fogMaskGridCanvas.height === mh);
+    const reuseCachedScan = Boolean(scanKey) && maskCanvasReady && (
+      scanKey === lastFogScanKey
+      || (maskThrottleMs > 0 && geomKey === lastFogGeomKey && (nowMs - lastFogMaskRebuildMs) < maskThrottleMs)
+    );
+
+    let anyExplored = lastFogAnyExplored;
+    let anyUnexplored = lastFogAnyUnexplored;
+
+    if (!reuseCachedScan) {
+      if (!fogRawBuf || fogRawBuf.length < cellCount) {
+        fogRawBuf = new Uint8Array(cellCount);
+        fogTmpBuf = new Uint8Array(cellCount);
+        fogBlurBuf = new Uint8Array(cellCount);
+        fogBlurBuf2 = new Uint8Array(cellCount);
+      }
+
+      anyExplored = false;
+      anyUnexplored = false;
+      let hash = 2166136261;
+      for (let r = 0; r < rows; r++) {
+        const cz = gMinCz + r * stride;
+        const baseY = r * sub;
+        for (let c = 0; c < cols; c++) {
+          const cx = gMinCx + c * stride;
+          let exp = 0;
+          if (stride === 1) {
+            exp = opts.isExplored(cx, cz) ? 255 : 0;
+          } else {
+            outer: for (let dz = 0; dz < stride && cz + dz <= gMaxCz; dz++) {
+              for (let dx = 0; dx < stride && cx + dx <= gMaxCx; dx++) {
+                if (opts.isExplored(cx + dx, cz + dz)) { exp = 255; break outer; }
+              }
+            }
+          }
+          hash = Math.imul(hash ^ (exp ? 1 : 0), 16777619);
+          if (exp) anyExplored = true;
+          else anyUnexplored = true;
+          const baseX = c * sub;
+          for (let dy = 0; dy < sub; dy++) {
+            const rowOff = (baseY + dy) * mw + baseX;
+            for (let dx = 0; dx < sub; dx++) {
+              fogRawBuf[rowOff + dx] = exp;
             }
           }
         }
-        hash = Math.imul(hash ^ (exp ? 1 : 0), 16777619);
-        if (exp) anyExplored = true;
-        else anyUnexplored = true;
-        const baseX = c * sub;
-        for (let dy = 0; dy < sub; dy++) {
-          const rowOff = (baseY + dy) * mw + baseX;
-          for (let dx = 0; dx < sub; dx++) {
-            fogRawBuf[rowOff + dx] = exp;
-          }
-        }
       }
-    }
-    if (!anyUnexplored) return false;
 
-    const dim = opts.dim | 0;
-    // 2. Rebuild tiny feathered cutout mask ONLY when viewport chunk grid, dim/world, or explored set changes
-    if (anyExplored) {
-      const maskKey = opts.maskKey ? String(opts.maskKey) : "";
-      const sig = `${maskKey}|${dim}|${gMinCx},${gMaxCx},${gMinCz},${gMaxCz},${stride},${sub}:${hash >>> 0}`;
-      if (!fogMaskGridCanvas) {
-        fogMaskGridCanvas = document.createElement("canvas");
-        fogMaskGridCtx = fogMaskGridCanvas.getContext("2d");
-      }
-      if (fogMaskGridCanvas.width !== mw || fogMaskGridCanvas.height !== mh) {
-        fogMaskGridCanvas.width = mw;
-        fogMaskGridCanvas.height = mh;
-        fogMaskImgData = fogMaskGridCtx.createImageData(mw, mh);
-        lastFogMaskSig = "";
-      }
-      if (sig !== lastFogMaskSig) {
-        blurMaskSeparable(fogRawBuf, fogBlurBuf, mw, mh);
-        blurMaskSeparable(fogBlurBuf, fogBlurBuf2, mw, mh);
-        const md = fogMaskImgData.data;
-        for (let i = 0; i < cellCount; i++) {
-          const b = fogBlurBuf2[i];
-          const a = fogRawBuf[i]
-            ? Math.min(255, (b * 384) >> 8)
-            : ((b * 215) >> 8);
-          const p = i << 2;
-          md[p] = 255;
-          md[p + 1] = 255;
-          md[p + 2] = 255;
-          md[p + 3] = a;
+      lastFogScanKey = scanKey;
+      lastFogGeomKey = geomKey;
+      lastFogAnyExplored = anyExplored;
+      lastFogAnyUnexplored = anyUnexplored;
+      lastFogMaskRebuildMs = nowMs;
+
+      if (!anyUnexplored) return false;
+
+      // 2. Rebuild tiny feathered cutout mask ONLY when viewport chunk grid, dim/world, or explored set changes
+      if (anyExplored) {
+        const sig = `${maskKey}|${geomKey}:${hash >>> 0}`;
+        if (!fogMaskGridCanvas) {
+          fogMaskGridCanvas = document.createElement("canvas");
+          fogMaskGridCtx = fogMaskGridCanvas.getContext("2d");
         }
-        fogMaskGridCtx.putImageData(fogMaskImgData, 0, 0);
-        lastFogMaskSig = sig;
+        if (fogMaskGridCanvas.width !== mw || fogMaskGridCanvas.height !== mh) {
+          fogMaskGridCanvas.width = mw;
+          fogMaskGridCanvas.height = mh;
+          fogMaskImgData = fogMaskGridCtx.createImageData(mw, mh);
+          lastFogMaskSig = "";
+        }
+        if (sig !== lastFogMaskSig) {
+          blurMaskSeparable(fogRawBuf, fogBlurBuf, mw, mh);
+          blurMaskSeparable(fogBlurBuf, fogBlurBuf2, mw, mh);
+          const md = fogMaskImgData.data;
+          for (let i = 0; i < cellCount; i++) {
+            const b = fogBlurBuf2[i];
+            const a = fogRawBuf[i]
+              ? Math.min(255, (b * 384) >> 8)
+              : ((b * 215) >> 8);
+            const p = i << 2;
+            md[p] = 255;
+            md[p + 1] = 255;
+            md[p + 2] = 255;
+            md[p + 3] = a;
+          }
+          fogMaskGridCtx.putImageData(fogMaskImgData, 0, 0);
+          lastFogMaskSig = sig;
+        }
       }
+    } else if (!anyUnexplored) {
+      return false;
     }
 
     // 3. Render infinite non-repeating Perlin mist + soft Minecraft cloud atlas onto reusable fog buffer

@@ -165,6 +165,7 @@
       -webkit-touch-callout: none;
       touch-action: none;
       overscroll-behavior: contain;
+      contain: layout paint;
     }
     .map-overlay-pill {
       position: absolute;
@@ -173,14 +174,13 @@
       z-index: 4;
       padding: 4px 10px;
       border-radius: 999px;
-      background: rgba(14, 15, 20, 0.84);
+      background: rgba(14, 15, 20, 0.90);
       border: 1px solid rgba(255, 255, 255, 0.16);
       color: #f4f4f5;
       font-size: 11px;
       font-weight: 600;
       font-family: var(--mono);
       pointer-events: none;
-      backdrop-filter: blur(4px);
       display: inline-flex;
       align-items: center;
       gap: 8px;
@@ -1543,8 +1543,11 @@
     }
     const maxHwThreads = Math.max(1, Math.min(16, navigator.hardwareConcurrency || 4));
     const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+    const isCoarseTouch = (navigator.maxTouchPoints > 1 || Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches))
+      && Math.min(window.screen?.width || 9999, window.screen?.height || 9999) <= 1024;
+    const isMobileDevice = isMobileUa || isCoarseTouch;
     const devMemGb = Number(navigator.deviceMemory || 0);
-    const defaultThreadCap = (isMobileUa || (devMemGb > 0 && devMemGb <= 2)) ? 2 : ((devMemGb > 0 && devMemGb <= 4) ? 3 : 6);
+    const defaultThreadCap = isMobileDevice ? 1 : ((devMemGb > 0 && devMemGb <= 2) ? 2 : ((devMemGb > 0 && devMemGb <= 4) ? 3 : 6));
     let selectedThreads = Math.max(1, Math.min(defaultThreadCap, maxHwThreads > 2 ? maxHwThreads - 1 : maxHwThreads));
     const threadsSliderEl = document.getElementById("threadsSlider");
     const threadsSliderValEl = document.getElementById("threadsSliderVal");
@@ -2027,7 +2030,7 @@
 
     const logBox = document.getElementById("logBox");
     function addLog(color, tag, text) {
-      if (!logBox) return;
+      if (!logBox || document.hidden || logBox.offsetParent === null) return;
       const el = document.createElement("div");
       const ts = new Date().toLocaleTimeString([], { hour12: false });
       el.innerHTML = `<span style="color:var(--subtle)">${ts}</span> <strong style="color:${color}">[${escapeHtml(tag)}]</strong> ${escapeHtml(text)}`;
@@ -2042,10 +2045,22 @@
       return `${dim}:${sliceKey}:${cx},${cz}`;
     }
 
+    let sharedTileBakeImgData = null;
+
     function bakeTileV2Canvas(tile) {
-      const { dim, sliceKey, cx, cz, rgba, heights, meta, canvas: off } = tile;
+      let off = tile.canvas;
+      if (!off) {
+        off = document.createElement("canvas");
+        off.width = 16;
+        off.height = 16;
+        tile.canvas = off;
+      }
+      const { dim, sliceKey, cx, cz, rgba, heights, meta } = tile;
       const octx = off.getContext("2d");
-      const img = octx.createImageData(16, 16);
+      if (!sharedTileBakeImgData) {
+        sharedTileBakeImgData = octx.createImageData(16, 16);
+      }
+      const img = sharedTileBakeImgData;
       const px = img.data;
 
       const tW = tileCacheV2.get(tileV2Key(dim, sliceKey, cx - 1, cz));
@@ -2159,6 +2174,7 @@
       }
 
       octx.putImageData(img, 0, 0);
+      tile.dirty = false;
     }
 
     function ingestTileV2Buffer(cx, cz, arrayBuf, dim = 0, sliceY = null, flags = 0) {
@@ -2180,24 +2196,32 @@
       const biomes = raw.slice(1536, 1792);
       const meta = raw.slice(1792, 2048);
 
-      const off = existing ? existing.canvas : document.createElement("canvas");
-      off.width = 16;
-      off.height = 16;
-
-      const tile = { dim: d, sliceKey, cx, cz, rgba, heights, biomes, meta, flags: flags >>> 0, canvas: off };
+      // Lazily defer canvas creation & neighbor edge baking until the tile is actually visible
+      // in drawRadar(), preventing synchronous 5x ImageData/putImageData stalls on mobile!
+      const tile = {
+        dim: d,
+        sliceKey,
+        cx,
+        cz,
+        rgba,
+        heights,
+        biomes,
+        meta,
+        flags: flags >>> 0,
+        canvas: existing ? existing.canvas : null,
+        dirty: true,
+      };
       tileCacheV2.set(key, tile);
-      bakeTileV2Canvas(tile);
 
-      // Re-bake adjacent tiles' edge pixels so chunk seams disappear completely!
-      const neighbors = [
-        tileCacheV2.get(tileV2Key(d, sliceKey, cx - 1, cz)),
-        tileCacheV2.get(tileV2Key(d, sliceKey, cx + 1, cz)),
-        tileCacheV2.get(tileV2Key(d, sliceKey, cx, cz - 1)),
-        tileCacheV2.get(tileV2Key(d, sliceKey, cx, cz + 1)),
-      ];
-      for (const nb of neighbors) {
-        if (nb) bakeTileV2Canvas(nb);
-      }
+      // Flag adjacent tiles dirty so their border hillshading updates seamlessly when drawn
+      const nW = tileCacheV2.get(tileV2Key(d, sliceKey, cx - 1, cz));
+      if (nW) nW.dirty = true;
+      const nE = tileCacheV2.get(tileV2Key(d, sliceKey, cx + 1, cz));
+      if (nE) nE.dirty = true;
+      const nN = tileCacheV2.get(tileV2Key(d, sliceKey, cx, cz - 1));
+      if (nN) nN.dirty = true;
+      const nS = tileCacheV2.get(tileV2Key(d, sliceKey, cx, cz + 1));
+      if (nS) nS.dirty = true;
 
       if (sliceKey === "S") {
         const bKey = `${d}:${cx},${cz}`;
@@ -2651,14 +2675,43 @@
     const canvas = document.getElementById("radarCanvas");
     const ctx = canvas.getContext("2d");
     let rafPending = false;
+    let passiveDrawTimer = null;
+    let fogAnimTimer = null;
+    let lastDrawRadarMs = 0;
+    let lastChunkBuiltPerfMs = 0;
 
     function scheduleDrawRadar() {
+      if (document.hidden) return;
+      if (passiveDrawTimer) {
+        clearTimeout(passiveDrawTimer);
+        passiveDrawTimer = null;
+      }
       if (rafPending) return;
       rafPending = true;
       requestAnimationFrame(() => {
         rafPending = false;
-        drawRadar();
+        if (!document.hidden) drawRadar();
       });
+    }
+
+    /** Coalesces background chunk/telemetry redraws on mobile (~11 fps) while leaving touch pan/zoom at 60 fps. */
+    function schedulePassiveDrawRadar() {
+      if (document.hidden) return;
+      if (!isMobileDevice) {
+        scheduleDrawRadar();
+        return;
+      }
+      if (rafPending || passiveDrawTimer) return;
+      const elapsed = performance.now() - lastDrawRadarMs;
+      const minGap = 90;
+      if (elapsed >= minGap) {
+        scheduleDrawRadar();
+      } else {
+        passiveDrawTimer = setTimeout(() => {
+          passiveDrawTimer = null;
+          scheduleDrawRadar();
+        }, Math.max(16, Math.round(minGap - elapsed)));
+      }
     }
 
     function fallbackColorForChunk(info) {
@@ -2694,7 +2747,10 @@
     }
 
     function drawRadar() {
-      const dpr = window.devicePixelRatio || 1;
+      if (document.hidden) return;
+      lastDrawRadarMs = performance.now();
+      const rawDpr = window.devicePixelRatio || 1;
+      const dpr = isMobileDevice ? Math.min(rawDpr, 1.5) : Math.min(rawDpr, 2);
       const rect = canvas.getBoundingClientRect();
       if (rect.width < 10 || rect.height < 10) return;
       if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
@@ -2730,6 +2786,21 @@
       const sliceKey = activeSliceKey();
 
       let missingVisible = 0;
+      let bakesThisFrame = 0;
+      const maxBakesPerFrame = isMobileDevice ? 6 : 24;
+      let moreDirtyVisible = false;
+      const ensureBakedCanvas = (tile) => {
+        if (!tile) return null;
+        if (tile.dirty || !tile.canvas) {
+          if (bakesThisFrame < maxBakesPerFrame) {
+            bakeTileV2Canvas(tile);
+            bakesThisFrame++;
+          } else {
+            moreDirtyVisible = true;
+          }
+        }
+        return tile.canvas;
+      };
       for (let cz = minCz; cz <= maxCz; cz++) {
         for (let cx = minCx; cx <= maxCx; cx++) {
           const [sx, sy] = worldToScreen(cx * 16, cz * 16, rect.width, rect.height);
@@ -2741,16 +2812,28 @@
           const v2Tile = tileCacheV2.get(tileV2Key(activeDim, sliceKey, cx, cz));
           const bKey = `${activeDim}:${cx},${cz}`;
           if (v2Tile) {
-            ctx.drawImage(v2Tile.canvas, drawX, drawY, drawW, drawH);
+            const tileCanvas = ensureBakedCanvas(v2Tile);
+            if (tileCanvas) {
+              ctx.drawImage(tileCanvas, drawX, drawY, drawW, drawH);
+            } else {
+              const summary = builtChunks.get(bKey);
+              if (summary) {
+                ctx.fillStyle = fallbackColorForChunk(summary);
+                ctx.fillRect(drawX, drawY, drawW, drawH);
+              }
+            }
           } else {
             // While a Y-slice or Explorer tile streams in, fall back gently to surface tile if present (zero blocky squares!)
             const surfV2 = sliceKey !== "S" ? tileCacheV2.get(tileV2Key(activeDim, "S", cx, cz)) : null;
             const legacyTile = tileCache.get(bKey);
             if (surfV2) {
-              ctx.save();
-              ctx.globalAlpha = 0.35;
-              ctx.drawImage(surfV2.canvas, drawX, drawY, drawW, drawH);
-              ctx.restore();
+              const surfCanvas = ensureBakedCanvas(surfV2);
+              if (surfCanvas) {
+                ctx.save();
+                ctx.globalAlpha = 0.35;
+                ctx.drawImage(surfCanvas, drawX, drawY, drawW, drawH);
+                ctx.restore();
+              }
               missingVisible++;
             } else if (legacyTile) {
               ctx.drawImage(legacyTile.canvas, drawX, drawY, drawW, drawH);
@@ -2800,7 +2883,8 @@
           originX,
           originY,
           dim: activeDim,
-          maskKey: `${worldId}:${simLoadedChunkKeys.size}:${activeSimCx},${activeSimCz}:${serverVisitedChunks.size}`,
+          maskKey: `${worldId}:${simLoadedChunkKeys.size}:${activeSimCx},${activeSimCz}:${pCx},${pCz}:${serverVisitedChunks.size}`,
+          maskThrottleMs: isMobileDevice ? 400 : 120,
           isDayPaper,
           opacity: 0.48,
           interacting: isDraggingMap || activeMapPointers.size >= 2,
@@ -3286,8 +3370,22 @@
       ctx.fillText(`${scaleBlocks}m`, bx0 + 3, by0 - 8);
       ctx.restore();
 
-      if (fogDrawn && MauveUI.isFogAnimated() && !document.hidden && canvas.offsetParent !== null) {
+      if (moreDirtyVisible && !document.hidden) {
         scheduleDrawRadar();
+      } else if (fogDrawn && MauveUI.isFogAnimated() && !document.hidden && canvas.offsetParent !== null) {
+        if (isMobileDevice) {
+          // On phones, avoid spinning a continuous fog RAF loop while terrain is actively streaming,
+          // and cap gentle fog drift to ~18 fps so touch scrolling stays smooth and cool.
+          const activelyGenerating = (performance.now() - lastChunkBuiltPerfMs) < 1500;
+          if (!activelyGenerating && !fogAnimTimer) {
+            fogAnimTimer = setTimeout(() => {
+              fogAnimTimer = null;
+              scheduleDrawRadar();
+            }, 55);
+          }
+        } else {
+          scheduleDrawRadar();
+        }
       }
     }
 
@@ -3956,8 +4054,11 @@
     syncStructureControlsUi();
     syncMobControlsUi();
 
+    let lastPinStripHtml = "";
     function renderPinStrip() {
+      if (document.hidden) return;
       const strip = document.getElementById("pinStrip");
+      if (!strip) return;
       const ref = playerPos || worldSpawnPos;
       const chips = [];
 
@@ -4007,7 +4108,10 @@
         );
       }
 
-      strip.innerHTML = chips.join("");
+      const html = chips.join("");
+      if (html === lastPinStripHtml) return;
+      lastPinStripHtml = html;
+      strip.innerHTML = html;
       strip.querySelectorAll("[data-pan]").forEach((el) => {
         const activate = (e) => {
           if (e.target && e.target.getAttribute && e.target.getAttribute("data-reset-sim")) {
@@ -4179,8 +4283,10 @@
       return "#10b981";
     }
 
+    let lastHotbarHtml = "";
     function renderHotbar() {
       const strip = document.getElementById("hotbarStrip");
+      if (!strip) return;
       const slots = (playerState && Array.isArray(playerState.hotbar) && playerState.hotbar.length === 9)
         ? playerState.hotbar
         : Array.from({ length: 9 }, (_, i) => ({ slot: i, selected: i === 0, empty: true }));
@@ -4221,6 +4327,8 @@
       }
       html += `</div>`;
 
+      if (html === lastHotbarHtml) return;
+      lastHotbarHtml = html;
       strip.innerHTML = html;
 
       strip.querySelectorAll("[data-hb-slot]").forEach((el) => {
@@ -4350,19 +4458,30 @@
       );
     }
 
+    let lastVitalsSig = "";
     function renderHeldInspector(force = false) {
-      // Update vitals first
+      if (document.hidden && !force) return;
+      if (activeRightTab !== "inspector" && !force) return;
+      // Update vitals first (memoized so 5Hz telemetry never thrashes DOM text)
       if (playerState) {
         const maxHp = Number(playerState.max_health) > 0 ? Number(playerState.max_health) : 20;
         const maxHpFmt = Number.isInteger(maxHp) ? String(maxHp) : maxHp.toFixed(1);
-        document.getElementById("vitalHearts").innerHTML =
-          `HP <strong>${Number(playerState.health ?? 20).toFixed(1)}</strong> / ${maxHpFmt}`;
-        document.getElementById("vitalFood").innerHTML =
-          `Food <strong>${playerState.food ?? 20}</strong> <span style="color:var(--muted);">(sat ${Number(playerState.saturation ?? 5).toFixed(1)})</span>`;
-        document.getElementById("vitalXp").innerHTML =
-          `XP <strong>Lv ${playerState.xp_level ?? 0}</strong>`;
-        document.getElementById("vitalHeading").textContent =
-          `Facing ${cardinalFromYaw(playerYaw)}`;
+        const hpTxt = Number(playerState.health ?? 20).toFixed(1);
+        const foodTxt = String(playerState.food ?? 20);
+        const satTxt = Number(playerState.saturation ?? 5).toFixed(1);
+        const xpTxt = String(playerState.xp_level ?? 0);
+        const headingTxt = `Facing ${cardinalFromYaw(playerYaw)}`;
+        const vitSig = `${hpTxt}/${maxHpFmt}|${foodTxt}|${satTxt}|${xpTxt}|${headingTxt}`;
+        if (force || vitSig !== lastVitalsSig) {
+          lastVitalsSig = vitSig;
+          document.getElementById("vitalHearts").innerHTML =
+            `HP <strong>${hpTxt}</strong> / ${maxHpFmt}`;
+          document.getElementById("vitalFood").innerHTML =
+            `Food <strong>${foodTxt}</strong> <span style="color:var(--muted);">(sat ${satTxt})</span>`;
+          document.getElementById("vitalXp").innerHTML =
+            `XP <strong>Lv ${xpTxt}</strong>`;
+          document.getElementById("vitalHeading").textContent = headingTxt;
+        }
       }
 
       renderHotbar();
@@ -4724,6 +4843,7 @@
       document.getElementById("tabBtnInspector").classList.toggle("active", !isChests);
       document.getElementById("paneChestSearch").style.display = isChests ? "block" : "none";
       document.getElementById("paneItemInspector").style.display = isChests ? "none" : "block";
+      if (!isChests) renderHeldInspector(true);
     }
     document.getElementById("tabBtnChests").onclick = () => switchRightTab("chests");
     document.getElementById("tabBtnInspector").onclick = () => switchRightTab("inspector");
@@ -5145,10 +5265,11 @@
     // Multi-Core WASM Pool Visualizer & Supervisor Bridge
     // =========================================================================
     function renderThreadPool(threads, queueDepth) {
+      if (document.hidden) return;
       const ql = document.getElementById("queueLabel");
       if (ql) ql.textContent = `Priority Queue: ${queueDepth} pending`;
       const grid = document.getElementById("threadGrid");
-      if (!grid) return;
+      if (!grid || grid.offsetParent === null) return;
       if (grid.children.length !== threads.length) {
         grid.innerHTML = "";
         for (const t of threads) {
@@ -5202,7 +5323,7 @@
       syncInGameMapLockUi();
       renderHeldInspector(false);
       renderPinStrip();
-      scheduleDrawRadar();
+      schedulePassiveDrawRadar();
     }
 
     const uploadedSimChunkAt = new Map();
@@ -5397,6 +5518,8 @@
           wasmVersion: data.wasm_v || "",
           worldgenVersion: data.worldgen_v || "",
           worldgenUrl: data.worldgen_url || "/mauve-worldgen.bin",
+          isMobile: isMobileDevice,
+          hidden: Boolean(document.hidden),
         });
 
         if (pairAuthPending) {
@@ -5459,7 +5582,7 @@
           }
         }
         updateMapOverlayStatus();
-        scheduleDrawRadar();
+        schedulePassiveDrawRadar();
         if (requestedMapKeys.size === 0 && !mapTileWaveTimer) {
           mapTileWaveTimer = setTimeout(() => {
             mapTileWaveTimer = null;
@@ -5576,6 +5699,7 @@
         requestChestSearch(true);
       } else if (m.type === "CHUNK_BUILT") {
         localChunkCount++;
+        lastChunkBuiltPerfMs = performance.now();
         if (m.chunksPerSec > peakChunksPerSec) peakChunksPerSec = m.chunksPerSec;
         const cdim = typeof m.dim === "number" ? (m.dim | 0) : activeDim;
         const ckey = `${cdim}:${m.cx},${m.cz}`;
@@ -5591,18 +5715,20 @@
         } else if (m.tileBuf) {
           ingestTileBuffer(m.cx, m.cz, m.tileBuf, cdim);
         }
-        const kc = document.getElementById("kpiChunks");
-        if (kc) kc.textContent = String(localChunkCount);
-        const kl = document.getElementById("kpiLatency");
-        if (kl) kl.textContent = `${m.genMs} ms`;
-        const kt = document.getElementById("kpiThroughput");
-        if (kt) kt.textContent = `Pool Rate: ${m.chunksPerSec} ch/s (Peak ${peakChunksPerSec})`;
+        if (!document.hidden) {
+          const kc = document.getElementById("kpiChunks");
+          if (kc) kc.textContent = String(localChunkCount);
+          const kl = document.getElementById("kpiLatency");
+          if (kl) kl.textContent = `${m.genMs} ms`;
+          const kt = document.getElementById("kpiThroughput");
+          if (kt) kt.textContent = `Pool Rate: ${m.chunksPerSec} ch/s (Peak ${peakChunksPerSec})`;
+        }
         addLog(
           "#38bdf8",
           `T#${m.workerId}`,
           `Chunk (${m.cx}, ${m.cz}) [dim=${cdim}, avgY=${m.avgY}, maxY=${m.maxY}, ${(m.bytes / 1024).toFixed(1)} KB] in ${m.genMs} ms`
         );
-        scheduleDrawRadar();
+        schedulePassiveDrawRadar();
       } else if (m.type === "WORKER_ERROR") {
         addLog("#f59e0b", `T#${m.workerId ?? "?"}`, `Worker error (${m.error || "crash"}) — respawning compute thread...`);
       } else if (m.type === "WASM_ERROR") {
@@ -5647,7 +5773,7 @@
           updateBadge(true, false, undefined, true);
           const kpiPosEl = document.getElementById("kpiPos");
           if (kpiPosEl) kpiPosEl.textContent = `X:${Math.round(d.x)} Y:${Math.round(d.y || 64)} Z:${Math.round(d.z)}`;
-          scheduleDrawRadar();
+          schedulePassiveDrawRadar();
         }
       } else if (m.type === "PLAYER_FAST_SYNC") {
         updateBadge(!!m.data.mc_online, false, undefined, m.data.unlocked);
@@ -6219,14 +6345,45 @@
       } catch (_) {}
     }
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") {
+      const hidden = Boolean(document.hidden);
+      if (typeof supervisor !== "undefined") {
+        supervisor.postMessage({ type: "SET_VISIBILITY", hidden });
+      }
+      if (!hidden) {
         if (isActiveOwnerTab && !tabPaused && !pairAuthPending) {
           requestScreenWakeLock();
           ensureBackgroundAntiThrottle();
           supervisor.postMessage({ type: "NUDGE_RECONNECT" });
         }
+        renderPinStrip();
+        renderHeldInspector(false);
+        scheduleDrawRadar();
       }
     });
+
+    // Notify worker during active touch/scroll/drag on mobile so non-urgent outer terrain yields smoothly
+    let mobileInteractActive = false;
+    let mobileInteractTimer = null;
+    function markMobileInteraction() {
+      if (!isMobileDevice || typeof supervisor === "undefined") return;
+      if (!mobileInteractActive) {
+        mobileInteractActive = true;
+        supervisor.postMessage({ type: "SET_INTERACTING", interacting: true });
+      }
+      if (mobileInteractTimer) clearTimeout(mobileInteractTimer);
+      mobileInteractTimer = setTimeout(() => {
+        mobileInteractTimer = null;
+        if (mobileInteractActive) {
+          mobileInteractActive = false;
+          supervisor.postMessage({ type: "SET_INTERACTING", interacting: false });
+        }
+      }, 240);
+    }
+    if (isMobileDevice) {
+      window.addEventListener("touchstart", markMobileInteraction, { passive: true });
+      window.addEventListener("touchmove", markMobileInteraction, { passive: true });
+      window.addEventListener("scroll", markMobileInteraction, { passive: true });
+    }
     window.addEventListener("online", () => {
       if (isActiveOwnerTab && !tabPaused && !pairAuthPending) {
         supervisor.postMessage({ type: "NUDGE_RECONNECT" });
@@ -6393,6 +6550,8 @@
         pairCode,
         workerToken,
         threads: selectedThreads,
+        isMobile: isMobileDevice,
+        hidden: Boolean(document.hidden),
       });
       scheduleDrawRadar();
     }

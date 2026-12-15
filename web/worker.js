@@ -151,17 +151,17 @@ function extractChunkSummary(wasm, upload, dim) {
     if (y > maxY) maxY = y;
   }
   const avgY = Math.round(sumY / 256);
-  let tile512 = null;
-  if (typeof wasm.wasm_minimap_tile_ptr === "function") {
-    const tPtr = wasm.wasm_minimap_tile_ptr() >>> 0;
-    tile512 = new Uint8Array(wasm.memory.buffer, tPtr, 512).slice();
-  }
   let tileV2 = null;
   let mapFlags = 0;
   if (typeof wasm.wasm_map_tile_v2_ptr === "function") {
     const v2Ptr = wasm.wasm_map_tile_v2_ptr() >>> 0;
     tileV2 = new Uint8Array(wasm.memory.buffer, v2Ptr, 2048).slice();
     mapFlags = typeof wasm.wasm_map_tile_v2_flags === "function" ? (wasm.wasm_map_tile_v2_flags() >>> 0) : 0;
+  }
+  let tile512 = null;
+  if (!tileV2 && typeof wasm.wasm_minimap_tile_ptr === "function") {
+    const tPtr = wasm.wasm_minimap_tile_ptr() >>> 0;
+    tile512 = new Uint8Array(wasm.memory.buffer, tPtr, 512).slice();
   }
   const hash = (typeof wasm.wasm_last_checksum === "function" ? (wasm.wasm_last_checksum() >>> 0) : 0)
     .toString(16)
@@ -239,7 +239,9 @@ if (isComputeThread) {
         ensureWasmConfig(sLo, sHi, m.levelTypeCode | 0, m.generateStructures !== false);
         const sliceArg = m.sliceY == null ? -2147483648 : (m.sliceY | 0);
         if (typeof wasm.wasm_render_map_tile === "function") {
+          const t0 = performance.now();
           const ptr = wasm.wasm_render_map_tile(sLo, sHi, m.dim | 0, m.cx | 0, m.cz | 0, sliceArg) >>> 0;
+          const genMs = Math.max(1, performance.now() - t0);
           const flags = typeof wasm.wasm_map_tile_v2_flags === "function" ? (wasm.wasm_map_tile_v2_flags() >>> 0) : 0;
           let structures = null;
           if ((flags & 1) !== 0 && typeof wasm.wasm_chunk_structures_json === "function" && typeof wasm.wasm_query_out_ptr === "function") {
@@ -264,6 +266,7 @@ if (isComputeThread) {
               sliceY: m.sliceY == null ? null : (m.sliceY | 0),
               flags,
               structures,
+              genMs,
               tileV2Buf: tileV2.buffer,
             },
             [tileV2.buffer]
@@ -418,11 +421,91 @@ if (isComputeThread) {
 
   const hwThreads = Math.max(1, Math.min(16, navigator.hardwareConcurrency || 4));
   const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+  let isMobile = isMobileUa;
+  let pageHidden = false;
+  let userInteracting = false;
+  let inlineCooldownUntil = 0;
+  let cooldownTimer = null;
+  let cooldownWakeAt = 0;
+  let lastStatsEmitMs = 0;
   const deviceMemGb = Number(navigator.deviceMemory || 0);
-  const defaultCap = (isMobileUa || (deviceMemGb > 0 && deviceMemGb <= 2))
-    ? 2
-    : ((deviceMemGb > 0 && deviceMemGb <= 4) ? 3 : 6);
+  const defaultCap = isMobileUa
+    ? 1
+    : ((deviceMemGb > 0 && deviceMemGb <= 2) ? 2 : ((deviceMemGb > 0 && deviceMemGb <= 4) ? 3 : 6));
   let targetThreads = Math.max(1, Math.min(defaultCap, hwThreads > 2 ? hwThreads - 1 : hwThreads));
+
+  /**
+   * Adaptive mobile duty-cycle cooldown between WASM chunk jobs so phones never pin a prime CPU
+   * core at 100% continuous SIMD / thermal throttle — even at 1 thread — while desktop stays at 0ms.
+   */
+  function computeMobileCooldownMs(genMs, urgent, isMapTile) {
+    if (!isMobile) return 0;
+    const ms = Math.max(8, Number(genMs) || 35);
+    if (userInteracting) {
+      return urgent ? Math.max(90, Math.min(220, Math.round(ms * 0.8))) : 320;
+    }
+    if (urgent) {
+      const ratio = pageHidden ? 0.35 : 0.25;
+      return Math.max(18, Math.min(80, Math.round(ms * ratio)));
+    }
+    if (isMapTile) {
+      const ratio = targetThreads <= 1 ? 0.9 : 0.45;
+      return Math.max(32, Math.min(180, Math.round(ms * ratio)));
+    }
+    if (targetThreads <= 1) {
+      const ratio = pageHidden ? 1.45 : 1.15;
+      return Math.max(55, Math.min(260, Math.round(ms * ratio)));
+    }
+    const ratio = pageHidden ? 0.85 : 0.45;
+    return Math.max(28, Math.min(130, Math.round(ms * ratio)));
+  }
+
+  function scheduleCooldownWake(delayMs) {
+    if (delayMs <= 0) return;
+    const clamped = Math.max(12, Math.round(delayMs));
+    const targetAt = performance.now() + clamped;
+    if (cooldownTimer !== null && targetAt >= cooldownWakeAt - 8) return;
+    if (cooldownTimer !== null) clearTimeout(cooldownTimer);
+    cooldownWakeAt = targetAt;
+    cooldownTimer = setTimeout(() => {
+      cooldownTimer = null;
+      cooldownWakeAt = 0;
+      drain();
+    }, clamped);
+  }
+
+  function isWithinCircularRadius(dx, dz, radius) {
+    if (radius < 0) return false;
+    return (dx * dx + dz * dz) <= (radius * radius + radius);
+  }
+
+  function chunkLookPriorityScore(dx, dz, dirX, dirZ) {
+    const distSq = dx * dx + dz * dz;
+    if (distSq === 0) return 0;
+    const dirLenSq = dirX * dirX + dirZ * dirZ;
+    const hasDir = dirLenSq > 0.01;
+    const dist = Math.sqrt(distSq);
+    let cos = 0;
+    if (hasDir) {
+      const invLen = Math.abs(dirLenSq - 1.0) > 1e-3 ? (1.0 / Math.sqrt(dirLenSq)) : 1.0;
+      cos = (dx * dirX + dz * dirZ) * invLen / dist;
+      if (cos > 1.0) cos = 1.0;
+      else if (cos < -1.0) cos = -1.0;
+    }
+    if (distSq <= 8) {
+      return Math.round(dist * 100 + (hasDir ? (1.0 - cos) * 20 : 0));
+    }
+    if (!hasDir) {
+      return 10000 + Math.round(dist * 100);
+    }
+    if (cos >= 0.42) {
+      return 10000 + Math.round(dist * (100 + 55 * (1.0 - cos)));
+    }
+    if (cos >= 0.0) {
+      return 25000 + Math.round(dist * (100 + 45 * (1.0 - cos)));
+    }
+    return 40000 + Math.round(dist * (100 + 30 * (1.0 - cos)));
+  }
   let seedReady = false;
   let seedLo = 0;
   let seedHi = 0;
@@ -463,7 +546,12 @@ if (isComputeThread) {
     return +(recentTimestamps.length / span).toFixed(1);
   }
 
-  function emitStats() {
+  function emitStats(force = false) {
+    if (pageHidden && isMobile && !force) return;
+    const now = performance.now();
+    const minGap = isMobile ? 900 : 250;
+    if (!force && (now - lastStatsEmitMs) < minGap) return;
+    lastStatsEmitMs = now;
     const cps = computeChunksPerSec();
     const activeWorkers = pool.filter((s) => s && s.ready).length || (inlineWasm ? 1 : 0);
     self.postMessage({
@@ -479,6 +567,7 @@ if (isComputeThread) {
 
   function emitThreadSnapshotNow() {
     snapshotTimer = null;
+    if (pageHidden && isMobile) return;
     const threads = pool.length > 0
       ? pool.filter(Boolean).map((s) => ({
           id: s.id,
@@ -502,8 +591,9 @@ if (isComputeThread) {
   }
 
   function scheduleThreadSnapshot() {
+    if (pageHidden && isMobile) return;
     if (snapshotTimer !== null) return;
-    snapshotTimer = setTimeout(emitThreadSnapshotNow, 65);
+    snapshotTimer = setTimeout(emitThreadSnapshotNow, isMobile ? 250 : 65);
   }
 
   function sectorOwner(cx, cz) {
@@ -638,7 +728,7 @@ if (isComputeThread) {
     const myEpoch = bootEpoch;
     const vParam = wasmVersion ? `&v=${encodeURIComponent(wasmVersion)}` : "";
     const w = new Worker(`/worker.js?role=compute&id=${idx}${vParam}`);
-    const slot = { id: idx, worker: w, ready: false, busy: false, curKey: null, curChunk: null, curReqId: null, curEpoch: 0, curJob: null, chunksDone: 0, lastMs: 0 };
+    const slot = { id: idx, worker: w, ready: false, busy: false, cooldownUntil: 0, curKey: null, curChunk: null, curReqId: null, curEpoch: 0, curJob: null, chunksDone: 0, lastMs: 0 };
     pool[idx] = slot;
     if (!sectorQueues[idx]) sectorQueues[idx] = [];
     if (!mapSectorQueues[idx]) mapSectorQueues[idx] = [];
@@ -687,6 +777,8 @@ if (isComputeThread) {
         } else if (m.type === "MAP_TILE_DONE") {
           const { prevJob } = clearSlotBusy(slot, m.reqId, slot.curEpoch);
           if (prevJob && prevJob.mqk) mapTileQueuedKeys.delete(prevJob.mqk);
+          const mapCool = computeMobileCooldownMs(m.genMs || 25, false, true);
+          if (mapCool > 0) slot.cooldownUntil = performance.now() + mapCool;
           if (m.tileV2Buf) {
             self.postMessage(
               {
@@ -726,10 +818,13 @@ if (isComputeThread) {
             reject(new Error(m.error || "INIT_ERROR"));
           }
         } else if (m.type === "DONE") {
-          clearSlotBusy(slot, m.reqId, m.sessionEpoch);
+          const { prevJob } = clearSlotBusy(slot, m.reqId, m.sessionEpoch);
           slot.chunksDone++;
-          slot.lastMs = Number((m.genUs / 1000).toFixed(1));
+          const genMs = m.genUs / 1000;
+          slot.lastMs = Number(genMs.toFixed(1));
           slotRespawnCounts.delete(idx);
+          const cool = computeMobileCooldownMs(genMs, Boolean(prevJob?.urgent), false);
+          if (cool > 0) slot.cooldownUntil = performance.now() + cool;
           if (m.sessionEpoch === sessionEpoch) {
             handleChunkReady(m.buf, m.genUs, m);
           }
@@ -1095,6 +1190,7 @@ if (isComputeThread) {
           const idx = sq.findIndex((j) => j.qk === qk);
           if (idx >= 0) {
             const [job] = sq.splice(idx, 1);
+            job.urgent = true;
             urgentQueue.unshift(job);
             drain();
             return;
@@ -1124,7 +1220,7 @@ if (isComputeThread) {
       }
     }
     queuedKeys.add(qk);
-    const job = { isAudit: false, cx: cx | 0, cz: cz | 0, dim: dim | 0, qk };
+    const job = { isAudit: false, urgent: Boolean(urgent), cx: cx | 0, cz: cz | 0, dim: dim | 0, qk };
     if (urgent) {
       urgentQueue.push(job);
     } else {
@@ -1136,28 +1232,31 @@ if (isComputeThread) {
   }
 
   function jobPriorityScore(job) {
-    if (!playerFocus || !job) return 1000;
-    if (job.dim !== playerFocus.dim) return 9000;
+    if (!playerFocus || !job) return 10000;
+    if (job.dim !== playerFocus.dim) return 90000;
     const dx = job.cx - playerFocus.cx;
     const dz = job.cz - playerFocus.cz;
-    const dist = Math.max(Math.abs(dx), Math.abs(dz));
+    const distSq = dx * dx + dz * dz;
     const sim = playerFocus.sim || 4;
-    if (dist <= 2) return dist * 10;
     const dirX = playerFocus.dx || 0;
     const dirZ = playerFocus.dz || 0;
-    if (dirX !== 0 || dirZ !== 0) {
+    const lookScore = chunkLookPriorityScore(dx, dz, dirX, dirZ);
+    // Tier 0: Immediate 5x5 terrain around player ALWAYS builds first!
+    if (distSq <= 8) return lookScore;
+    // Fast-flight forward corridor boost during rapid movement
+    if (playerFocus.fast && (dirX * dirX + dirZ * dirZ) > 0.01) {
+      const cheb = Math.max(Math.abs(dx), Math.abs(dz));
       const dot = dx * dirX + dz * dirZ;
       if (dot > 0.25) {
         const perp = Math.abs(dx * (-dirZ) + dz * dirX);
-        if (perp <= 2.3 && dist <= sim + 3) {
-          return 100 + dist * 20 + Math.round(perp * 15);
+        if (perp <= 2.3 && cheb <= sim + 3) {
+          return 400 + cheb * 20 + Math.round(perp * 15);
         }
-      } else if (playerFocus.fast && dot < -0.35) {
-        return 2500 + dist * 50;
+      } else if (dot < -0.35) {
+        return 60000 + lookScore;
       }
     }
-    if (dist <= sim + 1) return 500 + dist * 30;
-    return 2000 + dist * 50;
+    return lookScore;
   }
 
   function applyPlayerFocus(msg) {
@@ -1168,49 +1267,49 @@ if (isComputeThread) {
       dx: Number(msg.dx) || 0,
       dz: Number(msg.dz) || 0,
       sim: Math.max(2, msg.sim | 0 || 4),
-      outer: Math.max(8, msg.outer | 0 || 24),
+      outer: Math.max(4, msg.outer | 0 || 12),
       fast: msg.fast === true,
     };
     const dropped = [];
     const maxSim = playerFocus.sim + 1;
-    const hasDir = playerFocus.dx !== 0 || playerFocus.dz !== 0;
-    // Never drop still-visible chunks from urgentQueue: demote chunks that left the active sim bubble
-    // (but remain inside outer render distance) to sectorQueues so forward flight chunks & the 5x5
-    // ENTITY_TICKING core always build first while every visible chunk still renders!
+    const outerPruneR = playerFocus.outer + 1;
+    const hasDir = (playerFocus.dx * playerFocus.dx + playerFocus.dz * playerFocus.dz) > 0.01;
+    // Never drop still-visible circular chunks from urgentQueue: demote chunks that left the active sim bubble
+    // (but remain inside circular outer render distance) to sectorQueues so immediate terrain & forward view
+    // always build first while every visible circular chunk still renders!
     for (let i = urgentQueue.length - 1; i >= 0; i--) {
       const j = urgentQueue[i];
-      const dist = j.dim === playerFocus.dim
-        ? Math.max(Math.abs(j.cx - playerFocus.cx), Math.abs(j.cz - playerFocus.cz))
-        : 999999;
-      if (dist > playerFocus.outer) {
+      const dx = j.cx - playerFocus.cx;
+      const dz = j.cz - playerFocus.cz;
+      const inOuterCircle = j.dim === playerFocus.dim && isWithinCircularRadius(dx, dz, outerPruneR);
+      if (!inOuterCircle) {
         urgentQueue.splice(i, 1);
         queuedKeys.delete(j.qk);
         dropped.push([j.dim, j.cx, j.cz]);
         continue;
       }
-      const dx = j.cx - playerFocus.cx;
-      const dz = j.cz - playerFocus.cz;
-      const dot = hasDir && j.dim === playerFocus.dim ? (dx * playerFocus.dx + dz * playerFocus.dz) : 0;
-      const perp = hasDir && j.dim === playerFocus.dim ? Math.abs(dx * (-playerFocus.dz) + dz * playerFocus.dx) : 999;
+      const dist = Math.max(Math.abs(dx), Math.abs(dz));
+      const dot = hasDir ? (dx * playerFocus.dx + dz * playerFocus.dz) : 0;
+      const perp = hasDir ? Math.abs(dx * (-playerFocus.dz) + dz * playerFocus.dx) : 999;
       const inForwardCone = playerFocus.fast && hasDir && dot > 0.25 && perp <= 2.3 && dist <= playerFocus.sim + 2;
-      const behind = playerFocus.fast && hasDir && dist > 2 && j.dim === playerFocus.dim && dot < -0.35;
+      const behind = playerFocus.fast && hasDir && dist > 2 && dot < -0.35;
       if ((dist > maxSim && !inForwardCone) || behind) {
         urgentQueue.splice(i, 1);
+        j.urgent = false;
         const owner = sectorOwner(j.cx, j.cz);
         if (!sectorQueues[owner]) sectorQueues[owner] = [];
         sectorQueues[owner].push(j);
       }
     }
-    // Only prune sectorQueues jobs that are genuinely outside the player's visible outer radius
+    // Prune sectorQueues jobs outside the circular outer horizon
     for (let s = 0; s < sectorQueues.length; s++) {
       const sq = sectorQueues[s];
       if (!sq || !sq.length) continue;
       for (let i = sq.length - 1; i >= 0; i--) {
         const j = sq[i];
-        const dist = j.dim === playerFocus.dim
-          ? Math.max(Math.abs(j.cx - playerFocus.cx), Math.abs(j.cz - playerFocus.cz))
-          : 999999;
-        if (dist > playerFocus.outer) {
+        const inOuterCircle = j.dim === playerFocus.dim
+          && isWithinCircularRadius(j.cx - playerFocus.cx, j.cz - playerFocus.cz, playerFocus.outer);
+        if (!inOuterCircle) {
           sq.splice(i, 1);
           queuedKeys.delete(j.qk);
           dropped.push([j.dim, j.cx, j.cz]);
@@ -1232,6 +1331,34 @@ if (isComputeThread) {
       if (sc < bestScore) { bestScore = sc; bestIdx = i; }
     }
     return q.splice(bestIdx, 1)[0];
+  }
+
+  function popBestAcrossSectors(slotIdx) {
+    let bestQ = -1;
+    let bestIdx = -1;
+    let bestEff = Infinity;
+    for (let s = 0; s < sectorQueues.length; s++) {
+      const sq = sectorQueues[s];
+      if (!sq || !sq.length) continue;
+      const affBonus = (s === slotIdx) ? -150 : 0;
+      if (!playerFocus) {
+        const eff = affBonus;
+        if (eff < bestEff) { bestEff = eff; bestQ = s; bestIdx = 0; }
+        continue;
+      }
+      for (let i = 0; i < sq.length; i++) {
+        const eff = jobPriorityScore(sq[i]) + affBonus;
+        if (eff < bestEff) {
+          bestEff = eff;
+          bestQ = s;
+          bestIdx = i;
+        }
+      }
+    }
+    if (bestQ >= 0 && bestIdx >= 0) {
+      return sectorQueues[bestQ].splice(bestIdx, 1)[0];
+    }
+    return null;
   }
 
   let inGameLocked = false;
@@ -1289,19 +1416,19 @@ if (isComputeThread) {
       if (urgentQueue.length > 0) {
         return popBestFromQueue(urgentQueue);
       }
-      if (sectorQueues[slotIdx]?.length > 0) return popBestFromQueue(sectorQueues[slotIdx]);
-      let best = -1;
-      let bestLen = 0;
-      for (let j = 0; j < sectorQueues.length; j++) {
-        const l = sectorQueues[j]?.length || 0;
-        if (l > bestLen) { bestLen = l; best = j; }
+      // While the user is actively touch-dragging/scrolling on mobile, hold non-urgent outer chunks
+      // briefly so scrolling & pinch-zooming stay silky smooth.
+      if (isMobile && userInteracting) {
+        return null;
       }
-      if (best >= 0) return popBestFromQueue(sectorQueues[best]);
+      const sectorJob = popBestAcrossSectors(slotIdx);
+      if (sectorJob) return sectorJob;
       if (auditQueue.length > 0) return auditQueue.shift();
     }
     if (inGameLocked || (ws && ws.readyState === WebSocket.OPEN)) {
       return null;
     }
+    if (isMobile && userInteracting) return null;
     return nextMapJobFor(slotIdx);
   }
 
@@ -1336,6 +1463,11 @@ if (isComputeThread) {
 
     if (inlineWasm) {
       if (inlineBusy) return;
+      const nowInline = performance.now();
+      if (inlineCooldownUntil > nowInline) {
+        scheduleCooldownWake(inlineCooldownUntil - nowInline);
+        return;
+      }
       const mySessionEpoch = sessionEpoch;
       if (pendingVanillaSpawn) {
         pendingVanillaSpawn = false;
@@ -1418,8 +1550,12 @@ if (isComputeThread) {
           if (job.isMapTile) {
             mapTileQueuedKeys.delete(job.mqk);
             if (typeof inlineWasm.wasm_render_map_tile === "function") {
+              const tMap0 = performance.now();
               const sliceArg = job.sliceY == null ? -2147483648 : (job.sliceY | 0);
               const ptr = inlineWasm.wasm_render_map_tile(seedLo, seedHi, job.dim | 0, job.cx | 0, job.cz | 0, sliceArg) >>> 0;
+              const mapMs = Math.max(1, performance.now() - tMap0);
+              const mapCool = computeMobileCooldownMs(mapMs, false, true);
+              if (mapCool > 0) inlineCooldownUntil = performance.now() + mapCool;
               const flags = typeof inlineWasm.wasm_map_tile_v2_flags === "function" ? (inlineWasm.wasm_map_tile_v2_flags() >>> 0) : 0;
               let structures = null;
               if ((flags & 1) !== 0 && typeof inlineWasm.wasm_chunk_structures_json === "function" && typeof inlineWasm.wasm_query_out_ptr === "function") {
@@ -1451,7 +1587,10 @@ if (isComputeThread) {
           const t0 = performance.now();
           const ptr = inlineWasm.wasm_generate_mcpz_chunk_dim(seedLo, seedHi, job.cx, job.cz, 1, job.dim) >>> 0;
           const len = inlineWasm.wasm_last_len() >>> 0;
-          const genUs = Math.max(1, Math.round((performance.now() - t0) * 1000));
+          const genMsInline = Math.max(0.001, performance.now() - t0);
+          const genUs = Math.max(1, Math.round(genMsInline * 1000));
+          const coolInline = computeMobileCooldownMs(genMsInline, Boolean(job.urgent), false);
+          if (coolInline > 0) inlineCooldownUntil = performance.now() + coolInline;
           const upload = new Uint8Array(inlineWasm.memory.buffer, ptr, len).slice();
           if (mySessionEpoch === sessionEpoch) {
             queuedKeys.delete(job.qk);
@@ -1518,9 +1657,16 @@ if (isComputeThread) {
     }
 
     let dispatched = false;
+    let earliestCoolDelay = Infinity;
+    const nowPool = performance.now();
     for (let i = 0; i < pool.length; i++) {
       const slot = pool[i];
       if (!slot || !slot.ready || slot.busy) continue;
+      if (slot.cooldownUntil > nowPool) {
+        const rem = slot.cooldownUntil - nowPool;
+        if (rem < earliestCoolDelay) earliestCoolDelay = rem;
+        continue;
+      }
       if (!wsThrottled && pendingVanillaSpawn) {
         pendingVanillaSpawn = false;
         slot.busy = true;
@@ -1612,6 +1758,7 @@ if (isComputeThread) {
       });
     }
     if (dispatched) scheduleThreadSnapshot();
+    if (earliestCoolDelay < Infinity) scheduleCooldownWake(earliestCoolDelay);
   }
 
   function detachAndCloseWs(sock, code, reason) {
@@ -1823,6 +1970,8 @@ if (isComputeThread) {
     if (m.type === "START" || m.type === "RECONNECT") {
       manualStop = false;
       reconnectDelayMs = 250;
+      if (typeof m.isMobile === "boolean") isMobile = m.isMobile;
+      if (typeof m.hidden === "boolean") pageHidden = m.hidden;
       if (m.wsUrl) {
         config = {
           wsUrl: m.wsUrl,
@@ -1888,6 +2037,8 @@ if (isComputeThread) {
       };
       connectWs();
     } else if (m.type === "BOOT_EXPLORER") {
+      if (typeof m.isMobile === "boolean") isMobile = m.isMobile;
+      if (typeof m.hidden === "boolean") pageHidden = m.hidden;
       const nextWasmV = typeof m.wasmVersion === "string" ? m.wasmVersion : "";
       const nextBundleV = typeof m.worldgenVersion === "string" ? m.worldgenVersion : "";
       const nextBundleUrl = (typeof m.worldgenUrl === "string" && m.worldgenUrl.startsWith("/"))
@@ -1936,6 +2087,24 @@ if (isComputeThread) {
             enqueueChunk(item[0] | 0, item[1] | 0, 0, false);
           }
         }
+      }
+    } else if (m.type === "SET_VISIBILITY") {
+      pageHidden = Boolean(m.hidden);
+      if (!pageHidden) {
+        scheduleThreadSnapshot();
+        drain();
+      }
+    } else if (m.type === "SET_INTERACTING") {
+      const next = Boolean(m.interacting);
+      const was = userInteracting;
+      userInteracting = next;
+      if (was && !next) {
+        const now = performance.now();
+        for (const s of pool) {
+          if (s && s.cooldownUntil > now + 40) s.cooldownUntil = now + 20;
+        }
+        if (inlineCooldownUntil > now + 40) inlineCooldownUntil = now + 20;
+        drain();
       }
     } else if (m.type === "SET_THREADS") {
       resizePool(m.threads);
