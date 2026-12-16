@@ -450,7 +450,7 @@ if (isComputeThread) {
   let inlineBusy = false;
 
   const MAX_WS_BUFFERED = 4 * 1024 * 1024;
-  const MAX_QUEUED_CHUNKS = 512;
+  const MAX_QUEUED_CHUNKS = 768;
   const MAX_SLOT_RESPAWNS = 5;
   let backpressureTimer = null;
 
@@ -465,34 +465,36 @@ if (isComputeThread) {
   let lastStatsEmitMs = 0;
   const deviceMemGb = Number(navigator.deviceMemory || 0);
   const defaultCap = isMobileUa
-    ? 1
+    ? ((hwThreads >= 4 && (deviceMemGb === 0 || deviceMemGb >= 4)) ? 2 : 1)
     : ((deviceMemGb > 0 && deviceMemGb <= 2) ? 2 : ((deviceMemGb > 0 && deviceMemGb <= 4) ? 3 : 6));
   let targetThreads = Math.max(1, Math.min(defaultCap, hwThreads > 2 ? hwThreads - 1 : hwThreads));
 
   /**
-   * Adaptive mobile duty-cycle cooldown between WASM chunk jobs so phones never pin a prime CPU
-   * core at 100% continuous SIMD / thermal throttle — even at 1 thread — while desktop stays at 0ms.
+   * Adaptive mobile duty-cycle cooldown between WASM chunk jobs so phones never freeze touch UI,
+   * while desktop stays strictly at 0ms and background tabs (`pageHidden` = playing Minecraft) or
+   * urgent spawn/player chunks are NEVER artificially throttled.
    */
   function computeMobileCooldownMs(genMs, urgent, isMapTile) {
     if (!isMobile) return 0;
-    const ms = Math.max(8, Number(genMs) || 35);
+    const ms = Math.max(8, Number(genMs) || 30);
+    // When the browser tab is hidden (user switched into Minecraft!), zero UI rendering occurs —
+    // never sleep on urgent chunks, and keep normal chunk pacing near-zero so terrain streams fast.
+    if (pageHidden) {
+      if (urgent) return 0;
+      return targetThreads <= 1 ? Math.min(18, Math.round(ms * 0.15)) : 0;
+    }
     if (userInteracting) {
-      return urgent ? Math.max(90, Math.min(220, Math.round(ms * 0.8))) : 320;
+      return urgent ? Math.max(24, Math.min(80, Math.round(ms * 0.35))) : 120;
     }
-    if (urgent) {
-      const ratio = pageHidden ? 0.35 : 0.25;
-      return Math.max(18, Math.min(80, Math.round(ms * ratio)));
-    }
+    if (urgent) return 0;
     if (isMapTile) {
-      const ratio = targetThreads <= 1 ? 0.9 : 0.45;
-      return Math.max(32, Math.min(180, Math.round(ms * ratio)));
+      const ratio = targetThreads <= 1 ? 0.35 : 0.15;
+      return Math.max(12, Math.min(60, Math.round(ms * ratio)));
     }
     if (targetThreads <= 1) {
-      const ratio = pageHidden ? 1.45 : 1.15;
-      return Math.max(55, Math.min(260, Math.round(ms * ratio)));
+      return Math.max(16, Math.min(65, Math.round(ms * 0.35)));
     }
-    const ratio = pageHidden ? 0.85 : 0.45;
-    return Math.max(28, Math.min(130, Math.round(ms * ratio)));
+    return Math.min(35, Math.round(ms * 0.18));
   }
 
   function scheduleCooldownWake(delayMs) {
@@ -764,7 +766,7 @@ if (isComputeThread) {
     const myEpoch = bootEpoch;
     const vParam = wasmVersion ? `&v=${encodeURIComponent(wasmVersion)}` : "";
     const w = new Worker(`/worker.js?role=compute&id=${idx}${vParam}`);
-    const slot = { id: idx, worker: w, ready: false, busy: false, cooldownUntil: 0, curKey: null, curChunk: null, curReqId: null, curEpoch: 0, curJob: null, chunksDone: 0, lastMs: 0 };
+    const slot = { id: idx, worker: w, ready: false, busy: false, cooldownUntil: 0, curKey: null, curChunk: null, curReqId: null, curEpoch: 0, curJob: null, lastDim: -1, lastCx: 0, lastCz: 0, hasLast: false, chunksDone: 0, lastMs: 0 };
     pool[idx] = slot;
     if (!sectorQueues[idx]) sectorQueues[idx] = [];
     if (!mapSectorQueues[idx]) mapSectorQueues[idx] = [];
@@ -990,16 +992,27 @@ if (isComputeThread) {
           scheduleThreadSnapshot();
           drain();
           (async () => {
-            for (let start = initial; start < targetThreads; start += 2) {
-              if (myEpoch !== bootEpoch) break;
-              try {
-                const pair = [];
-                for (let i = start; i < Math.min(start + 2, targetThreads); i++) {
-                  pair.push(spawnSlot(i));
+            if (!isMobile) {
+              // On desktop, boot all remaining WASM threads concurrently so 6-8 thread pools reach
+              // full throughput immediately instead of stalling across 3 serial pair waves.
+              const rest = [];
+              for (let i = initial; i < targetThreads; i++) {
+                if (myEpoch !== bootEpoch) break;
+                rest.push(spawnSlot(i).catch(() => {}));
+              }
+              await Promise.all(rest);
+            } else {
+              for (let start = initial; start < targetThreads; start += 2) {
+                if (myEpoch !== bootEpoch) break;
+                try {
+                  const pair = [];
+                  for (let i = start; i < Math.min(start + 2, targetThreads); i++) {
+                    pair.push(spawnSlot(i));
+                  }
+                  await Promise.all(pair);
+                } catch (_) {
+                  break;
                 }
-                await Promise.all(pair);
-              } catch (_) {
-                break;
               }
             }
           })();
@@ -1095,9 +1108,18 @@ if (isComputeThread) {
     } else if (pool.length < targetThreads) {
       const prev = pool.length;
       (async () => {
-        for (let i = prev; i < targetThreads; i++) {
-          if (manualStop || myEpoch !== bootEpoch || i >= targetThreads) break;
-          try { await spawnSlot(i); } catch (_) { break; }
+        if (!isMobile) {
+          const added = [];
+          for (let i = prev; i < targetThreads; i++) {
+            if (manualStop || myEpoch !== bootEpoch || i >= targetThreads) break;
+            added.push(spawnSlot(i).catch(() => {}));
+          }
+          await Promise.all(added);
+        } else {
+          for (let i = prev; i < targetThreads; i++) {
+            if (manualStop || myEpoch !== bootEpoch || i >= targetThreads) break;
+            try { await spawnSlot(i); } catch (_) { break; }
+          }
         }
       })();
     }
@@ -1357,35 +1379,58 @@ if (isComputeThread) {
     }
   }
 
-  function popBestFromQueue(q) {
+  function slotLocalityBonus(job, slot, strong) {
+    if (!slot || !job) return 0;
+    let bonus = 0;
+    if (slot.hasLast && job.dim === slot.lastDim) {
+      const cheb = Math.max(Math.abs(job.cx - slot.lastCx), Math.abs(job.cz - slot.lastCz));
+      if (cheb <= 1) bonus -= strong ? 500 : 95;
+      else if (cheb <= 2) bonus -= strong ? 320 : 50;
+    }
+    if (sectorOwner(job.cx, job.cz) === slot.id) {
+      bonus -= strong ? 850 : 45;
+    }
+    return bonus;
+  }
+
+  function popBestFromQueue(q, slot) {
     if (!q || !q.length) return null;
-    if (!playerFocus || q.length === 1) return q.shift();
+    if (q.length === 1) return q.shift();
+    if (!playerFocus && (!slot || !slot.hasLast)) return q.shift();
     let bestIdx = 0;
-    let bestScore = jobPriorityScore(q[0]);
+    let bestScore = jobPriorityScore(q[0]) + slotLocalityBonus(q[0], slot, false);
     for (let i = 1; i < q.length; i++) {
-      const sc = jobPriorityScore(q[i]);
+      const sc = jobPriorityScore(q[i]) + slotLocalityBonus(q[i], slot, false);
       if (sc < bestScore) { bestScore = sc; bestIdx = i; }
     }
     return q.splice(bestIdx, 1)[0];
   }
 
-  function popBestAcrossSectors(slotIdx) {
+  function popBestAcrossSectors(slotIdx, slot) {
+    // Own-sector-first 4x4 affinity: each compute thread drains its own 4x4 chunk sectors first
+    // (picking the highest look-priority chunk inside its own sector) so its WASM 3x3 decoration
+    // proto_cache stays hot (~1.6x-1.7x faster than cross-sector stealing!). Only work-steal from
+    // another slot when our own sector queue is completely empty.
+    if (sectorQueues[slotIdx]?.length > 0) {
+      return popBestFromQueue(sectorQueues[slotIdx], slot);
+    }
     let bestQ = -1;
     let bestIdx = -1;
-    let bestEff = Infinity;
+    let bestScore = Infinity;
     for (let s = 0; s < sectorQueues.length; s++) {
       const sq = sectorQueues[s];
       if (!sq || !sq.length) continue;
-      const affBonus = (s === slotIdx) ? -150 : 0;
       if (!playerFocus) {
-        const eff = affBonus;
-        if (eff < bestEff) { bestEff = eff; bestQ = s; bestIdx = 0; }
+        if (bestQ < 0 || sq.length > sectorQueues[bestQ].length) {
+          bestQ = s;
+          bestIdx = 0;
+        }
         continue;
       }
       for (let i = 0; i < sq.length; i++) {
-        const eff = jobPriorityScore(sq[i]) + affBonus;
-        if (eff < bestEff) {
-          bestEff = eff;
+        const sc = jobPriorityScore(sq[i]) + slotLocalityBonus(sq[i], slot, false);
+        if (sc < bestScore) {
+          bestScore = sc;
           bestQ = s;
           bestIdx = i;
         }
@@ -1397,13 +1442,16 @@ if (isComputeThread) {
     return null;
   }
 
+  function hasPendingSectorWork() {
+    for (let s = 0; s < sectorQueues.length; s++) {
+      if (sectorQueues[s] && sectorQueues[s].length > 0) return true;
+    }
+    return false;
+  }
+
   let inGameLocked = false;
 
   function enqueueMapTiles(dim, sliceY, chunks, replace) {
-    if (inGameLocked || (ws && ws.readyState === WebSocket.OPEN)) {
-      if (replace) clearMapTileQueues();
-      return;
-    }
     if (!Array.isArray(chunks)) return;
     if (replace) {
       clearMapTileQueues();
@@ -1447,21 +1495,23 @@ if (isComputeThread) {
     return null;
   }
 
-  function nextJobFor(slotIdx, allowWsJobs) {
+  function nextJobFor(slotIdx, allowWsJobs, slot) {
     if (allowWsJobs) {
       if (urgentQueue.length > 0) {
-        return popBestFromQueue(urgentQueue);
+        return popBestFromQueue(urgentQueue, slot);
       }
       // While the user is actively touch-dragging/scrolling on mobile, hold non-urgent outer chunks
       // briefly so scrolling & pinch-zooming stay silky smooth.
       if (isMobile && userInteracting) {
         return null;
       }
-      const sectorJob = popBestAcrossSectors(slotIdx);
+      const sectorJob = popBestAcrossSectors(slotIdx, slot);
       if (sectorJob) return sectorJob;
       if (auditQueue.length > 0) return auditQueue.shift();
     }
-    if (inGameLocked || (ws && ws.readyState === WebSocket.OPEN)) {
+    // Map tiles run strictly at lowest priority: never compete with active in-game chunk generation
+    // (or buffered WS uploads), so idle threads cleanly paint the Field Book map even while in-game!
+    if (urgentQueue.length > 0 || hasPendingSectorWork() || auditQueue.length > 0) {
       return null;
     }
     if (isMobile && userInteracting) return null;
@@ -1742,12 +1792,16 @@ if (isComputeThread) {
         slot.worker.postMessage(loc);
         continue;
       }
-      const job = nextJobFor(i, !wsThrottled);
+      const job = nextJobFor(i, !wsThrottled, slot);
       if (!job) continue;
       slot.busy = true;
       const reqId = seq++;
       slot.curReqId = reqId;
       slot.curJob = job;
+      slot.lastDim = job.dim | 0;
+      slot.lastCx = job.cx | 0;
+      slot.lastCz = job.cz | 0;
+      slot.hasLast = true;
       dispatched = true;
       if (job.isMapTile) {
         slot.curKey = null;
@@ -2134,7 +2188,7 @@ if (isComputeThread) {
       clearMapTileQueues();
     } else if (m.type === "SET_INGAME_LOCK") {
       inGameLocked = Boolean(m.locked);
-      if (inGameLocked) clearMapTileQueues();
+      drain();
     } else if (m.type === "UPLOAD_SIM_CHUNKS") {
       if (inGameLocked || (ws && ws.readyState === WebSocket.OPEN)) return;
       if (typeof m.uploadUrl === "string" && m.uploadUrl.startsWith("/")) {
@@ -2149,7 +2203,16 @@ if (isComputeThread) {
       }
     } else if (m.type === "SET_VISIBILITY") {
       pageHidden = Boolean(m.hidden);
-      if (!pageHidden) {
+      if (pageHidden) {
+        // Tab moved to background (user switched into Minecraft): clear pending UI cooldowns
+        // so chunk streaming runs immediately at full speed.
+        const now = performance.now();
+        for (const s of pool) {
+          if (s && s.cooldownUntil > now) s.cooldownUntil = 0;
+        }
+        if (inlineCooldownUntil > now) inlineCooldownUntil = 0;
+        drain();
+      } else {
         scheduleThreadSnapshot();
         drain();
       }

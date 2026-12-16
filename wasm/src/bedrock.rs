@@ -5,13 +5,15 @@
 //! reusing `horizon-world`'s `ProtoChunk`, 3×3 `OriginDelta` decoration, finalized structure
 //! mobs, block entities, and structure starts.
 
-use crate::bedrock_biomes::{bedrock_bits_for_palette_len, encode_data3d, pack_xzy_words_le};
+use crate::bedrock_biomes::{
+    bedrock_bits_for_palette_len, encode_data3d, encode_data3d_with_tops, pack_xzy_words_le,
+};
 use crate::bedrock_blocks::{AuditBlockClass, BedrockBlockCache};
 use crate::bedrock_entities::{
-    encode_bedrock_entities, encode_block_entities_0x31_with_extras,
+    encode_bedrock_entities_with_extras, encode_block_entities_0x31_with_extras,
     encode_hardcoded_spawn_areas_0x39,
 };
-use crate::bedrock_features::{BedrockChunkOverlay, build_bedrock_parity_overlay};
+use crate::bedrock_features::{BedrockChunkOverlay, build_bedrock_parity_overlay_with_tops};
 use crate::bundle::WasmWorldgenBundle;
 use horizon_world::{
     chunk::BlockSection,
@@ -19,7 +21,6 @@ use horizon_world::{
     registry::BlockRegistry,
     worldgen::{generator::ProtoChunk, structure::start::StructureStart},
 };
-use std::collections::HashMap;
 use std::sync::Arc;
 
 pub const MCPB_MAGIC: &[u8; 4] = b"MCPB";
@@ -207,9 +208,53 @@ pub fn encode_subchunk_v8(
     encode_subchunk_v8_with_overlay(Some(section), 0, None, reg, cache, stats, out)
 }
 
+/// Reusable scratch buffers for zero-allocation `MCPB` v1 chunk encoding across chunks.
+pub struct BedrockEncodeScratch {
+    pub sc_buf: Vec<u8>,
+    pub data3d: Vec<u8>,
+    pub be_bytes: Vec<u8>,
+    pub hsa_bytes: Vec<u8>,
+    pub pal0_ids: Vec<u32>,
+    pub pal1_ids: Vec<u32>,
+}
+
+impl BedrockEncodeScratch {
+    pub fn new() -> Self {
+        Self {
+            sc_buf: Vec::with_capacity(8192),
+            data3d: Vec::with_capacity(2048),
+            be_bytes: Vec::with_capacity(512),
+            hsa_bytes: Vec::with_capacity(128),
+            pal0_ids: Vec::with_capacity(64),
+            pal1_ids: Vec::with_capacity(16),
+        }
+    }
+}
+
+impl Default for BedrockEncodeScratch {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Fast palette-index interner by interned Bedrock `nbt_id` (zero `HashMap`, zero `Vec<u8>` clones).
+#[inline]
+fn intern_nbt_id(nbt_id: u32, pal_ids: &mut Vec<u32>) -> u16 {
+    if let Some(pos) = pal_ids.iter().position(|&id| id == nbt_id) {
+        pos as u16
+    } else {
+        let ni = pal_ids.len() as u16;
+        pal_ids.push(nbt_id);
+        ni
+    }
+}
+
 /// Encodes a single 16×16×16 `BlockSection` with optional sparse `BedrockChunkOverlay`
 /// (supporting fallen logs, swamp huge mushrooms, `minecraft:frame`, Swamp Hut potion cauldrons,
 /// and dual-layer snow-logged flora alongside waterlogging in Layer 1).
+///
+/// Uses a zero-`HashMap`, zero-clone fast path via `BlockSection::raw_palette_parts()` +
+/// `PackedStorage::unpack_into` + interned `nbt_id`s, then applies sparse overlay cells directly.
 pub fn encode_subchunk_v8_with_overlay(
     section: Option<&BlockSection>,
     sec_idx: usize,
@@ -219,59 +264,256 @@ pub fn encode_subchunk_v8_with_overlay(
     stats: &mut BedrockAuditStats,
     out: &mut Vec<u8>,
 ) -> bool {
+    let mut pal0_ids = Vec::with_capacity(32);
+    let mut pal1_ids = Vec::with_capacity(8);
+    encode_subchunk_v8_with_overlay_scratch(
+        section,
+        sec_idx,
+        overlay,
+        reg,
+        cache,
+        stats,
+        &mut pal0_ids,
+        &mut pal1_ids,
+        out,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn encode_subchunk_v8_with_overlay_scratch(
+    section: Option<&BlockSection>,
+    sec_idx: usize,
+    overlay: Option<&BedrockChunkOverlay>,
+    reg: &BlockRegistry,
+    cache: &mut BedrockBlockCache,
+    stats: &mut BedrockAuditStats,
+    pal0_ids: &mut Vec<u32>,
+    pal1_ids: &mut Vec<u32>,
+    out: &mut Vec<u8>,
+) -> bool {
     out.clear();
     let has_overlay = overlay.is_some_and(|ov| ov.section_has_edits(sec_idx));
 
-    // Fast path for uniform single-state section when no Bedrock parity overlay touches it
+    // Fast path 1: uniform single-state section with no overlay edits
     if !has_overlay {
         let Some(sec) = section else {
             return false;
         };
         if let Some(uniform_id) = sec.uniform_state() {
-            let mapped = cache.get_or_map(reg, uniform_id.0);
+            let mapped = cache.get_or_map_id(reg, uniform_id.0);
             if mapped.is_air {
                 return false;
             }
-            let is_wl = mapped.waterlogged;
-            let cls = mapped.audit_class;
-            let nbt_bytes = mapped.nbt.clone();
-            stats.add_class(cls, 4096);
+            stats.add_class(mapped.audit_class, 4096);
 
             out.push(8u8); // SubChunk v8
-            out.push(if is_wl { 2u8 } else { 1u8 });
+            out.push(if mapped.waterlogged { 2u8 } else { 1u8 });
 
             // Layer 0: bits=1 (128 zero u32s -> compresses to ~5 bytes in zlib, 100% BDS-safe!)
             out.push((1u8 << 1) | 0);
             out.resize(out.len() + 128 * 4, 0);
             out.extend_from_slice(&1i32.to_le_bytes());
-            out.extend_from_slice(&nbt_bytes);
+            out.extend_from_slice(cache.nbt_bytes(mapped.nbt_id));
 
-            if is_wl {
-                // Layer 1: every cell is water (palette = [water], bits=1, all zeros)
+            if mapped.waterlogged {
                 out.push((1u8 << 1) | 0);
                 out.resize(out.len() + 128 * 4, 0);
                 out.extend_from_slice(&1i32.to_le_bytes());
                 out.extend_from_slice(&cache.water_source_nbt);
             }
-            return is_wl;
+            return mapped.waterlogged;
         }
     }
 
-    // General path: unpack Java YZX states into a 4096 buffer
-    let mut yzx_states = [0u32; 4096];
+    // Fast path 2: map ONLY `pal.len()` unique section palette entries (typically 3–25) using
+    // stack arrays (zero heap allocs for plen <= 256!), unpack local indices once, transpose
+    // YZX -> XZY, and apply only the sparse overlay cells (typically 1–30) afterward!
+    pal0_ids.clear();
+    pal1_ids.clear();
+    pal1_ids.push(cache.air_nbt_id);
+
+    let mut xzy_layer0 = [0u16; 4096];
+    let mut xzy_layer1 = [0u16; 4096];
+    let mut sec_non_air: u32 = 0;
+    let mut sec_l1_count: u32 = 0;
+    let mut water_pal1_idx: Option<u16> = None;
+
+    // Optional base-cell air tracking only needed when overlay edits cells in this section
+    let mut base_is_air_xzy = [true; 4096];
+
     if let Some(sec) = section {
-        sec.fill_states(&mut yzx_states);
+        let (pal, cnts, _, storage_opt) = sec.raw_palette_parts();
+        if let Some(storage) = storage_opt {
+            let plen = pal.len();
+            let mut stack_pal0 = [0u16; 256];
+            let mut stack_wl = [false; 256];
+            let mut stack_air = [true; 256];
+            let mut heap_pal0: Vec<u16> = Vec::new();
+            let mut heap_wl: Vec<bool> = Vec::new();
+            let mut heap_air: Vec<bool> = Vec::new();
+
+            let (slot_to_pal0, slot_wl, slot_is_air): (&mut [u16], &mut [bool], &mut [bool]) =
+                if plen <= 256 {
+                    (&mut stack_pal0[..plen], &mut stack_wl[..plen], &mut stack_air[..plen])
+                } else {
+                    heap_pal0.resize(plen, 0);
+                    heap_wl.resize(plen, false);
+                    heap_air.resize(plen, true);
+                    (&mut heap_pal0, &mut heap_wl, &mut heap_air)
+                };
+
+            let mut base_any_wl = false;
+
+            for (slot, (&st, &cnt)) in pal.iter().zip(cnts).enumerate() {
+                if cnt == 0 {
+                    continue;
+                }
+                let mapped = cache.get_or_map_id(reg, st.0);
+                let p0 = intern_nbt_id(mapped.nbt_id, pal0_ids);
+                slot_to_pal0[slot] = p0;
+                slot_wl[slot] = mapped.waterlogged;
+                slot_is_air[slot] = mapped.is_air;
+                let cnt32 = u32::from(cnt);
+                if !mapped.is_air {
+                    sec_non_air += cnt32;
+                }
+                if mapped.waterlogged {
+                    base_any_wl = true;
+                    sec_l1_count += cnt32;
+                }
+                stats.add_class(mapped.audit_class, cnt32);
+            }
+
+            let mut local_yzx = [0u32; 4096];
+            storage.unpack_into(&mut local_yzx);
+
+            if !base_any_wl && !has_overlay {
+                for y in 0..16usize {
+                    let y_off = y << 8;
+                    for z in 0..16usize {
+                        let yz_off = y_off | (z << 4);
+                        let z_xzy = z << 4;
+                        for x in 0..16usize {
+                            let slot = local_yzx[yz_off | x] as usize;
+                            xzy_layer0[(x << 8) | z_xzy | y] = slot_to_pal0[slot];
+                        }
+                    }
+                }
+            } else {
+                let w_idx = if base_any_wl {
+                    *water_pal1_idx
+                        .get_or_insert_with(|| intern_nbt_id(cache.water_source_nbt_id, pal1_ids))
+                } else {
+                    0
+                };
+                for y in 0..16usize {
+                    let y_off = y << 8;
+                    for z in 0..16usize {
+                        let yz_off = y_off | (z << 4);
+                        let z_xzy = z << 4;
+                        for x in 0..16usize {
+                            let slot = local_yzx[yz_off | x] as usize;
+                            let xzy = (x << 8) | z_xzy | y;
+                            xzy_layer0[xzy] = slot_to_pal0[slot];
+                            if has_overlay {
+                                base_is_air_xzy[xzy] = slot_is_air[slot];
+                            }
+                            if base_any_wl && slot_wl[slot] {
+                                xzy_layer1[xzy] = w_idx;
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // Uniform section that has overlay edits
+            let uniform_id = pal[0];
+            let mapped = cache.get_or_map_id(reg, uniform_id.0);
+            let _ = intern_nbt_id(mapped.nbt_id, pal0_ids); // index 0
+            if !mapped.is_air {
+                sec_non_air = 4096;
+                if has_overlay {
+                    base_is_air_xzy.fill(false);
+                }
+            }
+            stats.add_class(mapped.audit_class, 4096);
+            if mapped.waterlogged {
+                let w_idx = *water_pal1_idx
+                    .get_or_insert_with(|| intern_nbt_id(cache.water_source_nbt_id, pal1_ids));
+                xzy_layer1.fill(w_idx);
+                sec_l1_count = 4096;
+            }
+        }
+    } else {
+        // Empty section (`None`) that received overlay edits: base is uniform air (palette index 0)
+        pal0_ids.push(cache.air_nbt_id);
     }
 
-    encode_subchunk_v8_from_yzx_with_overlay(
-        &yzx_states,
-        sec_idx,
-        if has_overlay { overlay } else { None },
-        reg,
-        cache,
-        stats,
-        out,
-    )
+    // Apply sparse overlay edits directly (only touches the 1–30 edited cells!)
+    if has_overlay && let Some(ov) = overlay {
+        for &xzy in ov.section_edit_cells(sec_idx) {
+            if let Some(ov_l0) = ov.layer0.get(&(sec_idx, xzy)) {
+                let l0_id = cache.intern_nbt(ov_l0);
+                let is_air_override = l0_id == cache.air_nbt_id;
+                let p0 = intern_nbt_id(l0_id, pal0_ids);
+                xzy_layer0[xzy] = p0;
+
+                let was_air = base_is_air_xzy[xzy];
+                if was_air && !is_air_override {
+                    sec_non_air += 1;
+                    stats.non_air_blocks = stats.non_air_blocks.saturating_add(1);
+                } else if !was_air && is_air_override {
+                    sec_non_air = sec_non_air.saturating_sub(1);
+                    stats.non_air_blocks = stats.non_air_blocks.saturating_sub(1);
+                }
+
+                let had_l1 = xzy_layer1[xzy] != 0;
+                if let Some(ov_l1) = ov.layer1.get(&(sec_idx, xzy)) {
+                    let l1_id = cache.intern_nbt(ov_l1);
+                    let p1 = intern_nbt_id(l1_id, pal1_ids);
+                    xzy_layer1[xzy] = p1;
+                    if !had_l1 && p1 != 0 {
+                        sec_l1_count += 1;
+                    } else if had_l1 && p1 == 0 {
+                        sec_l1_count = sec_l1_count.saturating_sub(1);
+                    }
+                } else if had_l1 {
+                    xzy_layer1[xzy] = 0;
+                    sec_l1_count = sec_l1_count.saturating_sub(1);
+                }
+            }
+        }
+    }
+
+    if sec_non_air == 0 {
+        return false;
+    }
+
+    let any_layer1 = sec_l1_count > 0;
+    out.push(8u8); // SubChunk v8
+    out.push(if any_layer1 { 2u8 } else { 1u8 });
+
+    // Layer 0 (blocks)
+    let bits0 = bedrock_bits_for_palette_len(pal0_ids.len());
+    out.push((bits0 << 1) | 0); // bit 0 = 0 (persistence NBT palette)
+    pack_xzy_words_le(&xzy_layer0, bits0, out);
+    out.extend_from_slice(&(pal0_ids.len() as i32).to_le_bytes());
+    for &id in pal0_ids.iter() {
+        out.extend_from_slice(cache.nbt_bytes(id));
+    }
+
+    // Layer 1 (waterlogging & snow-logged flora co-location layer)
+    if any_layer1 {
+        let bits1 = bedrock_bits_for_palette_len(pal1_ids.len());
+        out.push((bits1 << 1) | 0);
+        pack_xzy_words_le(&xzy_layer1, bits1, out);
+        out.extend_from_slice(&(pal1_ids.len() as i32).to_le_bytes());
+        for &id in pal1_ids.iter() {
+            out.extend_from_slice(cache.nbt_bytes(id));
+        }
+    }
+
+    any_layer1
 }
 
 /// Core SubChunk v8 (`0x08`) encoder from a flat 4096-element Java `YZX` `BlockStateId` slice.
@@ -298,30 +540,9 @@ pub fn encode_subchunk_v8_from_yzx_with_overlay(
 ) -> bool {
     out.clear();
 
-    // First pass: map unique Java state IDs -> deduplicated Bedrock Layer-0 palette indices
-    // and Layer-1 palette indices (`[air, ...water and/or snow-logged flora...]`).
-    let mut java_to_pal: HashMap<u32, (u16, bool, AuditBlockClass)> = HashMap::with_capacity(32);
-    let mut nbt_to_pal0: HashMap<Vec<u8>, u16> = HashMap::with_capacity(32);
-    let mut palette0_nbt: Vec<Vec<u8>> = Vec::with_capacity(32);
-
-    let mut nbt_to_pal1: HashMap<Vec<u8>, u16> = HashMap::with_capacity(8);
-    let mut palette1_nbt: Vec<Vec<u8>> = Vec::with_capacity(8);
-    palette1_nbt.push(cache.air_nbt.clone());
-    nbt_to_pal1.insert(cache.air_nbt.clone(), 0);
-
-    let intern_pal = |nbt: &Vec<u8>,
-                      map: &mut HashMap<Vec<u8>, u16>,
-                      pal: &mut Vec<Vec<u8>>|
-     -> u16 {
-        if let Some(&existing) = map.get(nbt) {
-            existing
-        } else {
-            let ni = pal.len() as u16;
-            pal.push(nbt.clone());
-            map.insert(nbt.clone(), ni);
-            ni
-        }
-    };
+    let mut pal0_ids: Vec<u32> = Vec::with_capacity(32);
+    let mut pal1_ids: Vec<u32> = Vec::with_capacity(8);
+    pal1_ids.push(cache.air_nbt_id);
 
     let mut xzy_layer0 = [0u16; 4096];
     let mut xzy_layer1 = [0u16; 4096];
@@ -337,18 +558,19 @@ pub fn encode_subchunk_v8_from_yzx_with_overlay(
             for x in 0..16usize {
                 let xzy = (x << 8) | z_xzy | y;
 
-                // Check sparse Bedrock parity overlay first (only when section has edits)
                 if let Some(ov) = overlay {
                     if let Some(ov_l0) = ov.layer0.get(&(sec_idx, xzy)) {
-                        let is_air_override = ov_l0 == &cache.air_nbt;
-                        let pal_idx = intern_pal(ov_l0, &mut nbt_to_pal0, &mut palette0_nbt);
+                        let l0_id = cache.intern_nbt(ov_l0);
+                        let is_air_override = l0_id == cache.air_nbt_id;
+                        let pal_idx = intern_nbt_id(l0_id, &mut pal0_ids);
                         xzy_layer0[xzy] = pal_idx;
                         if !is_air_override {
                             any_non_air = true;
                             stats.non_air_blocks = stats.non_air_blocks.saturating_add(1);
                         }
                         if let Some(ov_l1) = ov.layer1.get(&(sec_idx, xzy)) {
-                            let p1 = intern_pal(ov_l1, &mut nbt_to_pal1, &mut palette1_nbt);
+                            let l1_id = cache.intern_nbt(ov_l1);
+                            let p1 = intern_nbt_id(l1_id, &mut pal1_ids);
                             if p1 != 0 {
                                 any_layer1 = true;
                                 xzy_layer1[xzy] = p1;
@@ -359,26 +581,18 @@ pub fn encode_subchunk_v8_from_yzx_with_overlay(
                 }
 
                 let st_raw = yzx_states[yz_off | x];
-                let (pal_idx, is_wl, cls) = if let Some(&cached) = java_to_pal.get(&st_raw) {
-                    cached
-                } else {
-                    let mapped = cache.get_or_map(reg, st_raw);
-                    let wl = mapped.waterlogged;
-                    let cls = mapped.audit_class;
-                    let idx = intern_pal(&mapped.nbt, &mut nbt_to_pal0, &mut palette0_nbt);
-                    java_to_pal.insert(st_raw, (idx, wl, cls));
-                    (idx, wl, cls)
-                };
+                let mapped = cache.get_or_map_id(reg, st_raw);
+                let pal_idx = intern_nbt_id(mapped.nbt_id, &mut pal0_ids);
 
-                if cls != AuditBlockClass::Air {
+                if !mapped.is_air {
                     any_non_air = true;
                 }
-                stats.add_class(cls, 1);
+                stats.add_class(mapped.audit_class, 1);
 
                 xzy_layer0[xzy] = pal_idx;
-                if is_wl {
+                if mapped.waterlogged {
                     let w_idx = *water_pal1_idx.get_or_insert_with(|| {
-                        intern_pal(&cache.water_source_nbt, &mut nbt_to_pal1, &mut palette1_nbt)
+                        intern_nbt_id(cache.water_source_nbt_id, &mut pal1_ids)
                     });
                     any_layer1 = true;
                     xzy_layer1[xzy] = w_idx;
@@ -395,22 +609,22 @@ pub fn encode_subchunk_v8_from_yzx_with_overlay(
     out.push(if any_layer1 { 2u8 } else { 1u8 });
 
     // Layer 0 (blocks)
-    let bits0 = bedrock_bits_for_palette_len(palette0_nbt.len());
-    out.push((bits0 << 1) | 0); // bit 0 = 0 (persistence NBT palette)
+    let bits0 = bedrock_bits_for_palette_len(pal0_ids.len());
+    out.push((bits0 << 1) | 0);
     pack_xzy_words_le(&xzy_layer0, bits0, out);
-    out.extend_from_slice(&(palette0_nbt.len() as i32).to_le_bytes());
-    for entry_nbt in &palette0_nbt {
-        out.extend_from_slice(entry_nbt);
+    out.extend_from_slice(&(pal0_ids.len() as i32).to_le_bytes());
+    for &id in &pal0_ids {
+        out.extend_from_slice(cache.nbt_bytes(id));
     }
 
     // Layer 1 (waterlogging & snow-logged flora co-location layer)
     if any_layer1 {
-        let bits1 = bedrock_bits_for_palette_len(palette1_nbt.len());
+        let bits1 = bedrock_bits_for_palette_len(pal1_ids.len());
         out.push((bits1 << 1) | 0);
         pack_xzy_words_le(&xzy_layer1, bits1, out);
-        out.extend_from_slice(&(palette1_nbt.len() as i32).to_le_bytes());
-        for entry_nbt in &palette1_nbt {
-            out.extend_from_slice(entry_nbt);
+        out.extend_from_slice(&(pal1_ids.len() as i32).to_le_bytes());
+        for &id in &pal1_ids {
+            out.extend_from_slice(cache.nbt_bytes(id));
         }
     }
 
@@ -525,16 +739,7 @@ pub fn encode_mcpb_v1(
     starts: &[Arc<StructureStart>],
     out: &mut Vec<u8>,
 ) -> BedrockAuditStats {
-    out.clear();
-    let num_sections = (proto.terrain.height() / 16).clamp(1, 24) as usize;
-    let min_y = proto.terrain.min_y();
-    let min_y_sec = min_y >> 4;
-    let reg = bundle.data.registry();
-    let block_states = bundle.data.block_states();
-
-    // Build deterministic Bedrock-only parity overlay (fallen logs, swamp huge mushrooms,
-    // vined/dying trees, snow-logged flora, real ItemFrame/GlowItemFrame blocks+BEs, Swamp Hut potion cauldrons)
-    let overlay = build_bedrock_parity_overlay(
+    encode_mcpb_v1_with_hints(
         proto,
         bundle,
         block_cache,
@@ -543,83 +748,197 @@ pub fn encode_mcpb_v1(
         cx,
         cz,
         decorated,
+        false,
+        None,
+        proto_fnv,
+        starts,
+        out,
+    )
+}
+
+/// Fast-path `MCPB` v1 encoder accepting precomputed 256-column surface top-Y heights (`tops`)
+/// and `is_flat` so we eliminate redundant 256×384 heightmap scans and per-subchunk `Vec` clones.
+#[allow(clippy::too_many_arguments)]
+pub fn encode_mcpb_v1_with_hints(
+    proto: &ProtoChunk,
+    bundle: &WasmWorldgenBundle,
+    block_cache: &mut BedrockBlockCache,
+    seed: i64,
+    dim: u8,
+    cx: i32,
+    cz: i32,
+    decorated: bool,
+    is_flat: bool,
+    precomputed_tops: Option<&[i32; 256]>,
+    proto_fnv: u32,
+    starts: &[Arc<StructureStart>],
+    out: &mut Vec<u8>,
+) -> BedrockAuditStats {
+    let mut scratch = BedrockEncodeScratch::new();
+    encode_mcpb_v1_with_scratch(
+        proto,
+        bundle,
+        block_cache,
+        &mut scratch,
+        seed,
+        dim,
+        cx,
+        cz,
+        decorated,
+        is_flat,
+        precomputed_tops,
+        None,
+        proto_fnv,
+        starts,
+        out,
+    )
+}
+
+/// Zero-churn `MCPB` v1 encoder reusing caller-owned `BedrockEncodeScratch` buffers and optional
+/// precomputed `sec_has_non_air` + `tops` across chunks.
+#[allow(clippy::too_many_arguments)]
+pub fn encode_mcpb_v1_with_scratch(
+    proto: &ProtoChunk,
+    bundle: &WasmWorldgenBundle,
+    block_cache: &mut BedrockBlockCache,
+    scratch: &mut BedrockEncodeScratch,
+    seed: i64,
+    dim: u8,
+    cx: i32,
+    cz: i32,
+    decorated: bool,
+    is_flat: bool,
+    precomputed_tops: Option<&[i32; 256]>,
+    precomputed_sec_non_air: Option<&[bool; 24]>,
+    proto_fnv: u32,
+    starts: &[Arc<StructureStart>],
+    out: &mut Vec<u8>,
+) -> BedrockAuditStats {
+    out.clear();
+    let num_sections = (proto.terrain.height() / 16).clamp(1, 24) as usize;
+    let min_y = proto.terrain.min_y();
+    let min_y_sec = min_y >> 4;
+    let reg = bundle.data.registry();
+    let block_states = bundle.data.block_states();
+
+    // Build deterministic Bedrock-only parity overlay (fallen logs, swamp huge mushrooms,
+    // vined/dying trees, snow-logged flora, real ItemFrame/GlowItemFrame blocks+BEs,
+    // Swamp Hut potion cauldrons, and initial passive biome mob herds!)
+    let overlay = build_bedrock_parity_overlay_with_tops(
+        proto,
+        bundle,
+        block_cache,
+        seed,
+        dim,
+        cx,
+        cz,
+        decorated,
+        is_flat,
+        precomputed_tops,
         starts,
     );
 
-    // Section occupancy summary for fast Data3D heightmap & empty subchunk skipping
+    // Section occupancy summary for empty subchunk skipping (reuse caller's scan when supplied!)
     let mut sec_has_non_air = [false; 24];
     let mut sec_all_non_air = [false; 24];
     let mut top_non_air_sec: isize = -1;
-    for sec in 0..num_sections {
-        if let Some(s) = proto.terrain.section(sec) {
-            let (pal, cnts, _, _) = s.raw_palette_parts();
-            let mut any_solid = false;
-            let mut any_air = false;
-            for (&st, &cnt) in pal.iter().zip(cnts) {
-                if cnt == 0 {
-                    continue;
-                }
-                if block_states.get(st).is_air() {
-                    any_air = true;
-                } else {
-                    any_solid = true;
-                }
-            }
+    if let (Some(pre_non_air), Some(_)) = (precomputed_sec_non_air, precomputed_tops) {
+        sec_has_non_air = *pre_non_air;
+        for sec in 0..num_sections {
             if overlay.section_has_edits(sec) {
-                any_solid = true;
-                any_air = true;
+                sec_has_non_air[sec] = true;
             }
-            sec_has_non_air[sec] = any_solid;
-            sec_all_non_air[sec] = any_solid && !any_air;
-            if any_solid {
+        }
+    } else {
+        for sec in 0..num_sections {
+            if let Some(s) = proto.terrain.section(sec) {
+                let (pal, cnts, _, _) = s.raw_palette_parts();
+                let mut any_solid = false;
+                let mut any_air = false;
+                for (&st, &cnt) in pal.iter().zip(cnts) {
+                    if cnt == 0 {
+                        continue;
+                    }
+                    if block_states.get(st).is_air() {
+                        any_air = true;
+                    } else {
+                        any_solid = true;
+                    }
+                }
+                if overlay.section_has_edits(sec) {
+                    any_solid = true;
+                    any_air = true;
+                }
+                sec_has_non_air[sec] = any_solid;
+                sec_all_non_air[sec] = any_solid && !any_air;
+                if any_solid {
+                    top_non_air_sec = sec as isize;
+                }
+            } else if overlay.section_has_edits(sec) {
+                sec_has_non_air[sec] = true;
                 top_non_air_sec = sec as isize;
             }
-        } else if overlay.section_has_edits(sec) {
-            sec_has_non_air[sec] = true;
-            top_non_air_sec = sec as isize;
         }
     }
 
+    // Reserve 18-byte MCPB header + 1-byte subchunk_count directly in `out`, writing all
+    // SubChunks (`0x2F`) sequentially into `out` with zero per-subchunk Vec clones!
+    out.reserve(32_768);
+    out.extend_from_slice(&[0u8; 19]);
+
     // 1. SubChunks (`0x2F`)
     let mut stats = BedrockAuditStats::default();
-    let mut subchunks: Vec<(i8, Vec<u8>)> = Vec::with_capacity(num_sections);
+    let mut subchunk_count: u8 = 0;
     let mut any_waterlogged_layer = false;
-    let mut sc_buf = Vec::with_capacity(4096);
     for sec in 0..num_sections {
         if !sec_has_non_air[sec] {
             continue;
         }
-        let has_wl = encode_subchunk_v8_with_overlay(
+        let has_wl = encode_subchunk_v8_with_overlay_scratch(
             proto.terrain.section(sec),
             sec,
             Some(&overlay),
             reg,
             block_cache,
             &mut stats,
-            &mut sc_buf,
+            &mut scratch.pal0_ids,
+            &mut scratch.pal1_ids,
+            &mut scratch.sc_buf,
         );
-        if !sc_buf.is_empty() {
+        if !scratch.sc_buf.is_empty() {
             if has_wl {
                 any_waterlogged_layer = true;
             }
             let y_idx = (min_y_sec + sec as i32) as i8;
-            subchunks.push((y_idx, sc_buf.clone()));
+            out.push(y_idx as u8);
+            out.extend_from_slice(&(scratch.sc_buf.len() as u32).to_le_bytes());
+            out.extend_from_slice(&scratch.sc_buf);
+            subchunk_count = subchunk_count.saturating_add(1);
         }
     }
 
-    // 2. Data3D (`0x2B`) — plus heightmap bump for any overlay blocks placed above terrain
-    let mut data3d = Vec::with_capacity(512 + num_sections * 16);
-    encode_data3d(
-        proto,
-        &bundle.data,
-        &bundle.gen_biome_to_bedrock,
-        num_sections,
-        top_non_air_sec,
-        &sec_has_non_air,
-        &sec_all_non_air,
-        &mut data3d,
-    );
-    if data3d.len() >= 512 && !overlay.layer0.is_empty() {
+    // 2. Data3D (`0x2B`) — reuse precomputed `tops` when available, then bump for overlay blocks
+    if let Some(tops) = precomputed_tops {
+        encode_data3d_with_tops(
+            proto,
+            &bundle.gen_biome_to_bedrock,
+            num_sections,
+            tops,
+            &mut scratch.data3d,
+        );
+    } else {
+        encode_data3d(
+            proto,
+            &bundle.data,
+            &bundle.gen_biome_to_bedrock,
+            num_sections,
+            top_non_air_sec,
+            &sec_has_non_air,
+            &sec_all_non_air,
+            &mut scratch.data3d,
+        );
+    }
+    if scratch.data3d.len() >= 512 && !overlay.layer0.is_empty() {
         let max_h = (num_sections * 16) as i16;
         for (&(sec, xzy), nbt) in &overlay.layer0 {
             if nbt == &block_cache.air_nbt {
@@ -630,39 +949,43 @@ pub fn encode_mcpb_v1(
             let ly = xzy & 15;
             let h_rel = ((sec * 16 + ly + 1) as i16).clamp(0, max_h);
             let off = ((lz << 4) | lx) * 2;
-            let cur = i16::from_le_bytes([data3d[off], data3d[off + 1]]);
+            let cur = i16::from_le_bytes([scratch.data3d[off], scratch.data3d[off + 1]]);
             if h_rel > cur {
-                data3d[off..off + 2].copy_from_slice(&h_rel.to_le_bytes());
+                scratch.data3d[off..off + 2].copy_from_slice(&h_rel.to_le_bytes());
             }
         }
     }
 
     // 3. BlockEntities (`0x31`) — merges translated Java BEs + Bedrock ItemFrame/Cauldron BEs
-    let mut be_bytes = Vec::new();
-    let (be_count, loot_containers) =
-        encode_block_entities_0x31_with_extras(proto, reg, &overlay.extra_bes, cx, cz, &mut be_bytes);
+    let (be_count, loot_containers) = encode_block_entities_0x31_with_extras(
+        proto,
+        reg,
+        &overlay.extra_bes,
+        cx,
+        cz,
+        &mut scratch.be_bytes,
+    );
     stats.loot_containers = loot_containers;
 
-    // 4. Entities (`digp` / `actorprefix`)
-    let entities = encode_bedrock_entities(proto, seed, dim, cx, cz);
+    // 4. Entities (`digp` / `actorprefix`) — merges Java structure mobs + Bedrock passive biome mobs!
+    let entities = encode_bedrock_entities_with_extras(proto, &overlay.extra_mobs, seed, dim, cx, cz);
 
     // 5. HardcodedSpawnAreas (`0x39`)
-    let mut hsa_bytes = Vec::new();
-    let hsa_count = encode_hardcoded_spawn_areas_0x39(starts, cx, cz, &mut hsa_bytes);
+    let hsa_count = encode_hardcoded_spawn_areas_0x39(starts, cx, cz, &mut scratch.hsa_bytes);
 
-    // Build flags bitmask
+    // Build flags bitmask & patch 18-byte MCPB header + subchunk_count in-place
     let has_structure_start = !proto.own_starts().is_empty() || !proto.structures().is_empty();
     let mut flags = MCPB_FLAG_HAS_AUDIT_TRAILER;
-    if !data3d.is_empty() {
+    if !scratch.data3d.is_empty() {
         flags |= MCPB_FLAG_HAS_DATA3D;
     }
-    if be_count > 0 && !be_bytes.is_empty() {
+    if be_count > 0 && !scratch.be_bytes.is_empty() {
         flags |= MCPB_FLAG_HAS_BLOCK_ENTITIES;
     }
     if !entities.is_empty() {
         flags |= MCPB_FLAG_HAS_ENTITIES;
     }
-    if hsa_count > 0 && !hsa_bytes.is_empty() {
+    if hsa_count > 0 && !scratch.hsa_bytes.is_empty() {
         flags |= MCPB_FLAG_HAS_HARDCODED_SPAWNS;
     }
     if has_structure_start {
@@ -675,33 +998,24 @@ pub fn encode_mcpb_v1(
         flags |= MCPB_FLAG_HAS_WATERLOGGED_LAYER;
     }
 
-    // Assemble MCPB v1 payload
-    // Header (18 bytes)
-    out.extend_from_slice(MCPB_MAGIC);
-    out.push(MCPB_VERSION);
-    out.push(dim);
-    out.extend_from_slice(&cx.to_le_bytes());
-    out.extend_from_slice(&cz.to_le_bytes());
-    out.extend_from_slice(&flags.to_le_bytes());
-    out.push(BEDROCK_CHUNK_VERSION);
-    out.push(BEDROCK_FINALIZED_DONE);
-
-    // Section 1: SubChunks (`0x2F`)
-    out.push(subchunks.len() as u8);
-    for (y_idx, sc_data) in &subchunks {
-        out.push(*y_idx as u8);
-        out.extend_from_slice(&(sc_data.len() as u32).to_le_bytes());
-        out.extend_from_slice(sc_data);
-    }
+    out[0..4].copy_from_slice(MCPB_MAGIC);
+    out[4] = MCPB_VERSION;
+    out[5] = dim;
+    out[6..10].copy_from_slice(&cx.to_le_bytes());
+    out[10..14].copy_from_slice(&cz.to_le_bytes());
+    out[14..16].copy_from_slice(&flags.to_le_bytes());
+    out[16] = BEDROCK_CHUNK_VERSION;
+    out[17] = BEDROCK_FINALIZED_DONE;
+    out[18] = subchunk_count;
 
     // Section 2: Data3D (`0x2B`)
-    out.extend_from_slice(&(data3d.len() as u32).to_le_bytes());
-    out.extend_from_slice(&data3d);
+    out.extend_from_slice(&(scratch.data3d.len() as u32).to_le_bytes());
+    out.extend_from_slice(&scratch.data3d);
 
     // Section 3: BlockEntities (`0x31`)
     out.extend_from_slice(&be_count.to_le_bytes());
-    out.extend_from_slice(&(be_bytes.len() as u32).to_le_bytes());
-    out.extend_from_slice(&be_bytes);
+    out.extend_from_slice(&(scratch.be_bytes.len() as u32).to_le_bytes());
+    out.extend_from_slice(&scratch.be_bytes);
 
     // Section 4: Entities (`digp` / `actorprefix`)
     out.extend_from_slice(&(entities.len() as u16).to_le_bytes());
@@ -712,8 +1026,8 @@ pub fn encode_mcpb_v1(
     }
 
     // Section 5: HardcodedSpawnAreas (`0x39`)
-    out.extend_from_slice(&(hsa_bytes.len() as u32).to_le_bytes());
-    out.extend_from_slice(&hsa_bytes);
+    out.extend_from_slice(&(scratch.hsa_bytes.len() as u32).to_le_bytes());
+    out.extend_from_slice(&scratch.hsa_bytes);
 
     // Section 6: Canonical SHA-256 & Audit Trailer (`MCBA` v1, 61 bytes)
     let canon_sha256 = sha256(out);

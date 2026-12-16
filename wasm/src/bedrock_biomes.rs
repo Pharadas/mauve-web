@@ -277,3 +277,40 @@ pub fn encode_data3d(
         encode_data3d_biome_section(&cur_quarts, out);
     }
 }
+
+/// Fast-path `Data3D` (`0x2B`) encoder reusing precomputed 256-column world top-Y heights
+/// (`tops[(lz << 4) | lx]`, `i32::MIN` when empty) so the chunk is never heightmap-scanned twice.
+pub fn encode_data3d_with_tops(
+    proto: &ProtoChunk,
+    gen_biome_to_bedrock: &[i32],
+    num_sections: usize,
+    tops: &[i32; 256],
+    out: &mut Vec<u8>,
+) {
+    out.clear();
+    out.reserve(512 + num_sections * 16);
+
+    let min_y = proto.terrain.min_y();
+    let max_h = (num_sections * 16) as i16;
+    for &top_y in tops {
+        let h_rel: i16 = if top_y == i32::MIN {
+            0
+        } else {
+            (top_y - min_y + 1).clamp(0, i32::from(max_h)) as i16
+        };
+        out.extend_from_slice(&h_rel.to_le_bytes());
+    }
+
+    for sec in 0..num_sections {
+        let mut cur_quarts = [1i32; 64];
+        if let Some(bsec) = proto.biomes().section(sec) {
+            for i in 0..64 {
+                cur_quarts[i] = gen_biome_to_bedrock
+                    .get(bsec[i].0 as usize)
+                    .copied()
+                    .unwrap_or(1);
+            }
+        }
+        encode_data3d_biome_section(&cur_quarts, out);
+    }
+}

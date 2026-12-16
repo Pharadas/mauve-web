@@ -5,8 +5,9 @@
 //! `bedrock-server-1.26.71.1/behavior_packs/vanilla*/`.
 
 use crate::bedrock_blocks::{
-    TAG_COMPOUND, TAG_END, TAG_FLOAT, TAG_LIST, write_le_byte, write_le_float, write_le_int,
-    write_le_long, write_le_short, write_le_string, write_le_tag_header,
+    TAG_COMPOUND, TAG_END, TAG_FLOAT, TAG_LIST, TAG_STRING, write_le_byte, write_le_float,
+    write_le_int, write_le_long, write_le_short, write_le_str, write_le_string,
+    write_le_tag_header,
 };
 use horizon_world::{
     nbt::{Compound as JavaNbtCompound, JavaString, Tag as JavaNbtTag},
@@ -717,6 +718,152 @@ fn write_float_list(out: &mut Vec<u8>, name: &str, vals: &[f32]) {
     }
 }
 
+fn write_string_list(out: &mut Vec<u8>, name: &str, vals: &[&str]) {
+    write_le_tag_header(out, TAG_LIST, name);
+    out.push(TAG_STRING);
+    out.extend_from_slice(&(vals.len() as i32).to_le_bytes());
+    for &s in vals {
+        write_le_str(out, s);
+    }
+}
+
+/// Deterministic Bedrock-native passive/ambient mob spawned during `MCPB` chunk generation
+/// (because BDS skips `WorldGenerator` when loading Virtual LevelDB chunks).
+#[derive(Clone, Debug)]
+pub struct BedrockSpawnMob {
+    pub identifier: &'static str,
+    pub pos: [f32; 3],
+    pub yaw: f32,
+    pub is_baby: bool,
+    pub color: Option<i8>,
+    pub variant: Option<i32>,
+    pub mark_variant: Option<i32>,
+    pub climate_variant: Option<&'static str>,
+}
+
+/// Authentic BDS 1.26.71.1 `definitions` component groups (verified live from BDS LevelDB WAL).
+fn default_bedrock_definitions(b_id: &str, is_baby: bool) -> Vec<&'static str> {
+    match b_id {
+        "minecraft:sheep" => vec![
+            "+minecraft:sheep",
+            if is_baby { "+minecraft:sheep_baby" } else { "+minecraft:sheep_adult" },
+            "+minecraft:sheep_dyeable",
+            "+minecraft:rideable_wooly",
+            "+minecraft:loot_wooly",
+        ],
+        "minecraft:cow" => vec![
+            "+minecraft:cow",
+            if is_baby { "+minecraft:cow_baby" } else { "+minecraft:cow_adult" },
+        ],
+        "minecraft:pig" => vec![
+            "+minecraft:pig",
+            if is_baby { "+minecraft:pig_baby" } else { "+minecraft:pig_adult" },
+        ],
+        "minecraft:chicken" => vec![
+            "+minecraft:chicken",
+            if is_baby { "+minecraft:chicken_baby" } else { "+minecraft:chicken_adult" },
+        ],
+        "minecraft:wolf" => vec![
+            "+minecraft:wolf",
+            if is_baby { "+minecraft:wolf_baby" } else { "+minecraft:wolf_adult" },
+            "+minecraft:wolf_wild",
+            "+minecraft:wolf_leashable",
+        ],
+        "minecraft:fox" => vec![
+            "+minecraft:fox",
+            if is_baby { "+minecraft:fox_baby" } else { "+minecraft:fox_adult" },
+        ],
+        "minecraft:rabbit" => vec![
+            "+minecraft:rabbit",
+            if is_baby { "+minecraft:baby" } else { "+minecraft:adult" },
+        ],
+        "minecraft:horse" => vec![
+            "+minecraft:horse",
+            if is_baby { "+minecraft:horse_baby" } else { "+minecraft:horse_adult" },
+            "+minecraft:horse_wild",
+        ],
+        "minecraft:donkey" => vec![
+            "+minecraft:donkey",
+            if is_baby { "+minecraft:donkey_baby" } else { "+minecraft:donkey_adult" },
+            "+minecraft:donkey_wild",
+        ],
+        "minecraft:goat" => vec![
+            "+minecraft:goat",
+            if is_baby { "+minecraft:goat_baby" } else { "+minecraft:goat_adult" },
+        ],
+        "minecraft:llama" => vec![
+            "+minecraft:llama",
+            if is_baby { "+minecraft:llama_baby" } else { "+minecraft:llama_adult" },
+            "+minecraft:llama_wild",
+        ],
+        "minecraft:polar_bear" => vec![
+            "+minecraft:polar_bear",
+            if is_baby { "+minecraft:baby" } else { "+minecraft:adult" },
+        ],
+        "minecraft:panda" => vec![
+            "+minecraft:panda",
+            if is_baby { "+minecraft:panda_baby" } else { "+minecraft:panda_adult" },
+        ],
+        "minecraft:ocelot" => vec![
+            "+minecraft:ocelot",
+            if is_baby { "+minecraft:ocelot_baby" } else { "+minecraft:ocelot_adult" },
+            "+minecraft:ocelot_wild",
+        ],
+        "minecraft:parrot" => vec!["+minecraft:parrot", "+minecraft:parrot_wild"],
+        "minecraft:camel" => vec![
+            "+minecraft:camel",
+            if is_baby { "+minecraft:camel_baby" } else { "+minecraft:camel_adult" },
+        ],
+        "minecraft:armadillo" => vec![
+            "+minecraft:armadillo",
+            if is_baby { "+minecraft:armadillo_baby" } else { "+minecraft:armadillo_adult" },
+        ],
+        "minecraft:frog" => vec!["+minecraft:frog"],
+        "minecraft:turtle" => vec![
+            "+minecraft:turtle",
+            if is_baby { "+minecraft:baby" } else { "+minecraft:adult" },
+        ],
+        "minecraft:mooshroom" => vec![
+            "+minecraft:mooshroom",
+            if is_baby { "+minecraft:cow_baby" } else { "+minecraft:cow_adult" },
+        ],
+        "minecraft:strider" => vec![
+            "+minecraft:strider",
+            if is_baby { "+minecraft:strider_baby" } else { "+minecraft:strider_adult" },
+        ],
+        "minecraft:villager_v2" => vec![
+            "+minecraft:villager_v2",
+            if is_baby { "+minecraft:baby" } else { "+minecraft:adult" },
+        ],
+        "minecraft:witch" => vec!["+minecraft:witch"],
+        "minecraft:cat" => vec![
+            "+minecraft:cat",
+            if is_baby { "+minecraft:cat_baby" } else { "+minecraft:cat_adult" },
+            "+minecraft:cat_wild",
+        ],
+        "minecraft:iron_golem" => vec!["+minecraft:iron_golem"],
+        "minecraft:shulker" => vec!["+minecraft:shulker", "+minecraft:shulker_undyed"],
+        "minecraft:vindication_illager" => vec!["+minecraft:vindication_illager"],
+        "minecraft:evocation_illager" => vec!["+minecraft:evocation_illager"],
+        "minecraft:piglin" => vec!["+minecraft:piglin"],
+        "minecraft:piglin_brute" => vec!["+minecraft:piglin_brute"],
+        "minecraft:allay" => vec!["+minecraft:allay"],
+        _ => Vec::new(),
+    }
+}
+
+fn sheep_color_definition(color: i8) -> &'static str {
+    match color {
+        0 => "+minecraft:sheep_white",
+        6 => "+minecraft:sheep_pink",
+        7 => "+minecraft:sheep_gray",
+        8 => "+minecraft:sheep_silver",
+        12 => "+minecraft:sheep_brown",
+        15 => "+minecraft:sheep_black",
+        _ => "+minecraft:sheep_white",
+    }
+}
+
 /// Translates all finalized structure entities in `proto` into `(actor_uid, bedrock_le_nbt)` pairs,
 /// canonically sorted by `(identifier, x, y, z)` for 100% deterministic hashing.
 pub fn encode_bedrock_entities(
@@ -726,7 +873,20 @@ pub fn encode_bedrock_entities(
     cx: i32,
     cz: i32,
 ) -> Vec<(i64, Vec<u8>)> {
-    encode_bedrock_entities_from_slice(&proto.entities, seed, dim, cx, cz)
+    encode_bedrock_entities_from_slice_with_extras(&proto.entities, &[], seed, dim, cx, cz)
+}
+
+/// Translates finalized Java structure entities PLUS deterministic Bedrock-native passive biome
+/// mobs into `(actor_uid, bedrock_le_nbt)` pairs, canonically sorted by `(identifier, x, y, z)`.
+pub fn encode_bedrock_entities_with_extras(
+    proto: &ProtoChunk,
+    extra_mobs: &[BedrockSpawnMob],
+    seed: i64,
+    dim: u8,
+    cx: i32,
+    cz: i32,
+) -> Vec<(i64, Vec<u8>)> {
+    encode_bedrock_entities_from_slice_with_extras(&proto.entities, extra_mobs, seed, dim, cx, cz)
 }
 
 pub fn encode_bedrock_entities_from_slice(
@@ -736,11 +896,29 @@ pub fn encode_bedrock_entities_from_slice(
     cx: i32,
     cz: i32,
 ) -> Vec<(i64, Vec<u8>)> {
-    if entities.is_empty() {
+    encode_bedrock_entities_from_slice_with_extras(entities, &[], seed, dim, cx, cz)
+}
+
+enum PreparedActor<'a> {
+    JavaStructure(&'a JavaNbtCompound),
+    BedrockPassive(&'a BedrockSpawnMob),
+}
+
+pub fn encode_bedrock_entities_from_slice_with_extras(
+    entities: &[JavaNbtCompound],
+    extra_mobs: &[BedrockSpawnMob],
+    seed: i64,
+    dim: u8,
+    cx: i32,
+    cz: i32,
+) -> Vec<(i64, Vec<u8>)> {
+    if entities.is_empty() && extra_mobs.is_empty() {
         return Vec::new();
     }
 
-    let mut prepared: Vec<(String, [f32; 3], [f32; 2], &JavaNbtCompound)> = Vec::new();
+    let mut prepared: Vec<(String, [f32; 3], [f32; 2], PreparedActor<'_>)> =
+        Vec::with_capacity(entities.len().min(128) + extra_mobs.len().min(32));
+
     for ent in entities.iter().take(128) {
         let Some(raw_id) = get_nbt_str(ent, "id") else {
             continue;
@@ -763,7 +941,16 @@ pub fn encode_bedrock_entities_from_slice(
             rot_vec.first().copied().unwrap_or(0.0),
             rot_vec.get(1).copied().unwrap_or(0.0),
         ];
-        prepared.push((b_id, pos, rot, ent));
+        prepared.push((b_id, pos, rot, PreparedActor::JavaStructure(ent)));
+    }
+
+    for mob in extra_mobs.iter().take(32) {
+        prepared.push((
+            mob.identifier.to_owned(),
+            mob.pos,
+            [mob.yaw, 0.0],
+            PreparedActor::BedrockPassive(mob),
+        ));
     }
 
     // Canonical deterministic ordering
@@ -775,9 +962,9 @@ pub fn encode_bedrock_entities_from_slice(
     });
 
     let mut result = Vec::with_capacity(prepared.len());
-    for (idx, (b_id, pos, rot, ent)) in prepared.into_iter().enumerate() {
+    for (idx, (b_id, pos, rot, src)) in prepared.into_iter().enumerate() {
         let uid = deterministic_actor_uid(seed, dim, cx, cz, idx as u16);
-        let mut nbt = Vec::with_capacity(192);
+        let mut nbt = Vec::with_capacity(288);
         write_le_tag_header(&mut nbt, TAG_COMPOUND, "");
         write_le_string(&mut nbt, "identifier", &b_id);
         write_le_long(&mut nbt, "UniqueID", uid);
@@ -787,58 +974,104 @@ pub fn encode_bedrock_entities_from_slice(
         write_le_byte(&mut nbt, "Persistent", 1);
         write_le_byte(&mut nbt, "OnGround", 1);
         write_le_byte(&mut nbt, "Invulnerable", 0);
+        write_le_byte(&mut nbt, "Sitting", 0);
         write_le_short(&mut nbt, "Air", 300);
         write_le_short(&mut nbt, "Fire", 0);
+        write_le_long(&mut nbt, "LeasherID", -1);
+        write_le_long(&mut nbt, "OwnerNew", -1);
+        write_le_long(&mut nbt, "TargetID", -1);
 
-        if matches!(ent.get(&JavaString::from("IsBaby")), Some(JavaNbtTag::Byte(1))) {
-            write_le_byte(&mut nbt, "IsBaby", 1);
-        }
-        if let Some(JavaNbtTag::Byte(c)) = ent.get(&JavaString::from("Color")) {
-            write_le_byte(&mut nbt, "Color", *c);
-        }
-        if let Some(JavaNbtTag::Int(v)) = ent.get(&JavaString::from("Variant")) {
-            write_le_int(&mut nbt, "Variant", *v);
-        } else if let Some(vstr) = get_nbt_str(ent, "variant") {
-            if b_id == "minecraft:cat" {
-                write_le_int(&mut nbt, "Variant", cat_variant_str_to_bedrock_int(&vstr));
-            }
-        }
-        if let Some(JavaNbtTag::Compound(vd)) = ent.get(&JavaString::from("VillagerData")) {
-            if let Some(vtype) = get_nbt_str(vd, "type") {
-                write_le_int(&mut nbt, "MarkVariant", villager_biome_to_mark_variant(&vtype));
-            }
-        }
+        match src {
+            PreparedActor::JavaStructure(ent) => {
+                let is_baby =
+                    matches!(ent.get(&JavaString::from("IsBaby")), Some(JavaNbtTag::Byte(1)));
+                if is_baby {
+                    write_le_byte(&mut nbt, "IsBaby", 1);
+                    write_le_int(&mut nbt, "Age", -24000);
+                }
+                let mut defs = default_bedrock_definitions(&b_id, is_baby);
+                if let Some(JavaNbtTag::Byte(c)) = ent.get(&JavaString::from("Color")) {
+                    write_le_byte(&mut nbt, "Color", *c);
+                    if b_id == "minecraft:sheep" {
+                        defs.push(sheep_color_definition(*c));
+                    }
+                }
+                if !defs.is_empty() {
+                    write_string_list(&mut nbt, "definitions", &defs);
+                }
+                if let Some(JavaNbtTag::Int(v)) = ent.get(&JavaString::from("Variant")) {
+                    write_le_int(&mut nbt, "Variant", *v);
+                } else if let Some(vstr) = get_nbt_str(ent, "variant") {
+                    if b_id == "minecraft:cat" {
+                        write_le_int(&mut nbt, "Variant", cat_variant_str_to_bedrock_int(&vstr));
+                    }
+                }
+                if let Some(JavaNbtTag::Compound(vd)) = ent.get(&JavaString::from("VillagerData")) {
+                    if let Some(vtype) = get_nbt_str(vd, "type") {
+                        write_le_int(&mut nbt, "MarkVariant", villager_biome_to_mark_variant(&vtype));
+                    }
+                }
 
-        // Mainhand / Offhand / Armor equipment
-        if let Some(mh) = extract_equipment_slot(ent, "mainhand") {
-            write_le_tag_header(&mut nbt, TAG_LIST, "Mainhand");
-            nbt.push(TAG_COMPOUND);
-            nbt.extend_from_slice(&1i32.to_le_bytes());
-            write_bedrock_item_compound(&mh, 1, None, &mut nbt);
-        }
-        if let Some(oh) = extract_equipment_slot(ent, "offhand") {
-            write_le_tag_header(&mut nbt, TAG_LIST, "Offhand");
-            nbt.push(TAG_COMPOUND);
-            nbt.extend_from_slice(&1i32.to_le_bytes());
-            write_bedrock_item_compound(&oh, 1, None, &mut nbt);
-        }
-        let armor_slots = [
-            extract_equipment_slot(ent, "head"),
-            extract_equipment_slot(ent, "chest"),
-            extract_equipment_slot(ent, "legs"),
-            extract_equipment_slot(ent, "feet"),
-        ];
-        if armor_slots.iter().any(|s| s.is_some()) {
-            write_le_tag_header(&mut nbt, TAG_LIST, "Armor");
-            nbt.push(TAG_COMPOUND);
-            nbt.extend_from_slice(&4i32.to_le_bytes());
-            for slot_opt in &armor_slots {
-                if let Some(aid) = slot_opt {
-                    write_bedrock_item_compound(aid, 1, None, &mut nbt);
-                } else {
-                    write_le_string(&mut nbt, "Name", "");
-                    write_le_byte(&mut nbt, "Count", 0);
-                    write_le_short(&mut nbt, "Damage", 0);
+                // Mainhand / Offhand / Armor equipment
+                if let Some(mh) = extract_equipment_slot(ent, "mainhand") {
+                    write_le_tag_header(&mut nbt, TAG_LIST, "Mainhand");
+                    nbt.push(TAG_COMPOUND);
+                    nbt.extend_from_slice(&1i32.to_le_bytes());
+                    write_bedrock_item_compound(&mh, 1, None, &mut nbt);
+                }
+                if let Some(oh) = extract_equipment_slot(ent, "offhand") {
+                    write_le_tag_header(&mut nbt, TAG_LIST, "Offhand");
+                    nbt.push(TAG_COMPOUND);
+                    nbt.extend_from_slice(&1i32.to_le_bytes());
+                    write_bedrock_item_compound(&oh, 1, None, &mut nbt);
+                }
+                let armor_slots = [
+                    extract_equipment_slot(ent, "head"),
+                    extract_equipment_slot(ent, "chest"),
+                    extract_equipment_slot(ent, "legs"),
+                    extract_equipment_slot(ent, "feet"),
+                ];
+                if armor_slots.iter().any(|s| s.is_some()) {
+                    write_le_tag_header(&mut nbt, TAG_LIST, "Armor");
+                    nbt.push(TAG_COMPOUND);
+                    nbt.extend_from_slice(&4i32.to_le_bytes());
+                    for slot_opt in &armor_slots {
+                        if let Some(aid) = slot_opt {
+                            write_bedrock_item_compound(aid, 1, None, &mut nbt);
+                        } else {
+                            write_le_string(&mut nbt, "Name", "");
+                            write_le_byte(&mut nbt, "Count", 0);
+                            write_le_short(&mut nbt, "Damage", 0);
+                            nbt.push(TAG_END);
+                        }
+                    }
+                }
+            }
+            PreparedActor::BedrockPassive(mob) => {
+                if mob.is_baby {
+                    write_le_byte(&mut nbt, "IsBaby", 1);
+                    write_le_int(&mut nbt, "Age", -24000);
+                }
+                let mut defs = default_bedrock_definitions(mob.identifier, mob.is_baby);
+                if let Some(c) = mob.color {
+                    write_le_byte(&mut nbt, "Color", c);
+                    if mob.identifier == "minecraft:sheep" {
+                        write_le_byte(&mut nbt, "Sheared", 0);
+                        defs.push(sheep_color_definition(c));
+                    }
+                }
+                if let Some(v) = mob.variant {
+                    write_le_int(&mut nbt, "Variant", v);
+                }
+                if let Some(mv) = mob.mark_variant {
+                    write_le_int(&mut nbt, "MarkVariant", mv);
+                }
+                if !defs.is_empty() {
+                    write_string_list(&mut nbt, "definitions", &defs);
+                }
+                if let Some(climate) = mob.climate_variant {
+                    write_le_tag_header(&mut nbt, TAG_COMPOUND, "properties");
+                    write_le_string(&mut nbt, "minecraft:climate_variant", climate);
                     nbt.push(TAG_END);
                 }
             }

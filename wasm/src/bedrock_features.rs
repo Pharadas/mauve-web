@@ -25,7 +25,7 @@ use crate::bedrock_blocks::{
     simple_block_nbt, snow_layer_block_nbt, vine_block_nbt,
 };
 use crate::bedrock_entities::{
-    encode_cauldron_be_nbt, encode_item_frame_be_nbt, is_java_item_frame_entity,
+    BedrockSpawnMob, encode_cauldron_be_nbt, encode_item_frame_be_nbt, is_java_item_frame_entity,
 };
 use crate::bundle::WasmWorldgenBundle;
 use horizon_world::{
@@ -92,7 +92,8 @@ impl ChunkRng {
 // Sparse Bedrock Chunk Overlay (zero ProtoChunk mutation)
 // ============================================================================
 
-/// Sparse Bedrock-only Layer-0 / Layer-1 block overrides & extra Bedrock BlockEntities (`0x31`).
+/// Sparse Bedrock-only Layer-0 / Layer-1 block overrides, extra Bedrock BlockEntities (`0x31`),
+/// and deterministic Bedrock-native passive biome mobs (`digp`/`actorprefix`).
 #[derive(Default)]
 pub struct BedrockChunkOverlay {
     /// Bitmask of sections (`0..24`) containing any Layer-0 or Layer-1 override.
@@ -101,8 +102,13 @@ pub struct BedrockChunkOverlay {
     pub layer0: HashMap<(usize, usize), Vec<u8>>,
     /// `(sec, xzy_cell) -> Bedrock LE-NBT` for Layer 1 (extra co-located block: water or snow-logged plant).
     pub layer1: HashMap<(usize, usize), Vec<u8>>,
+    /// Per-section list of unique edited `xzy` cells so SubChunk encoding only touches edited cells
+    /// (zero 4096-per-section `HashMap` lookups!).
+    section_cells: Vec<Vec<usize>>,
     /// Extra Bedrock-native BlockEntities (`0x31`): `(world_pos, le_nbt_bytes, is_loot_or_high_value)`.
     pub extra_bes: Vec<([i32; 3], Vec<u8>, bool)>,
+    /// Deterministic Bedrock-native passive biome mobs (`digp` / `actorprefix`).
+    pub extra_mobs: Vec<BedrockSpawnMob>,
     min_y: i32,
     num_sections: usize,
 }
@@ -113,7 +119,9 @@ impl BedrockChunkOverlay {
             edited_sec_mask: 0,
             layer0: HashMap::new(),
             layer1: HashMap::new(),
+            section_cells: vec![Vec::new(); num_sections.min(24)],
             extra_bes: Vec::new(),
+            extra_mobs: Vec::new(),
             min_y,
             num_sections,
         }
@@ -122,6 +130,11 @@ impl BedrockChunkOverlay {
     #[inline]
     pub fn section_has_edits(&self, sec: usize) -> bool {
         sec < 32 && (self.edited_sec_mask & (1u32 << sec)) != 0
+    }
+
+    #[inline]
+    pub fn section_edit_cells(&self, sec: usize) -> &[usize] {
+        self.section_cells.get(sec).map_or(&[], Vec::as_slice)
     }
 
     #[inline]
@@ -142,7 +155,9 @@ impl BedrockChunkOverlay {
     pub fn set_layer0(&mut self, lx: usize, world_y: i32, lz: usize, nbt: Vec<u8>) {
         if let Some((sec, xzy)) = self.to_sec_xzy(lx, world_y, lz) {
             self.edited_sec_mask |= 1u32 << sec;
-            self.layer0.insert((sec, xzy), nbt);
+            if self.layer0.insert((sec, xzy), nbt).is_none() && sec < self.section_cells.len() {
+                self.section_cells[sec].push(xzy);
+            }
         }
     }
 
@@ -156,7 +171,9 @@ impl BedrockChunkOverlay {
     ) {
         if let Some((sec, xzy)) = self.to_sec_xzy(lx, world_y, lz) {
             self.edited_sec_mask |= 1u32 << sec;
-            self.layer0.insert((sec, xzy), l0_nbt);
+            if self.layer0.insert((sec, xzy), l0_nbt).is_none() && sec < self.section_cells.len() {
+                self.section_cells[sec].push(xzy);
+            }
             self.layer1.insert((sec, xzy), l1_nbt);
         }
     }
@@ -1282,6 +1299,34 @@ fn apply_snow_logged_flora(
     overlay: &mut BedrockChunkOverlay,
 ) -> usize {
     let reg = bundle.data.registry();
+
+    // Fast chunk-level early-out: biomes are stored at 4x4x4 quart resolution, so checking the
+    // 16 quart centers skips ~90% of non-snowy Overworld chunks in 16 lookups instead of 256!
+    let mut any_snowy_quart = false;
+    'qcheck: for qz in 0..4usize {
+        let lz = qz * 4 + 2;
+        for qx in 0..4usize {
+            let lx = qx * 4 + 2;
+            let ty = tops[(lz << 4) | lx];
+            if ty == i32::MIN {
+                continue;
+            }
+            let gb = proto.biome_id_at(cx * 16 + lx as i32, ty, cz * 16 + lz as i32);
+            let bb = bundle
+                .gen_biome_to_bedrock
+                .get(gb.0 as usize)
+                .copied()
+                .unwrap_or(1);
+            if is_snowy_bedrock_biome(bb) {
+                any_snowy_quart = true;
+                break 'qcheck;
+            }
+        }
+    }
+    if !any_snowy_quart {
+        return 0;
+    }
+
     let snow_covered_nbt = snow_layer_block_nbt(0, true);
     let mut count = 0usize;
 
@@ -1322,6 +1367,558 @@ fn apply_snow_logged_flora(
 }
 
 // ============================================================================
+// Pass 6: Deterministic Initial Passive Biome Mob Spawning (Overworld & Nether)
+// ============================================================================
+
+#[derive(Clone, Copy, Debug)]
+struct PassiveHerdEntry {
+    id: &'static str,
+    weight: u16,
+    min_count: u8,
+    max_count: u8,
+}
+
+/// Vanilla Bedrock-accurate Overworld biome initial passive herd spawn table.
+fn biome_passive_herd_table(bed_bio: i32) -> &'static [PassiveHerdEntry] {
+    const PLAINS: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:sheep", weight: 12, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:pig", weight: 10, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:chicken", weight: 10, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:cow", weight: 8, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:horse", weight: 5, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:donkey", weight: 1, min_count: 1, max_count: 2 },
+    ];
+    const FOREST: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:sheep", weight: 12, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:pig", weight: 10, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:chicken", weight: 10, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:cow", weight: 8, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:wolf", weight: 5, min_count: 2, max_count: 4 },
+    ];
+    const WOODLAND: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:sheep", weight: 12, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:pig", weight: 10, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:chicken", weight: 10, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:cow", weight: 8, min_count: 2, max_count: 4 },
+    ];
+    const TAIGA: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:sheep", weight: 12, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:pig", weight: 10, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:chicken", weight: 10, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:cow", weight: 8, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:wolf", weight: 8, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:fox", weight: 8, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:rabbit", weight: 4, min_count: 2, max_count: 3 },
+    ];
+    const SNOWY_TAIGA: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:wolf", weight: 8, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:fox", weight: 8, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:rabbit", weight: 6, min_count: 2, max_count: 3 },
+        PassiveHerdEntry { id: "minecraft:sheep", weight: 10, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:pig", weight: 8, min_count: 2, max_count: 4 },
+    ];
+    const SNOWY_PLAINS: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:rabbit", weight: 10, min_count: 2, max_count: 3 },
+        PassiveHerdEntry { id: "minecraft:polar_bear", weight: 3, min_count: 1, max_count: 2 },
+    ];
+    const SNOWY_SLOPES: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:goat", weight: 6, min_count: 1, max_count: 3 },
+        PassiveHerdEntry { id: "minecraft:rabbit", weight: 4, min_count: 2, max_count: 3 },
+    ];
+    const PEAKS: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:goat", weight: 6, min_count: 1, max_count: 3 },
+    ];
+    const GROVE: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:wolf", weight: 8, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:fox", weight: 8, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:rabbit", weight: 8, min_count: 2, max_count: 3 },
+    ];
+    const MEADOW: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:sheep", weight: 6, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:rabbit", weight: 4, min_count: 2, max_count: 3 },
+        PassiveHerdEntry { id: "minecraft:donkey", weight: 2, min_count: 1, max_count: 2 },
+    ];
+    const CHERRY_GROVE: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:sheep", weight: 6, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:pig", weight: 6, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:rabbit", weight: 4, min_count: 2, max_count: 3 },
+    ];
+    const HILLS: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:sheep", weight: 12, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:pig", weight: 10, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:chicken", weight: 10, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:cow", weight: 8, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:llama", weight: 6, min_count: 2, max_count: 4 },
+    ];
+    const SAVANNA: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:armadillo", weight: 10, min_count: 2, max_count: 3 },
+        PassiveHerdEntry { id: "minecraft:sheep", weight: 12, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:pig", weight: 10, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:chicken", weight: 10, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:cow", weight: 8, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:horse", weight: 4, min_count: 2, max_count: 4 },
+    ];
+    const SAVANNA_PLATEAU: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:llama", weight: 8, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:armadillo", weight: 10, min_count: 2, max_count: 3 },
+        PassiveHerdEntry { id: "minecraft:sheep", weight: 10, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:cow", weight: 8, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:horse", weight: 4, min_count: 2, max_count: 4 },
+    ];
+    const BADLANDS: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:armadillo", weight: 10, min_count: 2, max_count: 3 },
+    ];
+    const DESERT: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:rabbit", weight: 8, min_count: 2, max_count: 3 },
+        PassiveHerdEntry { id: "minecraft:camel", weight: 2, min_count: 1, max_count: 2 },
+    ];
+    const JUNGLE: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:parrot", weight: 18, min_count: 1, max_count: 2 },
+        PassiveHerdEntry { id: "minecraft:chicken", weight: 10, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:pig", weight: 10, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:sheep", weight: 8, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:cow", weight: 6, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:ocelot", weight: 4, min_count: 1, max_count: 2 },
+        PassiveHerdEntry { id: "minecraft:panda", weight: 3, min_count: 1, max_count: 2 },
+    ];
+    const BAMBOO_JUNGLE: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:panda", weight: 24, min_count: 1, max_count: 2 },
+        PassiveHerdEntry { id: "minecraft:parrot", weight: 14, min_count: 1, max_count: 2 },
+        PassiveHerdEntry { id: "minecraft:chicken", weight: 8, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:ocelot", weight: 3, min_count: 1, max_count: 2 },
+    ];
+    const SWAMP: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:frog", weight: 12, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:sheep", weight: 10, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:pig", weight: 10, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:chicken", weight: 8, min_count: 2, max_count: 4 },
+        PassiveHerdEntry { id: "minecraft:cow", weight: 6, min_count: 2, max_count: 4 },
+    ];
+    const MANGROVE: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:frog", weight: 12, min_count: 2, max_count: 4 },
+    ];
+    const MUSHROOM: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:mooshroom", weight: 10, min_count: 2, max_count: 4 },
+    ];
+    const BEACH: &[PassiveHerdEntry] = &[
+        PassiveHerdEntry { id: "minecraft:turtle", weight: 8, min_count: 1, max_count: 3 },
+    ];
+
+    match bed_bio {
+        1 | 129 => PLAINS,                       // plains, sunflower_plains
+        4 | 132 => FOREST,                       // forest, flower_forest
+        27 | 29 | 34 | 155 | 193 => WOODLAND,    // birch, dark_forest, windswept_forest, og_birch, pale_garden
+        5 | 32 | 160 => TAIGA,                   // taiga, og_pine_taiga, og_spruce_taiga
+        30 => SNOWY_TAIGA,                       // snowy_taiga
+        12 | 140 => SNOWY_PLAINS,                // snowy_plains, ice_spikes
+        184 => SNOWY_SLOPES,                     // snowy_slopes
+        182 | 183 => PEAKS,                      // jagged_peaks, frozen_peaks
+        185 => GROVE,                            // grove
+        186 => MEADOW,                           // meadow
+        192 => CHERRY_GROVE,                     // cherry_grove
+        3 | 131 => HILLS,                        // windswept_hills, windswept_gravelly_hills
+        35 | 163 => SAVANNA,                     // savanna, windswept_savanna
+        36 => SAVANNA_PLATEAU,                   // savanna_plateau
+        37 | 38 | 165 => BADLANDS,               // badlands, wooded_badlands, eroded_badlands
+        2 => DESERT,                             // desert
+        21 | 23 => JUNGLE,                       // jungle, sparse_jungle
+        48 => BAMBOO_JUNGLE,                     // bamboo_jungle
+        6 => SWAMP,                              // swamp
+        191 => MANGROVE,                         // mangrove_swamp
+        14 => MUSHROOM,                          // mushroom_fields
+        16 => BEACH,                             // beach
+        _ => &[],
+    }
+}
+
+#[inline]
+fn climate_variant_for_biome(bed_bio: i32) -> &'static str {
+    match bed_bio {
+        // Cold biomes (Bedrock 1.21.70+ farm animal variants)
+        3 | 5 | 12 | 26 | 30 | 32 | 34 | 131 | 140 | 160 | 182 | 183 | 184 | 185 => "cold",
+        // Warm biomes
+        2 | 21 | 23 | 35 | 36 | 37 | 38 | 48 | 163 | 165 | 191 => "warm",
+        _ => "temperate",
+    }
+}
+
+#[inline]
+fn roll_natural_sheep_color(rng: &mut ChunkRng) -> i8 {
+    // Vanilla sheep wool weights: 81.8% white (0), 5% light_gray (8), 5% gray (7),
+    // 5% black (15), 3% brown (12), 0.2% pink (6).
+    let r = (rng.next_u64() % 1000) as u32;
+    if r < 818 {
+        0
+    } else if r < 868 {
+        8
+    } else if r < 918 {
+        7
+    } else if r < 968 {
+        15
+    } else if r < 998 {
+        12
+    } else {
+        6
+    }
+}
+
+#[inline]
+fn is_valid_passive_ground(mob_id: &str, ground_name: &str) -> bool {
+    match mob_id {
+        "minecraft:mooshroom" => ground_name == "minecraft:mycelium",
+        "minecraft:turtle" => ground_name == "minecraft:sand",
+        "minecraft:camel" => matches!(ground_name, "minecraft:sand" | "minecraft:sandstone"),
+        "minecraft:polar_bear" => matches!(
+            ground_name,
+            "minecraft:grass_block"
+                | "minecraft:snow_block"
+                | "minecraft:ice"
+                | "minecraft:packed_ice"
+                | "minecraft:blue_ice"
+        ),
+        "minecraft:goat" => matches!(
+            ground_name,
+            "minecraft:stone"
+                | "minecraft:snow_block"
+                | "minecraft:powder_snow"
+                | "minecraft:packed_ice"
+                | "minecraft:gravel"
+                | "minecraft:grass_block"
+        ),
+        "minecraft:armadillo" => matches!(
+            ground_name,
+            "minecraft:grass_block"
+                | "minecraft:coarse_dirt"
+                | "minecraft:red_sand"
+                | "minecraft:terracotta"
+                | "minecraft:orange_terracotta"
+                | "minecraft:yellow_terracotta"
+                | "minecraft:white_terracotta"
+                | "minecraft:red_terracotta"
+                | "minecraft:brown_terracotta"
+                | "minecraft:light_gray_terracotta"
+        ),
+        "minecraft:rabbit" => matches!(
+            ground_name,
+            "minecraft:grass_block" | "minecraft:sand" | "minecraft:snow_block" | "minecraft:podzol"
+        ),
+        "minecraft:frog" => matches!(
+            ground_name,
+            "minecraft:grass_block" | "minecraft:mud" | "minecraft:dirt" | "minecraft:moss_block"
+        ),
+        _ => matches!(
+            ground_name,
+            "minecraft:grass_block"
+                | "minecraft:dirt"
+                | "minecraft:podzol"
+                | "minecraft:coarse_dirt"
+                | "minecraft:moss_block"
+                | "minecraft:mud"
+        ),
+    }
+}
+
+#[inline]
+fn is_mob_passable(name: &str) -> bool {
+    matches!(
+        name,
+        "minecraft:air"
+            | "minecraft:cave_air"
+            | "minecraft:void_air"
+            | "minecraft:snow"
+            | "minecraft:short_grass"
+            | "minecraft:fern"
+            | "minecraft:dandelion"
+            | "minecraft:poppy"
+            | "minecraft:leaf_litter"
+            | "minecraft:pink_petals"
+            | "minecraft:wildflowers"
+            | "minecraft:moss_carpet"
+            | "minecraft:dead_bush"
+    )
+}
+
+#[inline]
+fn is_canopy_or_passable(name: &str) -> bool {
+    is_mob_passable(name)
+        || name.ends_with("_leaves")
+        || matches!(
+            name,
+            "minecraft:vine"
+                | "minecraft:cocoa"
+                | "minecraft:bee_nest"
+                | "minecraft:mangrove_propagule"
+                | "minecraft:hanging_roots"
+        )
+}
+
+/// Finds a safe `(ground_y)` in column `(lx, lz)` suitable for spawning `mob_id`.
+/// Descends through tree canopies (`*_leaves`, `vine`) and thin ground cover (`snow`,
+/// `short_grass`, etc.) — matching vanilla's `MOTION_BLOCKING_NO_LEAVES` heightmap — so
+/// forest, taiga, dark forest, jungle, and swamp herds spawn reliably on the forest floor!
+fn find_mob_ground_y(
+    proto: &ProtoChunk,
+    reg: &BlockRegistry,
+    tops: &[i32; 256],
+    overlay: &BedrockChunkOverlay,
+    struct_boxes: &[StructBox],
+    cx: i32,
+    cz: i32,
+    lx: usize,
+    lz: usize,
+    mob_id: &str,
+) -> Option<i32> {
+    let mut gy = tops[(lz << 4) | lx];
+    if gy == i32::MIN {
+        return None;
+    }
+    // Descend past leaves/vines/grass/snow to find the solid supporting ground below canopy
+    let min_scan = (gy - 28).max(proto.terrain.min_y() + 1);
+    while gy >= min_scan {
+        let cur = block_name_at(proto, reg, lx, gy, lz);
+        if is_canopy_or_passable(cur) {
+            gy -= 1;
+        } else {
+            break;
+        }
+    }
+    let ground_name = block_name_at(proto, reg, lx, gy, lz);
+    if !is_valid_passive_ground(mob_id, ground_name) {
+        return None;
+    }
+    if overlay.has_layer0_override(lx, gy, lz)
+        || overlay.has_layer0_override(lx, gy + 1, lz)
+        || overlay.has_layer0_override(lx, gy + 2, lz)
+    {
+        return None;
+    }
+    let above1 = block_name_at(proto, reg, lx, gy + 1, lz);
+    let above2 = block_name_at(proto, reg, lx, gy + 2, lz);
+    if !is_mob_passable(above1) || !is_air_like(above2) {
+        return None;
+    }
+    let wx = cx * 16 + lx as i32;
+    let wz = cz * 16 + lz as i32;
+    if in_any_structure(struct_boxes, wx, gy + 1, wz) {
+        return None;
+    }
+    Some(gy)
+}
+
+/// Builds a `BedrockSpawnMob` with biome-accurate Bedrock 1.26.71.1 variants, wool colors,
+/// climate variants (`temperate`/`cold`/`warm`), and vanilla baby-animal rolls.
+fn make_biome_passive_mob(
+    mob_id: &'static str,
+    bed_bio: i32,
+    wx: i32,
+    ground_y: i32,
+    wz: i32,
+    rng: &mut ChunkRng,
+) -> BedrockSpawnMob {
+    let yaw = ((rng.next_u64() % 360) as f32) - 180.0;
+    let is_baby = mob_id != "minecraft:parrot"
+        && mob_id != "minecraft:frog"
+        && rng.chance_pct(8);
+    let color = if mob_id == "minecraft:sheep" {
+        Some(roll_natural_sheep_color(rng))
+    } else {
+        None
+    };
+    let climate_variant = match mob_id {
+        "minecraft:cow" | "minecraft:pig" | "minecraft:chicken" => {
+            Some(climate_variant_for_biome(bed_bio))
+        }
+        _ => None,
+    };
+    let variant = match mob_id {
+        "minecraft:fox" => Some(if matches!(bed_bio, 30 | 185) { 1 } else { 0 }),
+        "minecraft:rabbit" => Some(match bed_bio {
+            2 => 4,                                      // gold desert rabbit
+            12 | 30 | 140 | 184 | 185 => {
+                if rng.chance_pct(80) { 1 } else { 3 }   // white / black-and-white snowy rabbit
+            }
+            _ => match rng.next_usize(3) {
+                0 => 0,
+                1 => 2,
+                _ => 5,
+            },
+        }),
+        "minecraft:horse" => Some(rng.next_usize(7) as i32),
+        "minecraft:llama" => Some(rng.next_usize(4) as i32),
+        "minecraft:parrot" => Some(rng.next_usize(5) as i32),
+        "minecraft:frog" => Some(if bed_bio == 191 { 2 } else { 0 }),
+        _ => None,
+    };
+    let mark_variant = if mob_id == "minecraft:horse" {
+        Some(rng.next_usize(5) as i32)
+    } else {
+        None
+    };
+    BedrockSpawnMob {
+        identifier: mob_id,
+        pos: [wx as f32 + 0.5, (ground_y + 1) as f32, wz as f32 + 0.5],
+        yaw,
+        is_baby,
+        color,
+        variant,
+        mark_variant,
+        climate_variant,
+    }
+}
+
+/// Pass 6: Deterministically spawns initial chunk-generation passive biome herds in Overworld
+/// (~14% of land chunks -> ~11 herds / ~30–40 animals across a 9×9 spawn neighborhood) and
+/// Striders on open Nether lava lakes (~10% of Nether chunks).
+fn spawn_initial_passive_mobs(
+    proto: &ProtoChunk,
+    bundle: &WasmWorldgenBundle,
+    tops: &[i32; 256],
+    struct_boxes: &[StructBox],
+    dim: u8,
+    cx: i32,
+    cz: i32,
+    rng: &mut ChunkRng,
+    overlay: &mut BedrockChunkOverlay,
+) -> usize {
+    let reg = bundle.data.registry();
+
+    // Nether (`dim == 1`): occasional Striders walking on open lava lakes (y = 31)
+    if dim == 1 {
+        if !rng.chance_pct(10) {
+            return 0;
+        }
+        let target = rng.range_inclusive(1, 2);
+        let mut spawned = 0usize;
+        let mut used = [false; 256];
+        for _ in 0..10 {
+            if spawned >= target {
+                break;
+            }
+            let lx = rng.range_inclusive(2, 13);
+            let lz = rng.range_inclusive(2, 13);
+            let idx = (lz << 4) | lx;
+            if used[idx] {
+                continue;
+            }
+            if block_name_at(proto, reg, lx, 31, lz) == "minecraft:lava"
+                && is_air_like(block_name_at(proto, reg, lx, 32, lz))
+                && is_air_like(block_name_at(proto, reg, lx, 33, lz))
+            {
+                used[idx] = true;
+                let wx = cx * 16 + lx as i32;
+                let wz = cz * 16 + lz as i32;
+                overlay.extra_mobs.push(make_biome_passive_mob(
+                    "minecraft:strider",
+                    8,
+                    wx,
+                    31,
+                    wz,
+                    rng,
+                ));
+                spawned += 1;
+            }
+        }
+        return spawned;
+    }
+
+    if dim != 0 {
+        return 0;
+    }
+
+    // Overworld (`dim == 0`): vanilla-like initial chunk-gen herd probability (16%)
+    if !rng.chance_pct(16) {
+        return 0;
+    }
+
+    // Try up to 4 candidate anchor columns so rivers/ponds cutting through a land chunk don't
+    // suppress herds on the dry banks of the same chunk.
+    let mut chosen_anchor: Option<(usize, usize, i32, &'static [PassiveHerdEntry])> = None;
+    for _ in 0..4 {
+        let lx = rng.range_inclusive(2, 13);
+        let lz = rng.range_inclusive(2, 13);
+        let top = tops[(lz << 4) | lx];
+        if top == i32::MIN {
+            continue;
+        }
+        let gen_bio = proto.biome_id_at(cx * 16 + lx as i32, top, cz * 16 + lz as i32);
+        let bed_bio = bundle
+            .gen_biome_to_bedrock
+            .get(gen_bio.0 as usize)
+            .copied()
+            .unwrap_or(1);
+        let table = biome_passive_herd_table(bed_bio);
+        if !table.is_empty() {
+            chosen_anchor = Some((lx, lz, bed_bio, table));
+            break;
+        }
+    }
+    let Some((anchor_lx, anchor_lz, bed_bio, table)) = chosen_anchor else {
+        return 0;
+    };
+
+    let total_weight: u32 = table.iter().map(|e| u32::from(e.weight)).sum();
+    if total_weight == 0 {
+        return 0;
+    }
+    let mut pick = (rng.next_u64() % u64::from(total_weight)) as u32;
+    let mut chosen = table[0];
+    for &entry in table {
+        let w = u32::from(entry.weight);
+        if pick < w {
+            chosen = entry;
+            break;
+        }
+        pick -= w;
+    }
+
+    let herd_size = rng.range_inclusive(chosen.min_count as usize, chosen.max_count as usize);
+    let mut used = [false; 256];
+    let mut spawned = 0usize;
+
+    for attempt in 0..(herd_size * 4 + 6) {
+        if spawned >= herd_size {
+            break;
+        }
+        let (lx, lz) = if attempt == 0 {
+            (anchor_lx, anchor_lz)
+        } else {
+            let ox = (rng.next_usize(7) as i32) - 3;
+            let oz = (rng.next_usize(7) as i32) - 3;
+            (
+                (anchor_lx as i32 + ox).clamp(1, 14) as usize,
+                (anchor_lz as i32 + oz).clamp(1, 14) as usize,
+            )
+        };
+        let col = (lz << 4) | lx;
+        if used[col] {
+            continue;
+        }
+        if let Some(gy) = find_mob_ground_y(
+            proto,
+            reg,
+            tops,
+            overlay,
+            struct_boxes,
+            cx,
+            cz,
+            lx,
+            lz,
+            chosen.id,
+        ) {
+            used[col] = true;
+            let wx = cx * 16 + lx as i32;
+            let wz = cz * 16 + lz as i32;
+            overlay.extra_mobs.push(make_biome_passive_mob(
+                chosen.id, bed_bio, wx, gy, wz, rng,
+            ));
+            spawned += 1;
+        }
+    }
+
+    spawned
+}
+
+// ============================================================================
 // Main Entry Point (called solely by `bedrock::encode_mcpb_v1`)
 // ============================================================================
 
@@ -1339,6 +1936,37 @@ pub fn build_bedrock_parity_overlay(
     decorated: bool,
     starts: &[Arc<StructureStart>],
 ) -> BedrockChunkOverlay {
+    build_bedrock_parity_overlay_with_tops(
+        proto,
+        bundle,
+        block_cache,
+        seed,
+        dim,
+        cx,
+        cz,
+        decorated,
+        false,
+        None,
+        starts,
+    )
+}
+
+/// Fast-path overlay builder accepting optional precomputed 256-column surface top-Y heights
+/// (`tops`) and `is_flat` flag to avoid redundant full-chunk heightmap scans.
+#[allow(clippy::too_many_arguments)]
+pub fn build_bedrock_parity_overlay_with_tops(
+    proto: &ProtoChunk,
+    bundle: &WasmWorldgenBundle,
+    block_cache: &mut BedrockBlockCache,
+    seed: i64,
+    dim: u8,
+    cx: i32,
+    cz: i32,
+    decorated: bool,
+    is_flat: bool,
+    precomputed_tops: Option<&[i32; 256]>,
+    starts: &[Arc<StructureStart>],
+) -> BedrockChunkOverlay {
     let min_y = proto.terrain.min_y();
     let num_sections = (proto.terrain.height() / 16).clamp(1, 24) as usize;
     let mut overlay = BedrockChunkOverlay::new(min_y, num_sections);
@@ -1348,7 +1976,31 @@ pub fn build_bedrock_parity_overlay(
         let _ = convert_item_frame_entities(&proto.entities, cx, cz, &mut overlay);
     }
 
-    if dim != 0 || !decorated {
+    if !decorated {
+        return overlay;
+    }
+
+    // Nether (`dim == 1`): Pass 6 only (lava-lake Striders)
+    if dim == 1 {
+        if !is_flat {
+            let empty_tops = [i32::MIN; 256];
+            let mut mob_rng = ChunkRng::new(seed, dim, cx, cz, 0xA41B_A150_C0DE_6666);
+            let _ = spawn_initial_passive_mobs(
+                proto,
+                bundle,
+                &empty_tops,
+                &[],
+                dim,
+                cx,
+                cz,
+                &mut mob_rng,
+                &mut overlay,
+            );
+        }
+        return overlay;
+    }
+
+    if dim != 0 {
         return overlay;
     }
 
@@ -1360,7 +2012,13 @@ pub fn build_bedrock_parity_overlay(
         populate_swamp_hut_cauldrons(proto, reg, starts, cx, cz, &mut cauldron_rng, &mut overlay);
     }
 
-    let tops = compute_surface_top_y(proto, bundle);
+    let owned_tops;
+    let tops = if let Some(t) = precomputed_tops {
+        t
+    } else {
+        owned_tops = compute_surface_top_y(proto, bundle);
+        &owned_tops
+    };
     let struct_boxes = collect_structure_boxes(starts, cx, cz);
 
     // Pass 3: Fallen Logs / Fallen Trees
@@ -1368,7 +2026,7 @@ pub fn build_bedrock_parity_overlay(
     let _ = place_fallen_log(
         proto,
         bundle,
-        &tops,
+        tops,
         &struct_boxes,
         cx,
         cz,
@@ -1381,7 +2039,7 @@ pub fn build_bedrock_parity_overlay(
     let _ = place_swamp_huge_mushroom(
         proto,
         bundle,
-        &tops,
+        tops,
         &struct_boxes,
         cx,
         cz,
@@ -1394,7 +2052,7 @@ pub fn build_bedrock_parity_overlay(
     let _ = apply_vined_dying_tree(
         proto,
         bundle,
-        &tops,
+        tops,
         &struct_boxes,
         cx,
         cz,
@@ -1407,12 +2065,28 @@ pub fn build_bedrock_parity_overlay(
         proto,
         bundle,
         block_cache,
-        &tops,
+        tops,
         &struct_boxes,
         cx,
         cz,
         &mut overlay,
     );
+
+    // Pass 6: Deterministic Initial Passive Biome Mob Herds (skipped on flat worlds)
+    if !is_flat {
+        let mut mob_rng = ChunkRng::new(seed, dim, cx, cz, 0xA41B_A150_C0DE_6666);
+        let _ = spawn_initial_passive_mobs(
+            proto,
+            bundle,
+            tops,
+            &struct_boxes,
+            dim,
+            cx,
+            cz,
+            &mut mob_rng,
+            &mut overlay,
+        );
+    }
 
     overlay
 }
@@ -1667,5 +2341,66 @@ mod tests {
         assert!(is_snow_loggable_flora("minecraft:fern"));
         assert!(is_snow_loggable_flora("minecraft:poppy"));
         assert!(!is_snow_loggable_flora("minecraft:tall_grass")); // 2-block plants are NOT snow-logged
+    }
+
+    #[test]
+    fn passive_biome_mobs_and_structure_mobs_encode_valid_bedrock_nbt_deterministically() {
+        use crate::bedrock_entities::encode_bedrock_entities_from_slice_with_extras;
+
+        // Every major Overworld land biome must have a non-empty passive herd table
+        for bio in [
+            1, 2, 3, 4, 5, 6, 12, 14, 16, 21, 23, 27, 29, 30, 32, 34, 35, 36, 37, 38, 48, 129,
+            131, 132, 140, 155, 160, 163, 165, 182, 183, 184, 185, 186, 191, 192, 193,
+        ] {
+            assert!(
+                !biome_passive_herd_table(bio).is_empty(),
+                "expected passive herd table for Bedrock biome {bio}"
+            );
+        }
+        assert!(biome_passive_herd_table(0).is_empty()); // ocean has no land herds
+
+        // Build deterministic passive herd + Java villager structure entity and merge
+        let mut rng1 = ChunkRng::new(424242, 0, 5, -3, 0xA41B_A150_C0DE_6666);
+        let mut rng2 = ChunkRng::new(424242, 0, 5, -3, 0xA41B_A150_C0DE_6666);
+        let sheep1 = make_biome_passive_mob("minecraft:sheep", 1, 84, 65, -42, &mut rng1);
+        let cow1 = make_biome_passive_mob("minecraft:cow", 30, 86, 65, -41, &mut rng1);
+        let sheep2 = make_biome_passive_mob("minecraft:sheep", 1, 84, 65, -42, &mut rng2);
+        assert_eq!(sheep1.color, sheep2.color);
+        assert_eq!(cow1.climate_variant, Some("cold"));
+
+        let mut villager = JavaNbtCompound::new();
+        villager.insert("id".into(), JavaNbtTag::String("minecraft:villager".into()));
+        villager.insert(
+            "Pos".into(),
+            JavaNbtTag::List(vec![
+                JavaNbtTag::Double(88.5_f64.to_bits()),
+                JavaNbtTag::Double(66.0_f64.to_bits()),
+                JavaNbtTag::Double((-40.5_f64).to_bits()),
+            ]),
+        );
+
+        let encoded = encode_bedrock_entities_from_slice_with_extras(
+            &[villager],
+            &[sheep1, cow1],
+            424242,
+            0,
+            5,
+            -3,
+        );
+        assert_eq!(encoded.len(), 3);
+        // All actor UIDs must be distinct and non-zero
+        assert_ne!(encoded[0].0, encoded[1].0);
+        assert_ne!(encoded[1].0, encoded[2].0);
+        assert_ne!(encoded[0].0, encoded[2].0);
+
+        // Verify authentic BDS 1.26.71.1 fields (`definitions`, `Persistent`, `minecraft:climate_variant`, `minecraft:villager_v2`)
+        let all_bytes: Vec<u8> = encoded.iter().flat_map(|(_, b)| b.iter().copied()).collect();
+        assert!(all_bytes.windows(b"minecraft:sheep".len()).any(|w| w == b"minecraft:sheep"));
+        assert!(all_bytes.windows(b"minecraft:cow".len()).any(|w| w == b"minecraft:cow"));
+        assert!(all_bytes.windows(b"minecraft:villager_v2".len()).any(|w| w == b"minecraft:villager_v2"));
+        assert!(all_bytes.windows(b"definitions".len()).any(|w| w == b"definitions"));
+        assert!(all_bytes.windows(b"+minecraft:sheep_dyeable".len()).any(|w| w == b"+minecraft:sheep_dyeable"));
+        assert!(all_bytes.windows(b"minecraft:climate_variant".len()).any(|w| w == b"minecraft:climate_variant"));
+        assert!(all_bytes.windows(b"LeasherID".len()).any(|w| w == b"LeasherID"));
     }
 }

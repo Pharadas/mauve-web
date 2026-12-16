@@ -22,7 +22,8 @@
     .sub-tab.active { background: var(--accent-soft); color: var(--accent-fg); border-color: var(--accent-border); font-weight: 600; }
 
     .two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-    @media (max-width: 960px) { .two-col { grid-template-columns: 1fr; } }
+    .two-col > *, .connect-grid > *, .radar-split > * { min-width: 0; }
+    @media (max-width: 960px) { .two-col { grid-template-columns: minmax(0, 1fr); } }
 
     input[type="text"], input[type="password"], input[type="number"], select, textarea { width: 100%; }
     textarea.code-editor {
@@ -42,7 +43,7 @@
 
     /* Hero Connect + Server List Preview */
     .connect-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(290px, 0.9fr); gap: 14px; }
-    @media (max-width: 960px) { .connect-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 960px) { .connect-grid { grid-template-columns: minmax(0, 1fr); } }
     .mc-server-preview { display: flex; align-items: center; gap: 12px; background: var(--content); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; }
     .srv-icon-frame { width: 46px; height: 46px; border-radius: 5px; border: 1px solid var(--border); overflow: hidden; flex-shrink: 0; background: #101013; display: grid; place-items: center; }
     .srv-icon-frame img, .srv-icon-frame canvas { width: 46px; height: 46px; display: block; }
@@ -61,7 +62,8 @@
 
     /* Radar */
     .radar-split { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); gap: 14px; margin-bottom: 14px; }
-    @media (max-width: 1020px) { .radar-split { grid-template-columns: 1fr; } }
+    @media (max-width: 1020px) { .radar-split { grid-template-columns: minmax(0, 1fr); } }
+    #mcBedrockAddr, #mcLanAddr, #mcWanAddr { word-break: break-all; max-width: 100%; }
     .radar-wrap { position: relative; background: var(--map-bg); border: 1.5px dashed var(--border-strong); border-radius: 8px; overflow: hidden; height: 370px; }
     #radarCanvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
     #radarCanvas:active { cursor: grabbing; }
@@ -173,9 +175,9 @@
           <div>
             <div class="brand-title">
               <span class="hand-title" style="font-size:17px;">Mauve</span>
-              <span class="brand-kicker">ADMIN WORKBENCH</span>
+              <span class="brand-kicker">ADMIN</span>
             </div>
-            <div id="adminBrandSub" class="brand-sub">Mauve Access Control &middot; Paper 1.18.2–26.4+ &amp; Native Bedrock</div>
+            <div id="adminBrandSub" class="brand-sub">Paper 1.18.2–26.4+ &amp; Bedrock</div>
           </div>
         </a>
       </div>
@@ -197,8 +199,8 @@
     <div id="workbenchNav" class="admin-subnav hidden">
       <nav class="admin-subnav-inner">
         <button type="button" class="nav-tab active" data-tab="overview">Overview</button>
-        <button type="button" class="nav-tab" data-tab="console" data-need-any="console,logs">Console &amp; Logs</button>
-        <button type="button" class="nav-tab" data-tab="options" data-need-any="options,rules">Options &amp; Rules</button>
+        <button type="button" class="nav-tab" data-tab="console" data-need-any="console,logs">Console</button>
+        <button type="button" class="nav-tab" data-tab="options" data-need-any="options,rules">Options</button>
         <button type="button" class="nav-tab" data-tab="players" data-need-any="players">Players</button>
         <button type="button" class="nav-tab" data-tab="worlds" data-need-any="worlds">Worlds</button>
         <button type="button" class="nav-tab" data-tab="plugins" data-need-any="plugins" id="navTabPlugins">Cross-Play</button>
@@ -208,8 +210,8 @@
         <button type="button" class="nav-tab" data-tab="feedback">Feedback <span id="feedbackOpenBadge" class="pill st-info hidden" style="margin-left:4px;padding:1px 6px;font-size:10.5px;">0</span></button>
         <button type="button" class="nav-tab" data-tab="users">Access</button>
         <div class="admin-world-bar">
-          <label for="adminWorldSwitch">Inspecting:</label>
-          <select id="adminWorldSwitch" title="Switch which Mauve world you are inspecting and managing"></select>
+          <label for="adminWorldSwitch">World:</label>
+          <select id="adminWorldSwitch" title="Switch inspected world"></select>
         </div>
       </nav>
     </div>
@@ -294,15 +296,15 @@
             <div class="row" style="margin-bottom:12px;">
               <div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <h2 style="margin:0;">Connect to World</h2>
+                  <h2 style="margin:0;">Connect</h2>
                   <span id="adminEditionBadge" class="pill st-edition-java">Java</span>
                 </div>
-                <div id="connectEditionHint" class="muted" style="font-size:12px;">Minecraft Java Edition <strong id="connectMcVerLabel">26.3</strong> &rarr; Multiplayer &rarr; Direct Connection or Add Server</div>
+                <div id="connectEditionHint" class="hidden"><strong id="connectMcVerLabel">26.3</strong></div>
               </div>
               <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
                 <span id="serverStatusBadge" class="pill st-warn">STANDBY</span>
-                <span id="workersBadge" class="pill st-warn">0 CHUNK WORKERS</span>
-                <button type="button" id="wakeBtn" class="ok btn-sm hidden" data-perm="power">Start / Wake</button>
+                <span id="workersBadge" class="pill st-warn">0 WORKERS</span>
+                <button type="button" id="wakeBtn" class="ok btn-sm hidden" data-perm="power">Start</button>
                 <button type="button" id="restartBtn" class="warn-btn btn-sm hidden" data-perm="power">Restart</button>
                 <button type="button" id="stopBtn" class="danger btn-sm hidden" data-perm="power">Stop</button>
               </div>
@@ -330,70 +332,68 @@
                         </svg>
                       </div>
                     </div>
-                    <div id="previewMotd" class="mono" style="font-size:11.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#aaaaaa;">Mauve 26.3 — Zero-Worldgen Paper Server</div>
+                    <div id="previewMotd" class="mono" style="font-size:11.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#aaaaaa;">Mauve 26.3</div>
                   </div>
                 </div>
 
                 <!-- Primary Address + Actions -->
                 <div class="addr-box">
                   <div>
-                    <div id="serverAddrVerLabel" class="muted" style="font-size:10.5px;text-transform:uppercase;letter-spacing:0.06em;font-weight:700;">Minecraft 26.3 Server Address</div>
+                    <div id="serverAddrVerLabel" class="muted" style="font-size:10.5px;text-transform:uppercase;letter-spacing:0.06em;font-weight:700;">Address</div>
                     <div id="mcServerAddr" class="addr-val">—</div>
                   </div>
                   <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                    <button type="button" id="copyAddrBtn" class="primary">Copy Address</button>
-                    <a id="openWorkerBtn" class="mc-btn" href="/companion" target="_blank" rel="noopener">Open Field Book Tab</a>
+                    <button type="button" id="copyAddrBtn" class="primary">Copy</button>
+                    <a id="openWorkerBtn" class="mc-btn" href="/companion" target="_blank" rel="noopener">Field Book</a>
                   </div>
                 </div>
 
                 <div id="lanRow" class="hidden" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:12px;">
-                  <span class="muted">LAN friends:</span>
+                  <span class="muted">LAN:</span>
                   <code id="mcLanAddr" class="mono" style="padding:2px 8px;border-radius:5px;border:1px solid var(--border);background:var(--content);color:var(--green);font-weight:700;"></code>
-                  <button type="button" id="copyLanBtn" class="secondary btn-sm">Copy LAN</button>
+                  <button type="button" id="copyLanBtn" class="secondary btn-sm">Copy</button>
                 </div>
 
                 <div id="wanRow" class="hidden" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:12px;">
-                  <span class="muted">Public WAN (UPnP):</span>
+                  <span class="muted">WAN:</span>
                   <code id="mcWanAddr" class="mono" style="padding:2px 8px;border-radius:5px;border:1px solid var(--border);background:var(--content);color:var(--cyan);font-weight:700;"></code>
-                  <button type="button" id="copyWanBtn" class="secondary btn-sm">Copy WAN</button>
+                  <button type="button" id="copyWanBtn" class="secondary btn-sm">Copy</button>
                 </div>
 
                 <div id="bedrockRow" class="hidden" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:12px;">
-                  <span id="bedrockRowPill" class="pill st-live">BEDROCK CROSS-PLAY</span>
+                  <span id="bedrockRowPill" class="pill st-live">BEDROCK</span>
                   <code id="mcBedrockAddr" class="mono" style="padding:2px 8px;border-radius:5px;border:1px solid var(--border);background:var(--content);font-weight:700;"></code>
-                  <a id="bedrockDeepLink" class="mc-btn-secondary btn-sm" href="#">Open in Bedrock</a>
+                  <a id="bedrockDeepLink" class="mc-btn-secondary btn-sm" href="#">Add to Bedrock</a>
                 </div>
 
                 <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:10px;">
-                  <button type="button" id="copyDiscordBtn" class="secondary btn-sm">Copy Discord Invite</button>
+                  <button type="button" id="copyDiscordBtn" class="secondary btn-sm">Copy Invite</button>
                   <button type="button" id="copyWorkerUrlBtn" class="secondary btn-sm">Copy Field Book URL</button>
-                  <a id="backupZipBtn" class="mc-btn-secondary btn-sm" href="/api/admin/backup" data-perm="backups">Download .zip Backup</a>
+                  <a id="backupZipBtn" class="mc-btn-secondary btn-sm" href="/api/admin/backup" data-perm="backups">Backup .zip</a>
                 </div>
               </div>
 
-              <!-- World Metadata + UPnP / Public Access Card -->
+              <!-- World Metadata + UPnP -->
               <div class="well" style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
                 <div>
                   <div class="row" style="margin-bottom:6px;">
-                    <span class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;">World &amp; Connectivity</span>
+                    <span class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;">World Info</span>
                     <span id="connectModePill" class="pill st-live">OPEN</span>
                   </div>
                   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;margin-top:8px;">
-                    <div><div class="muted" style="font-size:10.5px;">World Seed</div><div id="metaSeed" class="mono" style="font-weight:700;cursor:pointer;" title="Click to copy seed">—</div></div>
-                    <div><div class="muted" style="font-size:10.5px;">World Spawn</div><div id="metaSpawn" class="mono" style="font-weight:700;">—</div></div>
-                    <div><div class="muted" style="font-size:10.5px;">Auth Mode</div><div id="metaOnlineMode" class="mono" style="font-weight:700;">—</div></div>
-                    <div><div class="muted" style="font-size:10.5px;">Outer View / Sim</div><div id="metaViewSim" class="mono" style="font-weight:700;">—</div></div>
+                    <div><div class="muted" style="font-size:10.5px;">Seed</div><div id="metaSeed" class="mono" style="font-weight:700;cursor:pointer;" title="Click to copy seed">—</div></div>
+                    <div><div class="muted" style="font-size:10.5px;">Spawn</div><div id="metaSpawn" class="mono" style="font-weight:700;">—</div></div>
+                    <div><div class="muted" style="font-size:10.5px;">Auth</div><div id="metaOnlineMode" class="mono" style="font-weight:700;">—</div></div>
+                    <div><div class="muted" style="font-size:10.5px;">View / Sim</div><div id="metaViewSim" class="mono" style="font-weight:700;">—</div></div>
                   </div>
                 </div>
                 <div style="border-top:1px solid var(--border);padding-top:8px;">
                   <div class="row" style="gap:6px;">
-                    <span class="muted" style="font-size:11px;font-weight:700;">UPnP Router Map:</span>
+                    <span class="muted" style="font-size:11px;font-weight:700;">UPnP:</span>
                     <span id="upnpStatusBadge" class="pill">Disabled</span>
-                    <button type="button" id="upnpMapBtn" class="secondary btn-sm" data-perm="options">Try UPnP</button>
+                    <button type="button" id="upnpMapBtn" class="secondary btn-sm" data-perm="options">Map Port</button>
                   </div>
-                  <div class="muted" style="font-size:11px;margin-top:6px;">
-                    No port-forwarding? Run <code class="mono">playit</code> (TCP <span id="tunnelPortHint">25565</span>) or put Caddy/Cloudflare Tunnel in front for HTTPS.
-                  </div>
+                  <span id="tunnelPortHint" class="hidden">25565</span>
                 </div>
               </div>
             </div>
@@ -402,36 +402,36 @@
           <!-- 6 Operator KPI Cards -->
           <div class="kpi-grid">
             <div class="kpi">
-              <div class="kpi-lbl">Tick Health</div>
+              <div class="kpi-lbl">TPS</div>
               <div class="kpi-val" id="kpiTps" style="color:var(--green);">—</div>
-              <div class="kpi-sub" id="kpiMspt">MSPT: — / 50ms</div>
+              <div class="kpi-sub" id="kpiMspt">MSPT: —</div>
               <canvas id="sparkMspt" class="spark" width="180" height="26"></canvas>
             </div>
             <div class="kpi">
-              <div class="kpi-lbl">Host Process &amp; RAM</div>
+              <div class="kpi-lbl">Memory</div>
               <div class="kpi-val" id="kpiMem">—</div>
-              <div class="kpi-sub" id="kpiMemSub">Heap: — · OldGen: —</div>
+              <div class="kpi-sub" id="kpiMemSub">Heap —</div>
             </div>
             <div class="kpi">
-              <div class="kpi-lbl">WASM Chunk Offload</div>
+              <div class="kpi-lbl">Chunk Offload</div>
               <div class="kpi-val" id="kpiOffload" style="color:var(--accent-fg);">0</div>
-              <div class="kpi-sub" id="kpiOffloadSub">Outer: 0 · Cache Hits: 0</div>
+              <div class="kpi-sub" id="kpiOffloadSub">0/s</div>
               <canvas id="sparkCps" class="spark" width="180" height="26"></canvas>
             </div>
             <div class="kpi">
-              <div class="kpi-lbl">Worker Grid</div>
+              <div class="kpi-lbl">Workers</div>
               <div class="kpi-val" id="kpiWorkers">0 tabs</div>
-              <div class="kpi-sub" id="kpiWorkersSub">0 cores · 0 queued · 0 ms</div>
+              <div class="kpi-sub" id="kpiWorkersSub">0 cores</div>
             </div>
             <div class="kpi">
-              <div class="kpi-lbl">Byzantine Auditor</div>
+              <div class="kpi-lbl">Auditor</div>
               <div class="kpi-val" id="kpiAudit">—</div>
-              <div class="kpi-sub" id="kpiAuditSub">0 cheats · 0 disputed</div>
+              <div class="kpi-sub" id="kpiAuditSub">0 cheats</div>
             </div>
             <div class="kpi">
-              <div class="kpi-lbl">Disk &amp; Wire</div>
+              <div class="kpi-lbl">Storage</div>
               <div class="kpi-val" id="kpiDisk">—</div>
-              <div class="kpi-sub" id="kpiDiskSub">0 .mca · Rx 0 KB</div>
+              <div class="kpi-sub" id="kpiDiskSub">0 .mca</div>
             </div>
           </div>
 
@@ -439,32 +439,29 @@
           <div class="radar-split">
             <div class="card" style="margin-bottom:0;">
               <div class="row" style="margin-bottom:8px;">
-                <div>
-                  <h3 style="margin:0;">2D World Chunk &amp; Player Radar</h3>
-                  <div class="muted" style="font-size:11.5px;">Drag to pan &middot; Scroll to zoom &middot; Click any chunk to copy <span class="mono">/tp</span></div>
-                </div>
+                <h3 style="margin:0;">Chunk Radar</h3>
                 <div style="display:flex;gap:5px;flex-wrap:wrap;">
                   <button type="button" class="secondary btn-sm" id="radarSpawnBtn">Spawn</button>
                   <button type="button" class="secondary btn-sm" id="radarFollowBtn">Follow</button>
-                  <button type="button" class="secondary btn-sm" id="radarFogAnimBtn" title="Toggle smooth fog drift animation on unexplored chunks">Fog Drift</button>
+                  <button type="button" class="secondary btn-sm" id="radarFogAnimBtn" title="Toggle fog drift">Fog</button>
                   <button type="button" class="secondary btn-sm" id="radarZoomInBtn">+</button>
                   <button type="button" class="secondary btn-sm" id="radarZoomOutBtn">-</button>
                 </div>
               </div>
-              <div class="radar-wrap"><canvas id="radarCanvas"></canvas></div>
+              <div class="radar-wrap" title="Drag to pan · Scroll to zoom · Click chunk to copy /tp"><canvas id="radarCanvas"></canvas></div>
               <div class="radar-bar">
-                <span id="radarHoverInfo">Hover chunks to inspect elevation &amp; coordinates</span>
-                <span id="radarCounts">0 chunks &middot; 0 pending</span>
+                <span id="radarHoverInfo">Hover chunk &middot; click to /tp</span>
+                <span id="radarCounts">0 chunks</span>
               </div>
             </div>
 
             <div class="card" style="margin-bottom:0;">
               <div class="row" style="margin-bottom:8px;">
-                <h3 style="margin:0;">Connected Worker Tabs</h3>
+                <h3 style="margin:0;">Workers</h3>
                 <span id="simActivityPill" class="pill">0 entities</span>
               </div>
               <div id="simBreakdownBar" class="muted mono" style="font-size:11.5px;margin-bottom:10px;">
-                Hostile: 0 · Passive: 0 · Villagers: 0 · Items: 0 · Sim Chunks: 0
+                0H · 0P · 0V · 0ch
               </div>
               <div id="tabsTableWrap"></div>
             </div>
@@ -473,8 +470,7 @@
           <!-- Connected Players Table -->
           <div class="card">
             <div class="row">
-              <h3 style="margin:0;">Online Minecraft Players</h3>
-              <span class="muted" style="font-size:12px;">Live positions, pairing codes &amp; one-click moderation</span>
+              <h3 style="margin:0;">Online Players</h3>
             </div>
             <div id="overviewPlayersWrap"></div>
           </div>
@@ -492,8 +488,7 @@
           <div id="sub-con-live" class="card">
             <div class="row" style="margin-bottom:10px;">
               <div>
-                <h2 id="consoleVerTitle" style="margin:0;">Live Paper 26.3 Console</h2>
-                <div class="muted" style="font-size:12px;">Real-time server stdout/stderr stream &middot; ↑ / ↓ for command history</div>
+                <h2 id="consoleVerTitle" style="margin:0;">Live Console</h2>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                 <input id="consoleSearch" type="text" placeholder="Filter logs..." style="width:170px;padding:5px 9px;font-size:12px;" />
@@ -526,8 +521,7 @@
           <div id="sub-con-files" class="card hidden">
             <div class="row" style="margin-bottom:10px;">
               <div>
-                <h2 style="margin:0;">Server Log Archives</h2>
-                <div class="muted" style="font-size:12px;">Inspect or download <code class="mono">latest.log</code> and rotated <code class="mono">.log.gz</code> files.</div>
+                <h2 style="margin:0;">Log Files</h2>
               </div>
               <button type="button" id="refreshLogsBtn" class="secondary btn-sm">Refresh</button>
             </div>
@@ -667,8 +661,7 @@
           <div id="sub-opt-rules" class="card hidden">
             <div class="row" style="margin-bottom:10px;">
               <div>
-                <h2 id="rulesVerTitle" style="margin:0;">Live Paper 26.3 World Rules</h2>
-                <div class="muted" style="font-size:12px;">Changes apply immediately to the running server without restarting.</div>
+                <h2 id="rulesVerTitle" style="margin:0;">Live Rules</h2>
               </div>
               <span id="rulesLoadedBadge" class="pill st-warn">STANDBY</span>
             </div>
@@ -742,9 +735,7 @@
                 <button type="button" id="setAllowlistBtn" class="primary">Allowlist Only</button>
               </div>
             </div>
-            <div class="muted" style="font-size:12px;margin-top:8px;">
-              Enforced pre-wake at Minecraft TCP Login Start (before Paper boots!), inside Paper, and on <code class="mono">/ws</code>.
-            </div>
+            <div class="muted" style="font-size:11.5px;margin-top:6px;">Enforced pre-wake &amp; in-game.</div>
           </div>
 
           <div class="sub-tabs">
@@ -869,10 +860,8 @@
             <!-- Upload World ZIP + Dimension Reset -->
             <div>
               <div class="card">
-                <h2>Upload Existing World (.zip)</h2>
-                <p class="muted" style="font-size:12.5px;margin-bottom:12px;">
-                  Import a singleplayer save or Paper backup (<code class="mono">.zip</code> up to 128 MB containing <code class="mono">level.dat</code>). Zip-Slip verified and swapped cleanly after halt.
-                </p>
+                <h2>Upload World (.zip)</h2>
+                <p class="muted" style="font-size:12px;margin-bottom:10px;">Max 128 MB archive with <code class="mono">level.dat</code>.</p>
                 <div class="field">
                   <label for="worldZipInput">Select World Archive (.zip)</label>
                   <input id="worldZipInput" type="file" accept=".zip,application/zip" />
@@ -885,10 +874,8 @@
               </div>
 
               <div class="card">
-                <h2>Dimension Maintenance &amp; Export</h2>
-                <p class="muted" style="font-size:12.5px;margin-bottom:12px;">
-                  Download your world archive or reset The Nether / The End independently without touching your Overworld builds.
-                </p>
+                <h2>Dimensions &amp; Export</h2>
+                <p class="muted" style="font-size:12px;margin-bottom:10px;">Export full save or reset Nether / End.</p>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   <a id="downloadWorldZipLink" class="mc-btn" href="/api/admin/backup">Download World .zip</a>
                   <button type="button" id="resetNetherBtn" class="warn-btn">Reset Nether</button>
@@ -907,8 +894,8 @@
           <div class="card bedrock-card">
             <div class="row" style="gap:12px;flex-wrap:wrap;">
               <div style="min-width:0;flex:1;">
-                <h2 id="bedrockCardTitle" style="margin:0;">Bedrock Edition Cross-Play (Geyser + Floodgate)</h2>
-                <div id="bedrockCardSub" class="muted" style="font-size:12px;margin-top:2px;">Let mobile, Windows Bedrock, Switch, Xbox &amp; PlayStation friends join your Java <span id="bedrockMcVerLabel">26.3</span> world on UDP port <span class="mono" id="bedrockPortLabel">19132</span> (supported up to MC <span id="geyserMaxVerLabel">26.3</span>).</div>
+                <h2 id="bedrockCardTitle" style="margin:0;">Bedrock Cross-Play (Geyser)</h2>
+                <div id="bedrockCardSub" class="muted" style="font-size:12px;margin-top:2px;">Port <span class="mono" id="bedrockPortLabel">19132</span> &middot; MC <span id="bedrockMcVerLabel">26.3</span> (max <span id="geyserMaxVerLabel">26.3</span>).</div>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                 <span id="bedrockInstallBadge" class="pill st-warn">NOT INSTALLED</span>
@@ -980,8 +967,8 @@
           <div class="card" id="ephemeralSftpCard">
             <div class="row" style="margin-bottom:10px;">
               <div>
-                <h2 style="margin:0;">On-Demand Ephemeral SFTP</h2>
-                <div class="muted" style="font-size:12px;">Launches a short-lived isolated SFTP sidecar mounting only this world's directory for large schematic/datapack uploads.</div>
+                <h2 style="margin:0;">Ephemeral SFTP</h2>
+                <div class="muted" style="font-size:12px;">Short-lived SFTP access for this world.</div>
               </div>
               <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
                 <select id="sftpTtlSelect" style="width:auto;">
@@ -1017,8 +1004,8 @@
         <section class="wb-panel hidden" id="panel-backups">
           <div class="two-col">
             <div class="card">
-              <h2>Create Manual Backup Snapshot</h2>
-              <p class="muted" style="font-size:12px;margin-bottom:10px;">Flushes live chunks to disk first, then saves a timestamped <code class="mono">.zip</code> snapshot in <code class="mono">mauve-backups/</code>.</p>
+              <h2>Manual Snapshot</h2>
+              <p class="muted" style="font-size:12px;margin-bottom:10px;">Saves a timestamped <code class="mono">.zip</code> snapshot.</p>
               <div class="row-end">
                 <div class="grow">
                   <label for="backupLabel">Snapshot Label</label>
@@ -1062,10 +1049,8 @@
         <!-- =============================================================== -->
         <section class="wb-panel hidden" id="panel-tasks">
           <div class="card">
-            <h2>Create Scheduled Task (UTC Cron)</h2>
-            <p class="muted" style="font-size:12px;margin-bottom:12px;">
-              Schedule automated restarts, R2 dirty-only snapshots, server broadcasts, or console commands using standard 5-field UTC cron expressions (<code class="mono">min hour dom month dow</code>).
-            </p>
+            <h2>Scheduled Task (UTC Cron)</h2>
+            <p class="muted" style="font-size:12px;margin-bottom:10px;">Standard 5-field UTC cron (<code class="mono">min hour dom month dow</code>).</p>
             <div class="two-col">
               <div class="field">
                 <label for="taskNameInput">Task Name</label>
@@ -1134,10 +1119,8 @@
         <!-- =============================================================== -->
         <section class="wb-panel hidden" id="panel-users">
           <div class="card hidden" id="sharedUsersCard">
-            <h2>Shared Access &amp; Granular Permissions</h2>
-            <p class="muted" style="font-size:12.5px;margin-bottom:12px;">
-              Invite friends or moderators and choose the exact granular permissions each user can access.
-            </p>
+            <h2>Shared Access</h2>
+            <p class="muted" style="font-size:12px;margin-bottom:10px;">Invite collaborators with custom permissions.</p>
             <div class="row-end">
               <div class="grow"><label for="newUser">Username</label><input id="newUser" type="text" placeholder="mod_alex" /></div>
               <div class="grow"><label for="newPass">Password (min 8 chars; blank to keep existing)</label><input id="newPass" type="password" /></div>
@@ -1262,8 +1245,8 @@
       const isBoth = currentAdminEdition === "both";
       const setTxt = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
       setTxt("adminBrandSub", isBedrock
-        ? `Mauve Access Control · Native Bedrock ${currentMcVersion}`
-        : `Mauve Access Control · Paper ${currentMcVersion}${isBoth ? " + Geyser" : ""}`);
+        ? `Native Bedrock ${currentMcVersion}`
+        : `Paper ${currentMcVersion}${isBoth ? " + Geyser" : ""}`);
       const edB = document.getElementById("adminEditionBadge");
       if (edB) {
         edB.textContent = isBedrock ? "Bedrock (Native)" : (isBoth ? "Java + Bedrock" : "Java");
@@ -1278,14 +1261,14 @@
         setTxt("connectMcVerLabel", currentMcVersion);
       }
       setTxt("serverAddrVerLabel", isBedrock
-        ? `Bedrock ${currentMcVersion} Server Address (UDP)`
-        : `Minecraft ${currentMcVersion} Server Address`);
+        ? `Bedrock ${currentMcVersion}`
+        : `Java ${currentMcVersion}`);
       setTxt("consoleVerTitle", isBedrock
-        ? `Live Bedrock ${currentMcVersion} Console`
-        : `Live Paper ${currentMcVersion} Console`);
+        ? `Bedrock ${currentMcVersion} Console`
+        : `Paper ${currentMcVersion} Console`);
       setTxt("rulesVerTitle", isBedrock
-        ? `Live Bedrock ${currentMcVersion} World Rules`
-        : `Live Paper ${currentMcVersion} World Rules`);
+        ? `Bedrock ${currentMcVersion} Rules`
+        : `Paper ${currentMcVersion} Rules`);
       setTxt("bedrockMcVerLabel", currentMcVersion);
     }
 
@@ -2088,7 +2071,7 @@
 
       document.getElementById("simActivityPill").textContent = `${srv.loaded_entities ?? 0} entities`;
       document.getElementById("simBreakdownBar").textContent =
-        `Hostile: ${srv.mobs_hostile ?? 0} · Passive: ${srv.mobs_passive ?? 0} · Villagers: ${srv.mobs_villager ?? 0} · Items: ${srv.items ?? 0} · Sim Chunks: ${srv.resident_chunks ?? 0}`;
+        `${srv.mobs_hostile ?? 0}H · ${srv.mobs_passive ?? 0}P · ${srv.mobs_villager ?? 0}V · ${srv.items ?? 0} items · ${srv.resident_chunks ?? 0}ch`;
 
       // Worker Tabs Table
       const tabs = t.tabs || [];
@@ -2284,11 +2267,13 @@
       mb.textContent = d.mode === "allowlist" ? "ALLOWLIST ONLY" : "OPEN";
       mb.className = "pill " + (d.mode === "allowlist" ? "st-purple" : "st-live");
 
+      const allowlist = Array.isArray(d?.allowlist) ? d.allowlist : [];
+      const disallowlist = Array.isArray(d?.disallowlist) ? d.disallowlist : [];
       const allowWrap = document.getElementById("allowTableWrap");
-      allowWrap.innerHTML = !d.allowlist.length
-        ? `<div class="empty">No players on the allowlist for '${esc(d.world)}'.</div>`
+      allowWrap.innerHTML = !allowlist.length
+        ? `<div class="empty">No players on the allowlist for '${esc(d.world || activeWorld)}'.</div>`
         : `<div class="table-wrap"><table><thead><tr><th>Player</th><th>UUID</th><th>Note</th><th>Added By</th><th></th></tr></thead><tbody>`
-          + d.allowlist.map((a) => `<tr>
+          + allowlist.map((a) => `<tr>
               <td><strong>${esc(a.name)}</strong></td>
               <td class="mono muted">${esc(a.uuid || "pending join")}</td>
               <td>${esc(a.note || "")}</td>
@@ -2297,10 +2282,10 @@
             </tr>`).join("") + `</tbody></table></div>`;
 
       const disWrap = document.getElementById("disallowTableWrap");
-      disWrap.innerHTML = !d.disallowlist.length
-        ? `<div class="empty">No banned players on '${esc(d.world)}'.</div>`
+      disWrap.innerHTML = !disallowlist.length
+        ? `<div class="empty">No banned players on '${esc(d.world || activeWorld)}'.</div>`
         : `<div class="table-wrap"><table><thead><tr><th>Player</th><th>Reason</th><th>UUID</th><th>Added By</th><th></th></tr></thead><tbody>`
-          + d.disallowlist.map((b) => `<tr>
+          + disallowlist.map((b) => `<tr>
               <td><span class="pill st-danger">${esc(b.name)}</span></td>
               <td>${esc(b.reason || "")}</td>
               <td class="mono muted">${esc(b.uuid || "—")}</td>
@@ -2392,10 +2377,10 @@
       const capNote = document.getElementById("geyserCapNote");
 
       if (isNativeBedrock) {
-        if (titleEl) titleEl.textContent = "Native Bedrock Dedicated Server (Direct BDS)";
+        if (titleEl) titleEl.textContent = "Native Bedrock (Direct BDS)";
         if (subEl) {
-          const pDesc = Number(bPort) === 19132 ? `default port <span class="mono" id="bedrockPortLabel">19132</span>` : `UDP/TCP port <span class="mono" id="bedrockPortLabel">${esc(String(bPort))}</span>`;
-          subEl.innerHTML = `This world runs Mojang's native Bedrock Dedicated Server <span class="mono">${esc(mcVer)}</span> directly via its subdomain address on ${pDesc} &mdash; no Geyser proxy or custom port required.`;
+          const pDesc = Number(bPort) === 19132 ? `port <span class="mono" id="bedrockPortLabel">19132</span> (default)` : `port <span class="mono" id="bedrockPortLabel">${esc(String(bPort))}</span>`;
+          subEl.innerHTML = `Direct BDS <span class="mono">${esc(mcVer)}</span> on ${pDesc} &mdash; no Geyser.`;
         }
         badge.textContent = offloadActive ? "OFFLOAD ACTIVE (MCPB)" : "NATIVE BEDROCK";
         badge.className = "pill st-edition-bedrock";
@@ -2417,10 +2402,10 @@
             : "Running stock Mojang Bedrock Dedicated Server without Geyser translation.";
         }
       } else {
-        if (titleEl) titleEl.textContent = "Bedrock Edition Cross-Play (Geyser + Floodgate)";
+        if (titleEl) titleEl.textContent = "Bedrock Cross-Play (Geyser)";
         if (subEl) {
-          const pDesc = Number(bPort) === 19132 ? `default port <span class="mono" id="bedrockPortLabel">19132</span> (same address as Java)` : `UDP port <span class="mono" id="bedrockPortLabel">${esc(String(bPort))}</span>`;
-          subEl.innerHTML = `Let mobile, Windows Bedrock, Switch, Xbox &amp; PlayStation friends join your Java <span id="bedrockMcVerLabel">${esc(mcVer)}</span> world on ${pDesc} (supported up to MC <span id="geyserMaxVerLabel">${esc(maxGeyser)}</span>).`;
+          const pDesc = Number(bPort) === 19132 ? `port <span class="mono" id="bedrockPortLabel">19132</span> (same address as Java)` : `UDP port <span class="mono" id="bedrockPortLabel">${esc(String(bPort))}</span>`;
+          subEl.innerHTML = `Java <span id="bedrockMcVerLabel">${esc(mcVer)}</span> &middot; ${pDesc} &middot; max MC <span id="geyserMaxVerLabel">${esc(maxGeyser)}</span>.`;
         }
         if (installBtn) {
           installBtn.classList.remove("hidden");

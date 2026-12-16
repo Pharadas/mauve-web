@@ -31,7 +31,7 @@ pub use bundle::{
 pub use wire::{McpvTrailer, compute_undecorated_proto_fnv, read_varint, write_varint};
 
 use decorate::{CachedProto, DecorateScratch, OriginDelta};
-use flate2::{Compression, write::ZlibEncoder};
+use flate2::{Compress, Compression, FlushCompress, Status};
 use horizon_core::position::ChunkPos;
 use horizon_world::{
     heightmap::HeightmapState,
@@ -47,7 +47,6 @@ use horizon_world::{
 use light::LightScratch;
 use std::{
     collections::{HashMap, HashSet},
-    io::Write,
     sync::Arc,
 };
 
@@ -344,6 +343,32 @@ pub struct WasmSeedState {
     decorate_scratch: DecorateScratch,
     light_scratch: LightScratch,
     bedrock_block_cache: Option<bedrock_blocks::BedrockBlockCache>,
+    bedrock_scratch: Option<bedrock::BedrockEncodeScratch>,
+    zlib_fast: Compress,
+}
+
+/// Appends an RFC 1950 zlib (`Compression::fast()`) stream of `input` onto `out` using a reused
+/// `flate2::Compress` instance (eliminating the ~260 KiB deflate state malloc/zero/free per chunk!).
+fn compress_zlib_fast_into(comp: &mut Compress, input: &[u8], out: &mut Vec<u8>) {
+    comp.reset();
+    let mut in_off = 0usize;
+    // Fast-path reserve: compressed chunks are typically 15–35% of raw size
+    out.reserve((input.len() / 2).max(4096) + 64);
+    loop {
+        let before_in = comp.total_in() as usize;
+        if out.capacity() - out.len() < 4096 {
+            out.reserve(8192);
+        }
+        match comp.compress_vec(&input[in_off..], out, FlushCompress::Finish) {
+            Ok(Status::StreamEnd) => break,
+            Ok(Status::Ok) | Ok(Status::BufError) => {
+                let consumed = (comp.total_in() as usize).saturating_sub(before_in);
+                in_off += consumed;
+                out.reserve(8192);
+            }
+            Err(_) => break,
+        }
+    }
 }
 
 impl WasmSeedState {
@@ -427,6 +452,8 @@ impl WasmSeedState {
             decorate_scratch: DecorateScratch::new(),
             light_scratch: LightScratch::new(),
             bedrock_block_cache: None,
+            bedrock_scratch: None,
+            zlib_fast: Compress::new(Compression::fast(), true),
         })
     }
 
@@ -1500,9 +1527,7 @@ impl WasmSeedState {
         mcpz_out.extend_from_slice(&mcp2_buf[8..264]);
         mcpz_out.extend_from_slice(&(uncomp_len as u32).to_be_bytes());
 
-        let mut enc = ZlibEncoder::new(mcpz_out, Compression::fast());
-        let _ = enc.write_all(raw_pkt_buf);
-        let _ = enc.finish();
+        compress_zlib_fast_into(&mut self.zlib_fast, raw_pkt_buf, mcpz_out);
         fnv
     }
 
@@ -1619,6 +1644,8 @@ impl WasmSeedState {
                 }
             }
         }
+        let mut world_tops = [i32::MIN; 256];
+        let mut have_world_tops = false;
         if dim == 1 && top_non_air_sec >= 0 {
             let max_scan_y = ((num_sections as i32) * 16 - 1).min(118);
             for lz in 0..16usize {
@@ -1661,11 +1688,12 @@ impl WasmSeedState {
                 }
             }
         } else if top_non_air_sec >= 0 {
+            have_world_tops = true;
             let start_sec = top_non_air_sec as usize;
             for lz in 0..16usize {
                 for lx in 0..16usize {
                     let col_idx = (lz << 4) | lx;
-                    let mut top_y = min_y;
+                    let mut top_y = i32::MIN;
                     'scan: for sec in (0..=start_sec).rev() {
                         if !sec_has_non_air[sec] {
                             continue;
@@ -1685,10 +1713,15 @@ impl WasmSeedState {
                             }
                         }
                     }
-                    out_surface_heights[col_idx] = (top_y - min_y).clamp(0, 255) as u8;
+                    world_tops[col_idx] = top_y;
+                    let clamped_top = if top_y == i32::MIN { min_y } else { top_y };
+                    out_surface_heights[col_idx] = (clamped_top - min_y).clamp(0, 255) as u8;
                     if let Some(sb) = out_surf_biomes.as_deref_mut() {
-                        let bio =
-                            proto.biome_id_at(cx * 16 + lx as i32, top_y, cz * 16 + lz as i32);
+                        let bio = proto.biome_id_at(
+                            cx * 16 + lx as i32,
+                            clamped_top,
+                            cz * 16 + lz as i32,
+                        );
                         sb[col_idx] = self
                             .bundle
                             .gen_biome_to_net
@@ -1722,15 +1755,22 @@ impl WasmSeedState {
         let cache = self
             .bedrock_block_cache
             .get_or_insert_with(bedrock_blocks::BedrockBlockCache::new);
-        let _stats = bedrock::encode_mcpb_v1(
+        let b_scratch = self
+            .bedrock_scratch
+            .get_or_insert_with(bedrock::BedrockEncodeScratch::new);
+        let _stats = bedrock::encode_mcpb_v1_with_scratch(
             &proto,
             &self.bundle,
             cache,
+            b_scratch,
             self.seed,
             dim,
             cx,
             cz,
             decorated_in_wasm,
+            self.level_type == LEVEL_TYPE_FLAT,
+            if have_world_tops { Some(&world_tops) } else { None },
+            if have_world_tops { Some(&sec_has_non_air) } else { None },
             fnv,
             &all_starts,
             mcpb_out,
@@ -1806,9 +1846,7 @@ impl WasmSeedState {
         frame_out.extend_from_slice(&surface_heights);
         frame_out.extend_from_slice(&(uncomp_len as u32).to_be_bytes());
 
-        let mut enc = ZlibEncoder::new(frame_out, Compression::fast());
-        let _ = enc.write_all(raw_mcpb_buf);
-        let _ = enc.finish();
+        compress_zlib_fast_into(&mut self.zlib_fast, raw_mcpb_buf, frame_out);
         fnv
     }
 }

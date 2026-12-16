@@ -923,7 +923,7 @@
               <span class="hand-title" style="font-size:17px;">Mauve</span>
               <span class="brand-kicker">field book</span>
             </div>
-            <div id="brandSubVersion" class="brand-sub">Survival Sketchbook &middot; Minecraft 26.3</div>
+            <div id="brandSubVersion" class="brand-sub">Minecraft 26.3</div>
           </div>
         </a>
 
@@ -956,44 +956,44 @@
         <span id="doodleGreetingBee" aria-hidden="true"></span>
         <div style="min-width:0;">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <strong id="joinCardTitle" class="hand-title" style="font-size:15.5px;font-weight:700;">Join Minecraft 26.3 World</strong>
+            <strong id="joinCardTitle" class="hand-title" style="font-size:15.5px;font-weight:700;">Minecraft 26.3</strong>
             <span id="editionBadge" class="pill st-edition-bedrock hidden" title="World edition &amp; terrain engine"></span>
-            <code id="serverAddrCode" class="mono addr-code" tabindex="0" role="button" title="Click to copy Minecraft server address">loading...</code>
-            <button id="btnCopyIp" type="button" class="btn-sm">Copy IP</button>
+            <code id="serverAddrCode" class="mono addr-code" tabindex="0" role="button" title="Copy server address">loading...</code>
+            <button id="btnCopyIp" type="button" class="btn-sm">Copy</button>
             <a id="btnAddBedrockFieldBook" class="mc-btn-secondary btn-sm hidden" href="#" title="Add directly to Minecraft Bedrock">Add to Bedrock</a>
             <span id="lanChipWrap" style="display:none;align-items:center;gap:6px;">
               <span style="font-size:11.5px;color:var(--muted);">LAN:</span>
-              <code id="lanAddrCode" class="mono addr-code" tabindex="0" role="button" style="color:var(--green);" title="Click to copy LAN address"></code>
-              <button id="btnCopyLan" type="button" class="btn-sm">Copy LAN</button>
+              <code id="lanAddrCode" class="mono addr-code" tabindex="0" role="button" style="color:var(--green);" title="Copy LAN address"></code>
+              <button id="btnCopyLan" type="button" class="btn-sm">Copy</button>
             </span>
           </div>
-          <p id="joinCardHelpText" style="font-size:12px;color:var(--muted);margin-top:3px;">
-            Keep this sketchbook open while exploring &mdash; click the chat link or run <code class="mono">/mauve qr</code> to sketch your map and recipe notes live.
+          <p id="joinCardHelpText" style="font-size:12px;color:var(--muted);margin-top:2px;">
+            Run <code class="mono">/mauve link</code> or <code class="mono">/mauve qr</code> in-game to pair.
           </p>
         </div>
       </div>
 
       <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
         <span id="pairedPlayerChip" class="pill st-info mono" style="display:none;"></span>
-        <input id="pairCodeInput" type="text" placeholder="XXXX-XXXX-XXXX" maxlength="18" autocomplete="off" spellcheck="false" style="width:168px;text-transform:uppercase;font-family:var(--mono);font-weight:600;letter-spacing:0.04em;" title="Enter the 12-character Pair Code shown in Minecraft chat (/mauve link)" />
-        <button id="btnRedeemCode" type="button" class="primary" onclick="redeemHudPairCode()">Pair Code</button>
+        <input id="pairCodeInput" type="text" placeholder="XXXX-XXXX-XXXX" maxlength="18" autocomplete="off" spellcheck="false" style="width:162px;text-transform:uppercase;font-family:var(--mono);font-weight:600;letter-spacing:0.04em;" title="Enter 12-character Pair Code (/mauve link)" />
+        <button id="btnRedeemCode" type="button" class="primary" onclick="redeemHudPairCode()">Pair</button>
       </div>
     </div>
     <div id="pairAuthBanner" class="pair-auth-banner" role="status">
-      <span id="pairAuthText">Join Minecraft first, then click the Mauve link in chat, run /mauve qr to scan on your phone, or enter your 12-char Pair Code (XXXX-XXXX-XXXX) above.</span>
+      <span id="pairAuthText">Join in-game, then run /mauve link or enter your Pair Code above.</span>
       <button type="button" class="btn-sm warn-btn" onclick="document.getElementById('pairCodeInput').focus()">Enter Code</button>
     </div>
-        <div id="phoneSecondScreenBox" style="display:none;margin-top:10px;padding:12px 14px;border-radius:8px;background:var(--surface);border:1.5px dashed var(--green-border);border-left:3px solid var(--green);">
+        <div id="phoneSecondScreenBox" style="display:none;margin-top:10px;padding:10px 12px;border-radius:8px;background:var(--surface);border:1.5px dashed var(--green-border);border-left:3px solid var(--green);">
       <div class="phone-qr-grid">
         <div id="phoneQrSlot" class="phone-qr-box" aria-label="Phone QR code"></div>
         <div style="flex:1;min-width:210px;">
-          <div style="font-size:13px;font-weight:600;color:var(--fg);">Second-Screen Phone Field Book &amp; Live Map</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:3px;">
-            Scan with your phone camera or open <strong id="phoneShortUrl" style="color:var(--fg);font-family:var(--mono);word-break:break-all;"></strong> to keep your live biome map and recipe notes beside gameplay.
+          <div style="font-size:13px;font-weight:600;color:var(--fg);">Phone Field Book</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px;">
+            Scan or open <strong id="phoneShortUrl" style="color:var(--fg);font-family:var(--mono);word-break:break-all;"></strong>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;">
             <span id="phonePairCodeBadge" class="pill st-info mono" style="display:none;"></span>
-            <button type="button" class="primary btn-sm" onclick="copyPhoneLink(this)">Copy Phone URL</button>
+            <button type="button" class="primary btn-sm" onclick="copyPhoneLink(this)">Copy URL</button>
             <button type="button" class="secondary btn-sm" onclick="togglePhoneSheet()">Close</button>
           </div>
         </div>
@@ -1084,7 +1084,7 @@
       </div>
 
       <div class="map-hover-bar">
-        <span id="mapHoverText" style="color:var(--fg);">Hover map to inspect coordinates, elevation, biome &amp; mobs &middot; Drag to pan &middot; Scroll to zoom</span>
+        <span id="mapHoverText" style="color:var(--fg);">Hover to inspect &middot; Drag to pan &middot; Scroll to zoom</span>
         <span id="worldLabel" style="color:var(--muted);font-size:11px;">Overworld &middot; Surface</span>
       </div>
 
@@ -1104,6 +1104,9 @@
           </button>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
+          <span id="inspectModeBadge" class="pill st-live">Live Hand</span>
+          <button id="btnBackInspect" class="btn-sm" style="display:none;">&larr; Back</button>
+          <button id="btnLiveHand" class="btn-sm" style="display:none;">Live</button>
           <span id="doodleRightPickaxe" aria-hidden="true"></span>
           <span id="chestJavaBadge" class="pill st-info" style="display:none;" title="Highlights matching chests through walls in Minecraft">In-World Glow</span>
         </div>
@@ -1114,10 +1117,10 @@
         <div class="chest-search-bar">
           <div class="chest-search-input-wrap">
             <input id="chestSearchInput" type="text" autocomplete="off"
-              placeholder="Search items, enchants, potions, shulkers, chest names... (/)" />
+              placeholder="Search items, enchants, chests... (/)" />
             <button id="btnChestClearQuery" type="button" class="chest-clear-x" title="Clear search">&times;</button>
           </div>
-          <button id="btnChestRescan" type="button" class="btn-sm" style="padding:6px 10px;" title="Rescan all loaded chests right now">Scan</button>
+          <button id="btnChestRescan" type="button" class="btn-sm" style="padding:6px 10px;" title="Rescan loaded chests">Scan</button>
         </div>
 
         <div class="chest-filter-row">
@@ -1127,10 +1130,10 @@
             <button type="button" class="btn-sm" data-chest-cat="barrel">Barrels</button>
             <button type="button" class="btn-sm" data-chest-cat="shulker">Shulkers</button>
             <button type="button" class="btn-sm" data-chest-cat="other">Other</button>
-            <button id="btnChestSameDim" type="button" class="btn-sm" title="Show only chests in your current dimension">Same Dim</button>
+            <button id="btnChestSameDim" type="button" class="btn-sm" title="Current dimension only">Same Dim</button>
           </div>
 
-          <div class="glow-swatch-group" title="In-game chest highlight color">
+          <div class="glow-swatch-group" title="Highlight color">
             <span>Glow</span>
             <button type="button" class="glow-swatch active" data-glow-color="#22d3ee" style="background:#22d3ee;color:#22d3ee;" title="Cyan"></button>
             <button type="button" class="glow-swatch" data-glow-color="#fbbf24" style="background:#fbbf24;color:#fbbf24;" title="Gold"></button>
@@ -1144,8 +1147,8 @@
         <div id="chestHighlightBanner" class="chest-hl-banner">
           <div class="row" style="gap:8px;">
             <div style="min-width:0;flex:1;">
-              <div id="chestHlTitle" style="font-weight:600;color:var(--fg);">Highlighting chest in-game...</div>
-              <div id="chestHlSub" style="font-size:11px;color:var(--muted);margin-top:1px;">Visible through walls &middot; auto-clears when opened</div>
+              <div id="chestHlTitle" style="font-weight:600;color:var(--fg);">Highlighting chest...</div>
+              <div id="chestHlSub" style="font-size:11px;color:var(--muted);margin-top:1px;">Auto-clears when opened</div>
             </div>
             <button id="btnChestClearHl" type="button" class="btn-sm danger">Clear</button>
           </div>
@@ -1161,32 +1164,20 @@
         </div>
 
         <div class="chest-summary-row">
-          <span id="chestSummaryText">Connect to search chests, barrels, and shulker boxes in your world.</span>
+          <span id="chestSummaryText">Connect to search chests.</span>
           <button id="btnChestGlowAll" type="button" class="btn-sm st-info" style="display:none;">Glow Top</button>
         </div>
 
         <div id="chestResultsList" class="chest-results">
           <div class="chest-empty-state">
             <div style="margin-bottom:6px;color:var(--subtle);"><svg class="ico ico-lg" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></div>
-            <strong style="color:var(--fg);">Chest Search &amp; In-World Outlines</strong><br/>
-            Click any matching container to highlight it through walls in Minecraft.
+            Click a container to highlight it in-game.
           </div>
         </div>
       </div>
 
-      <!-- TAB 2: Live Held-Item, Hotbar & 26.3 Recipe Inspector -->
+      <!-- TAB 2: Live Held-Item, Hotbar & Recipe Inspector -->
       <div id="paneItemInspector" style="display:block;">
-        <div class="row" style="margin-bottom:8px;">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <strong style="font-size:13.5px;font-weight:600;">Held-Item &amp; Recipe Inspector</strong>
-            <span id="inspectModeBadge" class="pill st-live">Live Hand</span>
-          </div>
-          <div style="display:flex;gap:6px;align-items:center;">
-            <button id="btnBackInspect" class="btn-sm" style="display:none;">&larr; Back</button>
-            <button id="btnLiveHand" class="btn-sm" style="display:none;">Follow Live Hand</button>
-          </div>
-        </div>
-
         <!-- Player Vitals Bar -->
         <div class="vitals-strip">
           <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
@@ -1226,16 +1217,14 @@
   </aside>
 
   <footer class="site-footer">
-    Mauve Field Book &middot;
     <a href="/">Worlds</a> &middot;
     <a href="/companion">Field Book</a> &middot;
-    <a href="/guide">Guide &amp; FAQ</a> &middot;
+    <a href="/guide">Guide</a> &middot;
     <a href="/about">About</a> &middot;
     <a href="/privacy">Privacy</a> &middot;
     <a href="/terms">Terms</a> &middot;
     <a href="/stats">Stats</a> &middot;
-    <a href="#guide" onclick="event.preventDefault();MauveUI.openOnboarding();">Quick Tour</a> &middot;
-    Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
+    Unofficial Minecraft tool.
   </footer>
     </div>
     </div>
@@ -1572,15 +1561,14 @@
       const helpEl = document.getElementById("joinCardHelpText");
       if (helpEl) {
         if (currentWorldEdition === "bedrock") {
-          const portNote = currentBedrockPort === 19132 ? " on default port <code class=\"mono\">19132</code>" : ` on port <code class=\"mono\">${escapeHtml(String(currentBedrockPort))}</code>`;
-          helpEl.innerHTML = `Join in Minecraft Bedrock${portNote} &mdash; keep this Field Book open to power <strong>Bedrock terrain offload</strong> &amp; the live map, then enter your on-screen 12-char Pair Code.`;
+          const portNote = currentBedrockPort === 19132 ? "Port 19132" : `Port ${escapeHtml(String(currentBedrockPort))}`;
+          helpEl.innerHTML = `${portNote} &middot; enter your on-screen Pair Code to link.`;
         } else if (currentWorldEdition === "both") {
-          const sameAddrNote = (currentBedrockHostnameMode && currentBedrockPort === 19132)
-            ? `Java (<code class="mono">:25565</code>) &amp; Bedrock (<code class="mono">:19132</code>) share this address &mdash; `
-            : "";
-          helpEl.innerHTML = `${sameAddrNote}keep this sketchbook open while exploring, then click the chat link or run <code class="mono">/mauve qr</code> to sketch your map live.`;
+          helpEl.innerHTML = (currentBedrockHostnameMode && currentBedrockPort === 19132)
+            ? `Java (<code class="mono">:25565</code>) &amp; Bedrock (<code class="mono">:19132</code>) &middot; run <code class="mono">/mauve qr</code> to link.`
+            : `Run <code class="mono">/mauve link</code> or <code class="mono">/mauve qr</code> in-game to pair.`;
         } else {
-          helpEl.innerHTML = `Keep this sketchbook open while exploring &mdash; click the chat link or run <code class="mono">/mauve qr</code> to sketch your map and recipe notes live.`;
+          helpEl.innerHTML = `Run <code class="mono">/mauve link</code> or <code class="mono">/mauve qr</code> in-game to pair.`;
         }
       }
       updateMcVersionUi(info.mc_version || currentMcVersion, info.protocol_version);
@@ -1591,15 +1579,11 @@
       const isBedrock = currentWorldEdition === "bedrock" || currentChunkFormat === "mcpb";
       const sub = document.getElementById("brandSubVersion");
       if (sub) {
-        sub.textContent = isBedrock
-          ? `Survival Sketchbook · Bedrock ${currentMcVersion}`
-          : `Survival Sketchbook · Minecraft ${currentMcVersion}`;
+        sub.textContent = isBedrock ? `Bedrock ${currentMcVersion}` : `Minecraft ${currentMcVersion}`;
       }
       const jt = document.getElementById("joinCardTitle");
       if (jt) {
-        jt.textContent = isBedrock
-          ? `Join Bedrock ${currentMcVersion} World`
-          : `Join Minecraft ${currentMcVersion} World`;
+        jt.textContent = isBedrock ? `Bedrock ${currentMcVersion}` : `Minecraft ${currentMcVersion}`;
       }
       const logVer = document.getElementById("wasmLogVerBadge");
       if (logVer) {
@@ -1611,8 +1595,8 @@
         const pt = document.getElementById("pairAuthText");
         if (pt && pt.dataset.customError !== "1") {
           pt.textContent = isBedrock
-            ? `Join this Bedrock ${currentMcVersion} world first, then enter the 12-char Pair Code (XXXX-XXXX-XXXX) shown on your screen above.`
-            : `Join Minecraft ${currentMcVersion} first, then click the Mauve link in chat, run /mauve qr to scan on your phone, or enter your 12-char Pair Code (XXXX-XXXX-XXXX) above.`;
+            ? `Join Bedrock ${currentMcVersion}, then enter your on-screen Pair Code above.`
+            : `Join Minecraft ${currentMcVersion}, then run /mauve link or enter your Pair Code above.`;
         }
       }
       if (typeof renderHeldInspector === "function") {
@@ -1660,11 +1644,16 @@
     }
     const maxHwThreads = Math.max(1, Math.min(16, navigator.hardwareConcurrency || 4));
     const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
-    const isCoarseTouch = (navigator.maxTouchPoints > 1 || Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches))
+    const hasFinePointer = Boolean(window.matchMedia && window.matchMedia("(any-pointer: fine)").matches);
+    const hasCoarsePrimary = Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    // Avoid flagging touchscreen desktops/laptops (e.g. 1080p@125%-150% DPI) as mobile devices
+    const isCoarseTouch = !hasFinePointer && hasCoarsePrimary
       && Math.min(window.screen?.width || 9999, window.screen?.height || 9999) <= 1024;
     const isMobileDevice = isMobileUa || isCoarseTouch;
     const devMemGb = Number(navigator.deviceMemory || 0);
-    const defaultThreadCap = isMobileDevice ? 1 : ((devMemGb > 0 && devMemGb <= 2) ? 2 : ((devMemGb > 0 && devMemGb <= 4) ? 3 : 6));
+    const defaultThreadCap = isMobileDevice
+      ? ((maxHwThreads >= 6 && (devMemGb === 0 || devMemGb >= 4)) ? 2 : 1)
+      : ((devMemGb > 0 && devMemGb <= 2) ? 2 : ((devMemGb > 0 && devMemGb <= 4) ? 4 : Math.min(8, Math.max(4, maxHwThreads - 1))));
     let selectedThreads = Math.max(1, Math.min(defaultThreadCap, maxHwThreads > 2 ? maxHwThreads - 1 : maxHwThreads));
     const threadsSliderEl = document.getElementById("threadsSlider");
     const threadsSliderValEl = document.getElementById("threadsSliderVal");
@@ -2489,8 +2478,10 @@
     // =========================================================================
     // Viewport Map Tile Streamer (Zero Blocky Chunks + Instant Center-Out Fill)
     // =========================================================================
+    // Locks manual Sim Zone controls while live players are in Minecraft (simulation follows players),
+    // while keeping visible map terrain tiles streaming at lowest priority in the background!
     function isPlayerInGameLocked() {
-      return !pairAuthPending || Boolean(playerPos) || (Array.isArray(onlinePlayers) && onlinePlayers.length > 0);
+      return Boolean(playerPos) || (Array.isArray(onlinePlayers) && onlinePlayers.length > 0);
     }
 
     let lastInGameLockedState = null;
@@ -2508,14 +2499,6 @@
           canvas.classList.toggle("pin-mode", pinDropMode);
         }
         pendingSimCenterBlocks = null;
-        if (requestedMapKeys.size > 0) {
-          requestedMapKeys.clear();
-          pendingMapTilesCount = 0;
-        }
-        if (mapTileWaveTimer) {
-          clearTimeout(mapTileWaveTimer);
-          mapTileWaveTimer = null;
-        }
       }
       if (lastInGameLockedState !== locked) {
         lastInGameLockedState = locked;
@@ -2527,9 +2510,21 @@
       }
     }
 
+    let loadedMapSeedSig = "";
+    function syncMapCacheForSeed(seedLo, seedHi, levelType) {
+      const sig = `${seedLo >>> 0}:${seedHi >>> 0}:${String(levelType || "normal").toLowerCase()}`;
+      if (loadedMapSeedSig && loadedMapSeedSig !== sig) {
+        tileCacheV2.clear();
+        tileCache.clear();
+        builtChunks.clear();
+        requestedMapKeys.clear();
+        pendingMapTilesCount = 0;
+      }
+      loadedMapSeedSig = sig;
+    }
+
     function requestVisibleMapTiles(replace = false) {
       if (!explorerReady || typeof supervisor === "undefined") return;
-      if (isPlayerInGameLocked()) return;
       const rect = canvas.getBoundingClientRect();
       if (rect.width < 10 || rect.height < 10) return;
 
@@ -2820,7 +2815,7 @@
       });
     }
 
-    /** Coalesces background chunk/telemetry redraws on mobile (~11 fps) while leaving touch pan/zoom at 60 fps. */
+    /** Coalesces background chunk/telemetry redraws on mobile (~20 fps) while leaving desktop & touch pan/zoom at 60 fps. */
     function schedulePassiveDrawRadar() {
       if (document.hidden) return;
       if (!isMobileDevice) {
@@ -2829,7 +2824,7 @@
       }
       if (rafPending || passiveDrawTimer) return;
       const elapsed = performance.now() - lastDrawRadarMs;
-      const minGap = 90;
+      const minGap = 50;
       if (elapsed >= minGap) {
         scheduleDrawRadar();
       } else {
@@ -2913,7 +2908,7 @@
 
       let missingVisible = 0;
       let bakesThisFrame = 0;
-      const maxBakesPerFrame = isMobileDevice ? 6 : 24;
+      const maxBakesPerFrame = isMobileDevice ? 16 : 96;
       let moreDirtyVisible = false;
       const ensureBakedCanvas = (tile) => {
         if (!tile) return null;
@@ -3350,7 +3345,7 @@
         ctx.restore();
       }
 
-      // 5. Other Online Players (Friends, filtered by dimension with high-contrast label pills)
+      // 5. Other Online Players (Friends, filtered by dimension with crisp directional arrows & label pills)
       const myKey = pairedPlayer.toLowerCase();
       for (const op of onlinePlayers) {
         if (op.name && op.name.toLowerCase() === myKey && playerPos) continue;
@@ -3358,30 +3353,43 @@
         const [fx, fz] = worldToScreen(op.x, op.z, rect.width, rect.height);
         if (fx < -20 || fx > rect.width + 20 || fz < -20 || fz > rect.height + 20) continue;
         const rad = (Number(op.yaw || 0) * Math.PI) / 180;
-        const hdx = -Math.sin(rad), hdz = Math.cos(rad);
+        const opAng = Math.atan2(Math.cos(rad), -Math.sin(rad));
         ctx.save();
-        ctx.strokeStyle = "#38bdf8";
-        ctx.lineWidth = 2;
+        const opCone = ctx.createRadialGradient(fx, fz, 2, fx, fz, 28);
+        opCone.addColorStop(0, "rgba(56,189,248,0.38)");
+        opCone.addColorStop(1, "rgba(56,189,248,0)");
+        ctx.fillStyle = opCone;
         ctx.beginPath();
         ctx.moveTo(fx, fz);
-        ctx.lineTo(fx + hdx * 11, fz + hdz * 11);
-        ctx.stroke();
+        ctx.arc(fx, fz, 28, opAng - 0.48, opAng + 0.48);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(fx, fz);
+        ctx.rotate(opAng);
         ctx.beginPath();
-        ctx.arc(fx, fz, 5, 0, Math.PI * 2);
+        ctx.moveTo(8.5, 0);
+        ctx.lineTo(-5.5, -5);
+        ctx.lineTo(-3, 0);
+        ctx.lineTo(-5.5, 5);
+        ctx.closePath();
         ctx.fillStyle = "#38bdf8";
         ctx.fill();
         ctx.strokeStyle = "#ffffff";
         ctx.lineWidth = 1.5;
         ctx.stroke();
+        ctx.restore();
+
         const label = String(op.name || "");
         ctx.font = "600 10.5px Inter, system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         const tw = ctx.measureText(label).width;
         ctx.fillStyle = "rgba(14, 15, 18, 0.88)";
-        ctx.fillRect(fx - tw / 2 - 4, fz - 21, tw + 8, 14);
+        ctx.fillRect(fx - tw / 2 - 4, fz - 22, tw + 8, 14);
         ctx.fillStyle = "#e0f2fe";
-        ctx.fillText(label, fx, fz - 14);
+        ctx.fillText(label, fx, fz - 15);
         ctx.restore();
       }
 
@@ -3392,23 +3400,23 @@
         const canvasAng = Math.atan2(Math.cos(yawRad), -Math.sin(yawRad));
 
         ctx.save();
-        const coneGrad = ctx.createRadialGradient(ppx, ppz, 2, ppx, ppz, 36);
-        coneGrad.addColorStop(0, tabPaused ? "rgba(239,68,68,0.42)" : "rgba(16,185,129,0.45)");
+        const coneGrad = ctx.createRadialGradient(ppx, ppz, 2, ppx, ppz, 42);
+        coneGrad.addColorStop(0, tabPaused ? "rgba(239,68,68,0.48)" : "rgba(16,185,129,0.52)");
         coneGrad.addColorStop(1, "rgba(16,185,129,0)");
         ctx.fillStyle = coneGrad;
         ctx.beginPath();
         ctx.moveTo(ppx, ppz);
-        ctx.arc(ppx, ppz, 36, canvasAng - 0.52, canvasAng + 0.52);
+        ctx.arc(ppx, ppz, 42, canvasAng - 0.52, canvasAng + 0.52);
         ctx.closePath();
         ctx.fill();
 
         ctx.translate(ppx, ppz);
         ctx.rotate(canvasAng);
         ctx.beginPath();
-        ctx.moveTo(9, 0);
-        ctx.lineTo(-6, -5.5);
+        ctx.moveTo(10.5, 0);
+        ctx.lineTo(-6.5, -6);
         ctx.lineTo(-3.5, 0);
-        ctx.lineTo(-6, 5.5);
+        ctx.lineTo(-6.5, 6);
         ctx.closePath();
         ctx.fillStyle = tabPaused ? "#ef4444" : "#10b981";
         ctx.fill();
@@ -4665,15 +4673,10 @@
           ...(is121Plus ? [["minecraft:trial_key", "trial_key", "Trial Key"]] : [["minecraft:ender_eye", "ender_eye", "Eye of Ender"]]),
           ["minecraft:crafting_table", "crafting_table", "Crafting Table"],
         ];
-        const edPrefix = (currentWorldEdition === "bedrock" || currentChunkFormat === "mcpb") ? "Bedrock" : "Minecraft";
         body.innerHTML = `
-          <div style="padding:14px;background:var(--content);border:1px dashed var(--border-strong);border-radius:6px;text-align:center;margin-bottom:10px;">
-            <div style="font-size:13px;font-weight:600;">${playerPos ? "Main hand empty (Fist — 1.0 HP / 4.0 DPS)" : `Waiting for paired player in ${edPrefix} ${escapeHtml(currentMcVersion)}`}</div>
-            <div style="font-size:12px;color:var(--muted);margin-top:4px;">
-              Select any item on your hotbar in-game to inspect durability, enchantments, Anvil repair cost, DPS, and crafting recipes — or browse items below:
-            </div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">
+            ${playerPos ? "Main hand empty — quick-inspect below:" : "Hold an item in-game or quick-inspect below:"}
           </div>
-          <div style="font-size:11.5px;color:var(--muted);font-weight:500;margin-bottom:6px;">Quick-inspect ${edPrefix === "Bedrock" ? "Bedrock" : "Vanilla"} ${escapeHtml(currentMcVersion)} items &amp; recipes:</div>
           <div class="uses-list" style="max-height:none;">
             ${starterItems.map(([id, slug, label]) => `
               <span class="use-chip" tabindex="0" role="button" data-inspect-id="${id}">
@@ -4985,6 +4988,8 @@
       document.getElementById("tabBtnInspector").classList.toggle("active", !isChests);
       document.getElementById("paneChestSearch").style.display = isChests ? "block" : "none";
       document.getElementById("paneItemInspector").style.display = isChests ? "none" : "block";
+      const im = document.getElementById("inspectModeBadge");
+      if (im) im.style.display = isChests ? "none" : "";
       if (!isChests) renderHeldInspector(true);
     }
     document.getElementById("tabBtnChests").onclick = () => switchRightTab("chests");
@@ -5444,6 +5449,8 @@
 
     function applyCompanionPlayerSnapshot(p, isFull = false) {
       if (!p) return;
+      const prevYaw = playerYaw;
+      let bigJump = false;
       if (isFull && Array.isArray(p.hotbar)) {
         playerState = { ...p };
       } else {
@@ -5456,18 +5463,32 @@
         }
       }
       if (Array.isArray(p.pos)) {
+        const prevX = playerPos ? playerPos[0] : camWorldX;
+        const prevZ = playerPos ? playerPos[2] : camWorldZ;
         playerPos = p.pos;
+        if (followPlayer && playerDim === activeDim) {
+          bigJump = Math.hypot(p.pos[0] - prevX, p.pos[2] - prevZ) > 48;
+          camWorldX = p.pos[0];
+          camWorldZ = p.pos[2];
+        }
         const dimTag = playerDim === 1 ? "[Nether] " : (playerDim === 2 ? "[End] " : "");
         const kp = document.getElementById("kpiPos");
         if (kp) kp.textContent = `${dimTag}X:${p.pos[0]} Y:${p.pos[1]} Z:${p.pos[2]}`;
         syncHeightControlsUi();
       }
-      if (typeof p.yaw === "number") playerYaw = p.yaw;
-      if (typeof p.pitch === "number") playerPitch = p.pitch;
+      const rawYaw = typeof p.yaw === "number" ? p.yaw : (typeof p.head_yaw === "number" ? p.head_yaw : NaN);
+      let yawChanged = false;
+      if (Number.isFinite(rawYaw)) {
+        yawChanged = Math.abs(rawYaw - prevYaw) > 0.25;
+        playerYaw = rawYaw;
+      }
+      if (typeof p.pitch === "number" && Number.isFinite(p.pitch)) playerPitch = p.pitch;
       syncInGameMapLockUi();
       renderHeldInspector(false);
       renderPinStrip();
-      schedulePassiveDrawRadar();
+      if (bigJump && explorerReady) scheduleViewportTilesThrottled(true);
+      if (yawChanged) scheduleDrawRadar();
+      else schedulePassiveDrawRadar();
     }
 
     const uploadedSimChunkAt = new Map();
@@ -5654,6 +5675,7 @@
         }
 
         updateMapOverlayStatus();
+        syncMapCacheForSeed(data.seed_lo, data.seed_hi, data.level_type || "normal");
         supervisor.postMessage({
           type: "BOOT_EXPLORER",
           seedLo: data.seed_lo >>> 0,
@@ -5782,9 +5804,17 @@
           );
         }
       } else if (m.type === "WELCOME_TAB") {
+        const wasAuthPending = pairAuthPending;
         pairAuthPending = false;
         explorerPrivateError = "";
         stopStandaloneLivePoll();
+        syncMapCacheForSeed(m.data.seed_lo, m.data.seed_hi, m.data.level_type || "normal");
+        requestedMapKeys.clear();
+        pendingMapTilesCount = 0;
+        if (wasAuthPending) {
+          followPlayer = true;
+          document.getElementById("btnFollow")?.classList.add("active");
+        }
         syncInGameMapLockUi();
         const pt = document.getElementById("pairAuthText");
         if (pt) pt.dataset.customError = "0";
@@ -5886,6 +5916,8 @@
         });
         if (m.tileV2Buf) {
           ingestTileV2Buffer(m.cx, m.cz, m.tileV2Buf, cdim, null, (m.mapFlags || 0) | 2);
+          requestedMapKeys.delete(tileV2Key(cdim, "S", m.cx | 0, m.cz | 0));
+          pendingMapTilesCount = requestedMapKeys.size;
         } else if (m.tileBuf) {
           ingestTileBuffer(m.cx, m.cz, m.tileBuf, cdim);
         }
@@ -5931,27 +5963,78 @@
         }
       } else if (m.type === "PLAYER_POS") {
         const d = m.data;
-        if (d && typeof d.x === "number" && typeof d.z === "number") {
-          playerPos = [Math.round(d.x), Math.round(d.y || 64), Math.round(d.z)];
-          if (typeof d.dim === "number") {
-            playerDim = normalizeDimCode(d.dim);
-            if (playerDim !== activeDim && followPlayer) {
-              setMapDim(playerDim, true);
+        if (d) {
+          const prevYaw = playerYaw;
+          let posUpdated = false;
+          let yawChanged = false;
+          let bigJump = false;
+          if (typeof d.x === "number" && typeof d.z === "number") {
+            const prevX = playerPos ? playerPos[0] : camWorldX;
+            const prevZ = playerPos ? playerPos[2] : camWorldZ;
+            playerPos = [Math.round(d.x), Math.round(d.y || 64), Math.round(d.z)];
+            posUpdated = true;
+            if (typeof d.dim === "number") {
+              playerDim = normalizeDimCode(d.dim);
+              if (playerDim !== activeDim && followPlayer) {
+                setMapDim(playerDim, true);
+              }
+            }
+            if (followPlayer && playerDim === activeDim) {
+              bigJump = Math.hypot(d.x - prevX, d.z - prevZ) > 48;
+              camWorldX = d.x;
+              camWorldZ = d.z;
             }
           }
-          if (followPlayer && playerDim === activeDim) {
-            camWorldX = d.x;
-            camWorldZ = d.z;
+          const rawYaw = typeof d.yaw === "number" ? d.yaw : (typeof d.head_yaw === "number" ? d.head_yaw : NaN);
+          if (Number.isFinite(rawYaw)) {
+            yawChanged = Math.abs(rawYaw - prevYaw) > 0.25;
+            playerYaw = rawYaw;
           }
-          syncHeightControlsUi();
-          updateBadge(true, false, undefined, true);
-          const kpiPosEl = document.getElementById("kpiPos");
-          if (kpiPosEl) kpiPosEl.textContent = `X:${Math.round(d.x)} Y:${Math.round(d.y || 64)} Z:${Math.round(d.z)}`;
-          schedulePassiveDrawRadar();
+          if (typeof d.pitch === "number" && Number.isFinite(d.pitch)) {
+            playerPitch = d.pitch;
+          }
+          if (posUpdated || yawChanged) {
+            syncInGameMapLockUi();
+            if (posUpdated) {
+              syncHeightControlsUi();
+              updateBadge(true, false, undefined, true);
+              const kpiPosEl = document.getElementById("kpiPos");
+              if (kpiPosEl) kpiPosEl.textContent = `X:${Math.round(d.x)} Y:${Math.round(d.y || 64)} Z:${Math.round(d.z)}`;
+            }
+            if (yawChanged) {
+              const vh = document.getElementById("vitalHeading");
+              if (vh) vh.textContent = `Facing ${cardinalFromYaw(playerYaw)}`;
+            }
+            if (bigJump && explorerReady) {
+              scheduleViewportTilesThrottled(true);
+            }
+            if (yawChanged) scheduleDrawRadar();
+            else schedulePassiveDrawRadar();
+          }
         }
       } else if (m.type === "PLAYER_FAST_SYNC") {
         updateBadge(!!m.data.mc_online, false, undefined, m.data.unlocked);
-        if (m.data.player) applyCompanionPlayerSnapshot(m.data.player, false);
+        let onlineUpdated = false;
+        if (Array.isArray(m.data.online_players)) {
+          onlinePlayers = m.data.online_players;
+          onlineUpdated = true;
+          syncInGameMapLockUi();
+        }
+        if (m.data.player) {
+          applyCompanionPlayerSnapshot(m.data.player, false);
+        } else if (typeof m.data.yaw === "number" && Number.isFinite(m.data.yaw)) {
+          const yawChanged = Math.abs(m.data.yaw - playerYaw) > 0.25;
+          playerYaw = m.data.yaw;
+          if (yawChanged) {
+            const vh = document.getElementById("vitalHeading");
+            if (vh) vh.textContent = `Facing ${cardinalFromYaw(playerYaw)}`;
+            scheduleDrawRadar();
+          } else if (onlineUpdated) {
+            scheduleDrawRadar();
+          }
+        } else if (onlineUpdated) {
+          scheduleDrawRadar();
+        }
         const nowOnline = !!(m.data.mc_online && m.data.unlocked);
         if (nowOnline && !lastPlayerOnlineForChestScan) {
           lastPlayerOnlineForChestScan = true;
@@ -5965,6 +6048,7 @@
         handleChestHighlightState(m.data);
       } else if (m.type === "TAB_TELEMETRY") {
         const d = m.data;
+        const prevYaw = playerYaw;
         playerPos = d.player_pos;
         onlinePlayers = Array.isArray(d.online_players) ? d.online_players : [];
         if (Array.isArray(d.mobs)) {
@@ -5992,6 +6076,21 @@
           applyCompanionPlayerSnapshot(d.player, true);
         } else {
           playerState = null;
+          let fallbackYaw = typeof d.player_yaw === "number" ? d.player_yaw : (typeof d.yaw === "number" ? d.yaw : NaN);
+          if (!Number.isFinite(fallbackYaw) && pairedPlayer) {
+            const selfOp = onlinePlayers.find((op) => op && op.name && op.name.toLowerCase() === pairedPlayer.toLowerCase());
+            if (selfOp && typeof selfOp.yaw === "number") fallbackYaw = selfOp.yaw;
+          }
+          if (Number.isFinite(fallbackYaw)) {
+            playerYaw = fallbackYaw;
+            const vh = document.getElementById("vitalHeading");
+            if (vh) vh.textContent = `Facing ${cardinalFromYaw(playerYaw)}`;
+          }
+          if (Array.isArray(playerPos) && followPlayer && playerDim === activeDim) {
+            camWorldX = playerPos[0];
+            camWorldZ = playerPos[2];
+          }
+          syncInGameMapLockUi();
           syncHeightControlsUi();
           renderHeldInspector(false);
           renderPinStrip();
@@ -6237,6 +6336,10 @@
     function resetWorldClientState() {
       builtChunks.clear();
       tileCache.clear();
+      tileCacheV2.clear();
+      requestedMapKeys.clear();
+      pendingMapTilesCount = 0;
+      loadedMapSeedSig = "";
       chestSearchResults = [];
       chestSearchMeta = null;
       chestExpandedKeys.clear();

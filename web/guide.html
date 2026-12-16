@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mauve Guide &amp; FAQ — Free Java, Native Bedrock &amp; Cross-Play Minecraft Hosting</title>
-  <meta name="description" content="Learn how Mauve hosts free Minecraft Java (1.18.2–26.4+), Native Bedrock with direct Virtual LevelDB terrain offload, and Java + Bedrock cross-play (1.18.2–26.3 via Geyser) with zero queues, Field Book maps, and daily backups." />
+  <title>Mauve Guide &amp; FAQ — Java, Native Bedrock &amp; Cross-Play Hosting</title>
+  <meta name="description" content="Quick guide to free Minecraft hosting on Mauve: Java (1.18.2–26.4+), Native Bedrock with MCPB Virtual LevelDB offload, and Geyser cross-play (1.18.2–26.3)." />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#141118" />
   <link rel="canonical" href="https://mauve.world/guide" />
@@ -13,15 +13,15 @@
   <link rel="apple-touch-icon" href="/mauve-logo.png" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Mauve" />
-  <meta property="og:title" content="Mauve Guide &amp; FAQ — Free Java, Native Bedrock &amp; Cross-Play Minecraft Hosting" />
-  <meta property="og:description" content="Complete player guide to creating free Java, Native Bedrock (MCPB terrain offload), and Java + Bedrock cross-play (up to MC 26.3) servers with live Field Book maps and daily backups." />
+  <meta property="og:title" content="Mauve Guide &amp; FAQ — Free Java, Bedrock &amp; Cross-Play Hosting" />
+  <meta property="og:description" content="Quick start, edition comparison, Field Book map, and FAQ for Java, Native Bedrock (MCPB), and Cross-Play (≤26.3)." />
   <meta property="og:url" content="https://mauve.world/guide" />
   <meta property="og:image" content="https://mauve.world/og-card.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Mauve Guide &amp; FAQ — Free Java, Native Bedrock &amp; Cross-Play Hosting" />
-  <meta name="twitter:description" content="How browser WASM terrain generation powers free Java (1.18.2–26.4+), Native Bedrock (direct MCPB Virtual LevelDB offload), and Geyser cross-play (up to 26.3) servers." />
+  <meta name="twitter:title" content="Mauve Guide &amp; FAQ" />
+  <meta name="twitter:description" content="Start free Java, Native Bedrock, or Cross-Play Minecraft worlds on default ports in seconds." />
   <meta name="twitter:image" content="https://mauve.world/og-card.png" />
   <script type="application/ld+json">
   {
@@ -30,42 +30,42 @@
     "mainEntity": [
       {
         "@type": "Question",
-        "name": "How is Mauve Minecraft server hosting free with no 20-minute queues?",
+        "name": "How is Mauve free with zero queues?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "On traditional Minecraft servers, world terrain generation consumes most of the server CPU and RAM. Mauve offloads 1:1 vanilla terrain generation to a WebAssembly worker running inside your phone or desktop browser for both Java (Paper) and Native Bedrock (direct Virtual LevelDB MCPB offload), leaving the server ultra-lean so worlds boot in seconds without wait queues or monthly subscriptions."
+          "text": "Mauve offloads 1:1 vanilla terrain generation to a WebAssembly worker in your browser (MCPZ for Java, direct MCPB Virtual LevelDB for Native Bedrock) and sleeps idle worlds at 0 MB RAM."
         }
       },
       {
         "@type": "Question",
-        "name": "What is the difference between Java, Native Bedrock, and Both (Cross-Play) worlds?",
+        "name": "What is the difference between Java, Native Bedrock, and Both?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Java runs vanilla Paper (1.18.2 through 26.4+) for Java Edition clients. Native Bedrock runs official Mojang Bedrock Dedicated Server with Mauve's direct MCPB Virtual LevelDB terrain offload, Bedrock-parity features (fallen logs, snow-logged flora, swamp huge mushrooms, End City Elytra frames), .mcpack/.mcaddon add-ons, and zero Geyser proxy. Both (Java + Bedrock) runs Paper with per-version Geyser and Floodgate across 1.18.2 through 26.3 (strictly capped at 26.3). All three editions connect using a readable *.mauve.world subdomain on default ports (25565 Java, 19132 Bedrock) with no custom port typing."
+          "text": "Java runs Paper (1.18.2–26.4+). Native Bedrock runs official Mojang BDS with direct MCPB terrain offload, .mcpack/.mcaddon packs, and zero Geyser. Both runs Paper + per-version Geyser/Floodgate across 1.18.2–26.3. All three use readable *.mauve.world subdomains on default ports (25565 Java, 19132 Bedrock)."
         }
       },
       {
         "@type": "Question",
-        "name": "Does Mauve use fake LOD chunks or real 1:1 vanilla terrain?",
+        "name": "Why is Geyser cross-play capped at MC 26.3?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Mauve generates real 1:1 vanilla chunks—not simplified LOD meshes. On Java, both the inner 6-chunk simulation zone and outer visual chunks (up to 64 chunks) contain real blocks, biomes, lighting, and structures. On Native Bedrock, stock Mojang BDS loads full MCPB LevelDB chunks with SubChunk v8 blocks, waterlogged and snow-logged layers, biomes, structures, fallen logs, and entities."
+          "text": "Geyser-Spigot supports Paper up through 26.3 (with automatic ViaVersion for 1.18.2–26.2). For 26.4+, use pure Java, or pick Native Bedrock for direct BDS."
         }
       },
       {
         "@type": "Question",
-        "name": "How do I pair my phone Field Book while playing in Java or Bedrock?",
+        "name": "How do I pair the Field Book map?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "In Java and Java + Bedrock worlds, click the pairing link in chat, scan the in-game QR code map, or run /mauve qr or /mauve link. In Native Bedrock worlds, Mauve displays a native on-screen prompt with your 12-character Pair Code—enter it at mauve.world or the Field Book tab to unlock your world and power terrain offload."
+          "text": "In Java/Both worlds, run /mauve link or /mauve qr. In Native Bedrock worlds, enter the 12-character Pair Code shown on screen at mauve.world."
         }
       },
       {
         "@type": "Question",
-        "name": "Are my Minecraft worlds backed up automatically and downloadable?",
+        "name": "Are worlds backed up and downloadable?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. Every world includes automatic daily snapshots (keeping up to 7 recent days by default, customizable per world), manual on-demand snapshots with custom labels, one-click restore, and full .zip world downloads at any time."
+          "text": "Yes—automatic daily snapshots, manual checkpoints, one-click restore, and full .zip exports (Java Anvil or Bedrock LevelDB) anytime."
         }
       }
     ]
@@ -74,34 +74,30 @@
   <link rel="stylesheet" href="/mauve.css" />
   <script src="/mauve-common.js"></script>
   <style>
-    .topbar-inner, .stage-inner { max-width: 920px; }
-    .doc-card { padding: 28px 32px; line-height: 1.72; }
-    @media (max-width: 640px) { .doc-card { padding: 20px 18px; } }
-    .doc-card h1 { font-size: 26px; line-height: 1.25; margin: 0 0 8px; }
-    .doc-card h2 { font-size: 18px; margin: 28px 0 10px; padding-top: 14px; border-top: 1px dashed var(--border); }
-    .doc-card h3 { font-size: 14.5px; margin: 18px 0 6px; color: var(--fg); }
-    .doc-card p, .doc-card li { font-size: 14px; color: var(--muted); }
-    .doc-card ul, .doc-card ol { margin: 8px 0 14px 22px; }
-    .doc-card li { margin-bottom: 6px; }
+    .topbar-inner, .stage-inner { max-width: 880px; }
+    .doc-card { padding: 26px 30px; line-height: 1.65; }
+    @media (max-width: 640px) { .doc-card { padding: 18px 16px; } }
+    .doc-card h1 { font-size: 25px; line-height: 1.25; margin: 0 0 6px; }
+    .doc-card h2 { font-size: 17px; margin: 24px 0 10px; padding-top: 12px; border-top: 1px dashed var(--border); }
+    .doc-card p, .doc-card li { font-size: 13.5px; color: var(--muted); }
+    .doc-card ul { margin: 6px 0 12px 20px; }
+    .doc-card li { margin-bottom: 5px; }
     .doc-card a { color: var(--accent-fg); }
-    .doc-meta { font-family: var(--mono); font-size: 12px; color: var(--subtle); margin-bottom: 18px; }
-    .toc-box { background: var(--content); border: 1px solid var(--border); border-radius: 10px; padding: 14px 18px; margin: 16px 0 22px; }
-    .toc-box strong { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--subtle); margin-bottom: 8px; }
-    .toc-links { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; }
-    .step-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0 18px; }
-    @media (max-width: 720px) { .step-grid { grid-template-columns: 1fr; } }
-    .step-box { background: var(--content); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
-    .step-num { font-family: var(--mono); font-size: 11px; color: var(--accent-fg); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; }
-    .step-box h3 { margin: 0 0 6px; font-size: 14.5px; }
-    .step-box p { margin: 0; font-size: 13px; }
-    .faq-item { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 10px; background: var(--content); }
-    .faq-item h3 { margin: 0 0 6px; font-size: 14.5px; }
-    .faq-item p { margin: 0; font-size: 13.5px; }
-    .ver-table { width: 100%; border-collapse: collapse; margin: 12px 0 16px; font-size: 13px; }
-    .ver-table th, .ver-table td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+    .doc-meta { font-family: var(--mono); font-size: 12px; color: var(--subtle); margin-bottom: 14px; }
+    .step-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0 16px; }
+    @media (max-width: 700px) { .step-grid { grid-template-columns: 1fr; } }
+    .step-box { background: var(--content); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+    .step-num { font-family: var(--mono); font-size: 10.5px; color: var(--accent-fg); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 3px; }
+    .step-box h3 { margin: 0 0 4px; font-size: 14px; color: var(--fg); }
+    .step-box p { margin: 0; font-size: 12.5px; }
+    .faq-item { border: 1px solid var(--border); border-radius: 9px; padding: 12px 14px; margin-bottom: 8px; background: var(--content); }
+    .faq-item h3 { margin: 0 0 4px; font-size: 14px; color: var(--fg); }
+    .faq-item p { margin: 0; font-size: 13px; }
+    .ver-table { width: 100%; border-collapse: collapse; margin: 10px 0 14px; font-size: 13px; }
+    .ver-table th, .ver-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
     .ver-table th { color: var(--fg); font-weight: 600; background: var(--content); }
     .ver-table td { color: var(--muted); }
-    .cta-strip { margin-top: 24px; padding: 18px 20px; border-radius: 12px; border: 1px solid var(--accent-border); background: var(--accent-soft); display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+    .cta-strip { margin-top: 20px; padding: 14px 18px; border-radius: 10px; border: 1px solid var(--accent-border); background: var(--accent-soft); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   </style>
 </head>
 <body class="notebook-page">
@@ -121,7 +117,7 @@
         <a class="nav-tab active" href="/guide">Guide</a>
         <a class="nav-tab" href="/about">About</a>
         <a class="nav-tab" href="/privacy">Privacy</a>
-        <button id="btnThemeToggle" type="button" class="theme-toggle-btn" onclick="MauveUI.toggleColorTheme()" title="Toggle light / dark theme">Theme</button>
+        <button id="btnThemeToggle" type="button" class="theme-toggle-btn" onclick="MauveUI.toggleColorTheme()" title="Toggle theme">Theme</button>
       </nav>
     </div>
   </header>
@@ -129,252 +125,114 @@
   <main class="stage">
     <div class="stage-inner">
       <article class="card sketch-card doc-card">
-        <h1>How Mauve Works: Java, Native Bedrock &amp; Cross-Play Hosting Guide</h1>
-        <div class="doc-meta">Updated December 2026 &middot; Java 1.18.2–26.4+ &middot; Native Bedrock (MCPB Offload) &middot; Java + Bedrock Cross-Play (1.18.2–26.3)</div>
+        <h1>Mauve Guide &amp; FAQ</h1>
+        <div class="doc-meta">Java 1.18.2–26.4+ &middot; Native Bedrock (MCPB) &middot; Cross-Play (1.18.2–26.3)</div>
 
         <p>
-          <strong>Mauve</strong> is a free, zero-queue Minecraft server host built around a simple observation:
-          most of the CPU and memory spent running a survival Minecraft world goes into generating untouched
-          wilderness terrain. By running a 1:1 vanilla WebAssembly world generator inside your phone or desktop
-          browser while keeping gameplay authoritative on a lean server, Mauve lets you start private or public
-          worlds in seconds across <strong>Java Edition</strong> (1.18.2–26.4+), <strong>Native Bedrock Edition</strong>
-          (official Mojang BDS with direct <code>MCPB</code> Virtual LevelDB terrain offload and zero Geyser),
-          or <strong>Both (Java + Bedrock Cross-Play)</strong> via per-version Geyser &amp; Floodgate (1.18.2–26.3)—all
-          without creating an account or installing client mods.
+          Create free, instant-start Minecraft worlds with no account and no client mods—your browser generates 1:1
+          vanilla terrain in WebAssembly while the server stays lean and authoritative.
         </p>
 
-        <nav class="toc-box" aria-label="Guide contents">
-          <strong>On This Page</strong>
-          <div class="toc-links">
-            <a href="#quickstart">1. Quick Start</a>
-            <a href="#editions">2. Java vs. Native Bedrock vs. Both</a>
-            <a href="#architecture">3. How Browser Chunk Generation Works</a>
-            <a href="#fieldbook">4. Field Book Map, Sim Zone &amp; Cave Slicer</a>
-            <a href="#management">5. Console, Daily Backups &amp; Recovery</a>
-            <a href="#versions">6. Supported Versions &amp; Device Tips</a>
-            <a href="#faq">7. Frequently Asked Questions</a>
-          </div>
-        </nav>
-
-        <h2 id="quickstart">1. Quick Start: Create and Join a World in 30 Seconds</h2>
+        <h2 id="quickstart">Quick Start</h2>
         <div class="step-grid">
           <div class="step-box">
-            <div class="step-num">Step 1</div>
-            <h3>Pick Your Edition &amp; Version</h3>
-            <p>Open <a href="/">mauve.world</a>, tap <strong>New World</strong>, choose <strong>Java</strong> (1.18.2–26.4+), <strong>Bedrock</strong> (Native BDS Stable/Preview), or <strong>Both</strong> (Java + Bedrock up to MC 26.3), configure your rules, and tap <strong>Create &amp; Start World</strong>.</p>
+            <div class="step-num">1 · Create</div>
+            <h3>Pick Edition &amp; Version</h3>
+            <p>Tap <strong>New World</strong> on <a href="/">mauve.world</a>, choose <strong>Java</strong>, <strong>Bedrock</strong>, or <strong>Both</strong>, and hit <strong>Create &amp; Start</strong>.</p>
           </div>
           <div class="step-box">
-            <div class="step-num">Step 2</div>
-            <h3>Join in Vanilla Minecraft (No Custom Ports)</h3>
-            <p>Every edition gives you a readable <code>*.mauve.world</code> address on default ports—paste it straight into Java Multiplayer (default <code>25565</code>) or Bedrock Servers (default <code>19132</code>), or tap <strong>Add to Minecraft Bedrock</strong>. In Cross-Play worlds, Java and Bedrock share the exact same address.</p>
+            <div class="step-num">2 · Join</div>
+            <h3>Connect — No Custom Ports</h3>
+            <p>Use your <code>*.mauve.world</code> address on default ports (<code>25565</code> Java, <code>19132</code> Bedrock) or tap <strong>Add to Bedrock</strong>.</p>
           </div>
           <div class="step-box">
-            <div class="step-num">Step 3</div>
-            <h3>Pair Your Phone Field Book</h3>
-            <p>In Java/Both worlds, scan the spawn QR map or run <code>/mauve qr</code> / <code>/mauve link</code>. In Native Bedrock worlds, enter the 12-character Pair Code shown on your Bedrock screen to unlock the world, live map, and WASM terrain offload.</p>
+            <div class="step-num">3 · Pair</div>
+            <h3>Open Field Book</h3>
+            <p>Run <code>/mauve link</code> / <code>/mauve qr</code> (Java) or enter the on-screen 12-char Pair Code (Bedrock) for live map &amp; terrain offload.</p>
           </div>
           <div class="step-box">
-            <div class="step-num">Step 4</div>
+            <div class="step-num">4 · Backup</div>
             <h3>Save Your Recovery Key</h3>
-            <p>Because Mauve requires no login, world ownership is stored in a secure browser cookie. Copy your world's <strong>Recovery Key</strong> from <em>My Worlds</em> if you ever want to manage the same world from another device.</p>
+            <p>Copy your world's <strong>Key</strong> from <em>My Worlds</em> to manage settings, console, and daily backups from any browser.</p>
           </div>
         </div>
 
-        <h2 id="editions">2. Choosing Between Java, Native Bedrock &amp; Cross-Play</h2>
-        <ul>
-          <li>
-            <strong>Java Edition (Paper 1.18.2–26.4+):</strong>
-            Pure vanilla Java gameplay with browser WASM chunk offload up to <strong>64 chunks</strong>, full
-            1.18.2 through 26.4+ support, movable 6-chunk Sim Zone, and zero Geyser overhead. Best when everyone
-            in your group plays on Minecraft Java.
-          </li>
-          <li>
-            <strong>Native Bedrock Edition (Official Mojang BDS + Direct <code>MCPB</code> Offload):</strong>
-            Runs stock Mojang Bedrock Dedicated Server directly—<strong>zero Geyser translation layer</strong>—while
-            offloading terrain generation to your browser via Mauve's Virtual LevelDB shim (<code>MCPB</code>).
-            Connect directly using your world's <code>*.mauve.world</code> address on Bedrock's default port
-            <code>19132</code> (zero custom port typing!), with signature Bedrock worldgen parity (fallen logs with
-            stumps, mushrooms &amp; vines, snow-logged flora, swamp huge mushrooms, Swamp Hut potion cauldrons, and
-            real End City Elytra item frames), native <code>.mcpack</code> / <code>.mcaddon</code> Add-On uploads,
-            and the live Field Book HUD.
-          </li>
-          <li>
-            <strong>Both — Java + Bedrock Cross-Play (Paper + Geyser/Floodgate, 1.18.2–26.3):</strong>
-            Lets Java PC and Bedrock (Phone, Console, Windows) players share one Paper server using the <strong>exact
-            same <code>*.mauve.world</code> address</strong> on default ports (<code>25565</code> Java,
-            <code>19132</code> Bedrock) with automatic per-version Geyser + Floodgate bundles (and automatic
-            ViaVersion bridging on 1.18.2–26.2). Because Geyser targets up to MC <strong>26.3</strong>, cross-play is
-            strictly supported on versions <code>1.18.2–26.3</code> and unavailable on <code>26.4+</code>.
-          </li>
-        </ul>
-
-        <h2 id="architecture">3. How Browser-Powered Chunk Generation Works</h2>
-        <p>
-          Traditional free Minecraft hosts struggle with 15-to-30 minute wait queues and tight 6-chunk fog walls
-          because generating new chunks on a shared server node spikes CPU usage and allocates gigabytes of RAM
-          per world. Mauve splits the workload cleanly into two layers across both Java and Native Bedrock:
-        </p>
-        <ul>
-          <li>
-            <strong>Authoritative Server Simulation &amp; Dirty-Only Storage:</strong>
-            Paper (for Java/Both) or stock Mojang BDS (for Native Bedrock) owns every block edit, chest inventory,
-            redstone circuit, crop growth tick, mob AI, and combat event. Only player-modified ("dirty") chunks are
-            persisted to disk, keeping disk usage compact and startup times fast.
-          </li>
-          <li>
-            <strong>Browser WebAssembly Terrain Worker (<code>MCPZ</code> for Java, <code>MCPB</code> for Bedrock):</strong>
-            When you keep the <a href="/companion">Field Book</a> open on your phone or laptop, a sandboxed Rust
-            WebAssembly worldgen worker generates untouched 1:1 vanilla chunks (up to 64 chunks on Java, or
-            LevelDB SubChunk v8 + Layer-1 water/snow-logged chunks streamed through Mauve's Virtual LevelDB shim
-            into stock BDS). Every uploaded chunk is verified against canonical SHA-256 hashes and strict
-            anti-poisoning rules—never trusting modified block inventories or invalid blocks.
-          </li>
-          <li>
-            <strong>No Fake LODs:</strong>
-            Unlike visual-only LOD mods, Mauve delivers authentic Minecraft chunks with real surface terrain,
-            biomes, caves, and structures that match your seed 1:1.
-          </li>
-        </ul>
-
-        <h2 id="fieldbook">4. Using the Field Book Companion on Your Phone</h2>
-        <p>
-          Even when nobody is logged into Minecraft yet, you can open your world's <strong>Field Book</strong>
-          (supported on Java, Native Bedrock, and Cross-Play worlds) from any smartphone browser to explore and
-          interact with your world live:
-        </p>
-        <ul>
-          <li>
-            <strong>Live Interactive Biome &amp; Terrain Map:</strong>
-            Pan and zoom from <code>0.5x</code> to <code>8x</code> across Overworld, Nether, and End terrain,
-            toggle chunk grid lines, and inspect detected vanilla structures such as villages, ruined portals,
-            monuments, and strongholds.
-          </li>
-          <li>
-            <strong>Movable 6-Chunk Simulation Zone:</strong>
-            When exploring from the web without an active in-game player, tap <strong>Sim Zone</strong> and tap
-            any spot on the map to relocate the live 6-chunk server simulation ring—spawning mobs and ticking
-            that region in real time while displaying passive, hostile, and villager markers live on the map.
-          </li>
-          <li>
-            <strong>Underground Y-Level Cave Slicer:</strong>
-            Slide the height control down from <em>Surface</em> to <code>Sea 62</code>, <code>Caves 16</code>,
-            or <code>Deep -32</code> to inspect underground cave systems, flooded aquifers, lava lakes, and ore
-            formations directly on your phone.
-          </li>
-          <li>
-            <strong>Survival Sketchbook Tools:</strong>
-            When paired in-game, the Field Book also tracks nearby chests (with live item search), recipes,
-            and real-time in-game day/night time.
-          </li>
-        </ul>
-
-        <h2 id="management">5. Mobile Console, Daily Backups &amp; World Ownership</h2>
-        <p>
-          Every world owner gets a mobile-friendly management toolkit straight from <a href="/">My Worlds</a>:
-        </p>
-        <ul>
-          <li>
-            <strong>Live Owner Console:</strong> Run gameplay and moderation commands like
-            <code>/time set day</code>, <code>/weather clear</code>, <code>/tp</code>, <code>/gamemode</code>,
-            <code>/op</code>, or <code>/list</code> directly from your phone without SSH or RCON setup.
-          </li>
-          <li>
-            <strong>Automatic Daily Backups:</strong> Mauve automatically takes daily world snapshots (skipping
-            days with no changes and keeping up to 7 snapshots by default). You can customize the schedule
-            (every 6h, 12h, 24h, weekly, or manual-only), create labeled manual snapshots like
-            <em>"Before Nether trip"</em>, restore any snapshot in one click, or download a full <code>.zip</code>
-            archive of your world at any time.
-          </li>
-          <li>
-            <strong>Private vs. Public Worlds:</strong> New worlds default to <strong>Private</strong>—only visible
-            to your browser session and invited friends who have your address. You can optionally list a world in
-            <em>Public Worlds</em> if you want open community discovery.
-          </li>
-        </ul>
-
-        <h2 id="versions">6. Supported Minecraft Versions &amp; Device Performance Tips</h2>
+        <h2 id="editions">Editions &amp; Support</h2>
         <table class="ver-table">
           <thead>
             <tr>
-              <th>Mode / Feature</th>
-              <th>Support Details</th>
+              <th>Edition</th>
+              <th>Versions &amp; Address</th>
+              <th>Highlights</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td>Java Edition (Paper)</td>
-              <td>1.18.2, 1.19.4, 1.20.4, 1.20.6, 1.21.1, 1.21.5, 1.21.11, 26.1.2, 26.3, and 26.4+ (100% vanilla client, up to 64-chunk browser WASM terrain)</td>
+              <td><strong>Java</strong></td>
+              <td>Paper <code>1.18.2–26.4+</code><br/><code>*.mauve.world</code> (:25565)</td>
+              <td>100% vanilla client, up to 64-chunk browser WASM terrain (<code>MCPZ</code>), zero Geyser.</td>
             </tr>
             <tr>
-              <td>Native Bedrock (Direct BDS)</td>
-              <td>Official Mojang Bedrock Dedicated Server (Stable, Preview, or custom BDS version) reachable on your world's <code>*.mauve.world</code> address (default port <code>19132</code>) with direct <code>MCPB</code> Virtual LevelDB terrain offload, fallen logs, snow-logged flora, swamp huge mushrooms, End City Elytra frames, <code>.mcpack</code>/<code>.mcaddon</code> add-ons, and Field Book HUD (zero Geyser)</td>
+              <td><strong>Native Bedrock</strong></td>
+              <td>Mojang BDS (Stable / Preview / custom)<br/><code>*.mauve.world</code> (:19132)</td>
+              <td>Direct <code>MCPB</code> Virtual LevelDB offload (fallen logs, snow-logged flora, swamp mushrooms, Elytra frames), <code>.mcpack</code>/<code>.mcaddon</code> packs, Field Book—zero Geyser.</td>
             </tr>
             <tr>
-              <td>Both (Java + Bedrock Cross-Play)</td>
-              <td>Paper + per-version Geyser &amp; Floodgate across 1.18.2 through 26.3 (automatic ViaVersion on 1.18.2–26.2; strictly capped at MC 26.3, never 26.4+) — Java (<code>:25565</code>) and Bedrock (<code>:19132</code>) connect via the exact same <code>*.mauve.world</code> address</td>
-            </tr>
-            <tr>
-              <td>Mobile Browsers</td>
-              <td>Adaptive 1-thread scheduling keeps phones cool and smooth while generating Java or Bedrock chunks in the background</td>
-            </tr>
-            <tr>
-              <td>Desktop Browsers</td>
-              <td>Adjust <strong>Chunk Distance</strong> (up to 64 chunks on Java) and <strong>Threads</strong> at the top of the Field Book for faster exploration</td>
+              <td><strong>Both (Cross-Play)</strong></td>
+              <td>Paper + Geyser/Floodgate <code>1.18.2–26.3</code><br/>Same <code>*.mauve.world</code> (:25565 / :19132)</td>
+              <td>Auto per-version Geyser + ViaVersion (<code>1.18.2–26.2</code>). Capped at <code>26.3</code> (<code>26.4+</code> is Java-only).</td>
             </tr>
           </tbody>
         </table>
 
-        <h2 id="faq">7. Frequently Asked Questions</h2>
+        <h2 id="fieldbook">Field Book &amp; Tools</h2>
+        <ul>
+          <li><strong>Live 1:1 Map &amp; Cave Slicer:</strong> Zoom <code>0.5x–8x</code> across Overworld, Nether, and End; slice underground caves &amp; aquifers at any Y-level.</li>
+          <li><strong>Mobs, Structures &amp; Chests:</strong> Track live passive/hostile mobs, villages, strongholds, nearby chest search, and recipes.</li>
+          <li><strong>Console &amp; Daily Backups:</strong> Run commands from your phone, restore daily snapshots in one click, or export standard <code>.zip</code> saves anytime.</li>
+        </ul>
+
+        <h2 id="faq">FAQ</h2>
 
         <div class="faq-item">
-          <h3>Is Mauve really free? What is the catch?</h3>
-          <p>Yes—creating and hosting worlds on Mauve is free with no credit card, no pay-to-win tiers, and no forced wait queues. Hosting costs are kept minimal by offloading chunk generation to player browsers and sleeping idle worlds at 0 MB RAM, supported by non-intrusive display ads in the companion UI.</p>
+          <h3>Why is Geyser cross-play only up to MC 26.3?</h3>
+          <p>Geyser-Spigot targets Paper through <strong>26.3</strong> (with auto ViaVersion on <code>1.18.2–26.2</code>). For <strong>26.4+</strong>, use pure <strong>Java</strong>, or choose <strong>Bedrock</strong> for direct Mojang BDS.</p>
         </div>
 
         <div class="faq-item">
-          <h3>Why is Java + Bedrock Cross-Play (Geyser) only available up to MC 26.3?</h3>
-          <p>Geyser-Spigot natively supports Paper versions through Minecraft <strong>26.3</strong> (and Mauve automatically bundles per-version Geyser + Floodgate + ViaVersion for 1.18.2–26.2). For Minecraft <strong>26.4+</strong>, create a pure <strong>Java</strong> world, or choose <strong>Bedrock</strong> for a direct Native Bedrock Dedicated Server without Geyser.</p>
+          <h3>Does Mauve use fake LODs?</h3>
+          <p>No—real 1:1 vanilla blocks, biomes, structures, and entities verified via SHA-256 and anti-poisoning checks while the server stays authoritative.</p>
         </div>
 
         <div class="faq-item">
-          <h3>Why does my world say "Sleeping" when nobody is online?</h3>
-          <p>After 15 minutes with zero players connected, Mauve saves your world cleanly and puts the server process to sleep so memory is freed for active worlds. The moment you or a friend join in Minecraft—or tap <strong>Start / Wake</strong> on the web—it wakes back up automatically within seconds.</p>
+          <h3>Why does my world show "Sleeping"?</h3>
+          <p>Idle worlds save and sleep at 0 MB RAM after 15 minutes with no players, then wake automatically in seconds when anyone joins.</p>
         </div>
 
         <div class="faq-item">
-          <h3>Can I move my world to another host or singleplayer later?</h3>
-          <p>Always. Your world belongs to you. Open <strong>Backups</strong> on your world card and click <strong>Download Current .zip</strong> to export standard Minecraft world files (Java Anvil regions or Bedrock LevelDB) you can drop straight into singleplayer or any other Paper, Vanilla, or Bedrock server.</p>
+          <h3>Can I export my world later?</h3>
+          <p>Yes. Click <strong>Backups &rarr; Download .zip</strong> to export standard Java Anvil or Bedrock LevelDB files anytime.</p>
         </div>
 
         <div class="faq-item">
-          <h3>What happens if I clear my browser cookies?</h3>
-          <p>Your world remains safely stored on the server, and friends can still play on it. To regain owner controls (Console, Settings, Backups) on a new browser or device, save your world's <strong>Recovery Key</strong> and click <strong>Recover World</strong> on <a href="/">My Worlds</a>.</p>
-        </div>
-
-        <div class="faq-item">
-          <h3>Are cracked / offline-mode accounts allowed?</h3>
-          <p>By default, Mauve worlds run in online mode (Mojang/Microsoft authenticated accounts) to protect player inventories, operators, and anti-griefing integrity. World owners can review authentication and privacy settings in their world configuration.</p>
+          <h3>What if I clear my browser cookies?</h3>
+          <p>Your world stays safe on the server. Use your saved <strong>Recovery Key</strong> via <em>Recover</em> on <a href="/">My Worlds</a> to regain owner controls.</p>
         </div>
 
         <div class="cta-strip">
-          <div>
-            <strong style="font-size:15px;color:var(--fg);">Ready to start your next survival world?</strong>
-            <div style="font-size:13px;color:var(--muted);margin-top:2px;">Create a free Java, Native Bedrock, or Cross-Play Minecraft world in one tap—no account needed.</div>
-          </div>
-          <a class="mc-btn" href="/?new=1" style="text-decoration:none;">Create Free World</a>
+          <strong style="font-size:14.5px;color:var(--fg);">Ready to play?</strong>
+          <a class="mc-btn btn-sm" href="/?new=1" style="text-decoration:none;">New World</a>
         </div>
       </article>
 
       <footer class="site-footer">
-        Mauve &middot;
         <a href="/">Worlds</a> &middot;
         <a href="/companion">Field Book</a> &middot;
-        <a href="/guide">Guide &amp; FAQ</a> &middot;
+        <a href="/guide">Guide</a> &middot;
         <a href="/about">About</a> &middot;
         <a href="/privacy">Privacy</a> &middot;
         <a href="/terms">Terms</a> &middot;
-        <a href="/stats">Stats</a> &middot;
-        Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
+        <a href="/stats">Stats</a>
       </footer>
     </div>
   </main>

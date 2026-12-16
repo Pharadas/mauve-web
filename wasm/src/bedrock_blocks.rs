@@ -1368,24 +1368,106 @@ pub fn map_block_state(st: &BlockState) -> MappedBedrockBlock {
     map_java_state_to_bedrock(&st.name, &props)
 }
 
+/// Compact `Copy` lookup result from [`BedrockBlockCache::get_or_map_id`] — zero cloning,
+/// zero `HashMap` hashing on hot lookups, and `nbt_id` deduplicates identical Bedrock NBT blobs.
+#[derive(Clone, Copy, Debug)]
+pub struct CachedBedrockBlock {
+    pub nbt_id: u32,
+    pub waterlogged: bool,
+    pub is_air: bool,
+    pub audit_class: AuditBlockClass,
+}
+
 /// Lazy per-`BlockStateId` cache so Java worlds pay zero allocation overhead while Bedrock
 /// chunks translate each distinct palette entry only once across the entire session.
 pub struct BedrockBlockCache {
     entries: HashMap<u32, MappedBedrockBlock>,
+    fast_entries: Vec<Option<CachedBedrockBlock>>,
+    nbt_pool: Vec<Vec<u8>>,
+    nbt_intern: HashMap<Vec<u8>, u32>,
     pub air_nbt: Vec<u8>,
     pub water_source_nbt: Vec<u8>,
+    pub air_nbt_id: u32,
+    pub water_source_nbt_id: u32,
 }
 
 impl BedrockBlockCache {
     pub fn new() -> Self {
+        let air = air_block_nbt();
+        let water = water_source_block_nbt();
+        let mut nbt_pool = Vec::with_capacity(512);
+        let mut nbt_intern = HashMap::with_capacity(512);
+        nbt_pool.push(air.clone());
+        nbt_intern.insert(air.clone(), 0);
+        nbt_pool.push(water.clone());
+        nbt_intern.insert(water.clone(), 1);
         Self {
             entries: HashMap::with_capacity(512),
-            air_nbt: air_block_nbt(),
-            water_source_nbt: water_source_block_nbt(),
+            fast_entries: Vec::new(),
+            nbt_pool,
+            nbt_intern,
+            air_nbt: air,
+            water_source_nbt: water,
+            air_nbt_id: 0,
+            water_source_nbt_id: 1,
         }
     }
 
+    #[inline]
+    pub fn intern_nbt(&mut self, nbt: &[u8]) -> u32 {
+        if let Some(&id) = self.nbt_intern.get(nbt) {
+            id
+        } else {
+            let id = self.nbt_pool.len() as u32;
+            let owned = nbt.to_vec();
+            self.nbt_pool.push(owned.clone());
+            self.nbt_intern.insert(owned, id);
+            id
+        }
+    }
+
+    #[inline]
+    pub fn nbt_bytes(&self, id: u32) -> &[u8] {
+        &self.nbt_pool[id as usize]
+    }
+
+    #[inline]
+    pub fn get_or_map_id(&mut self, reg: &BlockRegistry, state_raw: u32) -> CachedBedrockBlock {
+        let idx = state_raw as usize;
+        if idx < self.fast_entries.len()
+            && let Some(c) = self.fast_entries[idx]
+        {
+            return c;
+        }
+        let mapped = if let Some(st) = reg.state(BlockStateId(state_raw)) {
+            map_block_state(st)
+        } else {
+            MappedBedrockBlock {
+                nbt: self.air_nbt.clone(),
+                waterlogged: false,
+                is_air: true,
+                audit_class: AuditBlockClass::Air,
+            }
+        };
+        let nbt_id = self.intern_nbt(&mapped.nbt);
+        let cached = CachedBedrockBlock {
+            nbt_id,
+            waterlogged: mapped.waterlogged,
+            is_air: mapped.is_air,
+            audit_class: mapped.audit_class,
+        };
+        if idx < 65_536 {
+            if idx >= self.fast_entries.len() {
+                self.fast_entries.resize(idx + 1, None);
+            }
+            self.fast_entries[idx] = Some(cached);
+        }
+        self.entries.entry(state_raw).or_insert(mapped);
+        cached
+    }
+
     pub fn get_or_map(&mut self, reg: &BlockRegistry, state_raw: u32) -> &MappedBedrockBlock {
+        let _ = self.get_or_map_id(reg, state_raw);
         self.entries.entry(state_raw).or_insert_with(|| {
             if let Some(st) = reg.state(BlockStateId(state_raw)) {
                 map_block_state(st)
