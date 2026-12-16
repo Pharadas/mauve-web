@@ -727,10 +727,10 @@ index fd0cdf2..a94fe69 100644
      let mut files = Vec::new();
      for dir in [manifest.join("src"), core.join("src")] {
 diff --git a/horizon-world/src/block_properties.rs b/horizon-world/src/block_properties.rs
-index 98e06f7..87a8a51 100644
+index 98e06f7..4204ccb 100644
 --- a/horizon-world/src/block_properties.rs
 +++ b/horizon-world/src/block_properties.rs
-@@ -243,4 +243,64 @@ impl<'r> BlockPropertiesRegistry<'r> {
+@@ -243,4 +243,66 @@ impl<'r> BlockPropertiesRegistry<'r> {
              mask: CAN_OCCLUDE,
          }
      }
@@ -753,14 +753,14 @@ index 98e06f7..87a8a51 100644
 +    }
 +    /// Decode compact binary representation produced by [`Self::encode_binary`].
 +    pub fn decode_binary(registry: &'r BlockRegistry, cur: &mut &[u8]) -> io::Result<Self> {
-+        let take = |cur: &mut &[u8], n: usize| -> io::Result<Vec<u8>> {
++        fn take<'a>(cur: &mut &'a [u8], n: usize) -> io::Result<&'a [u8]> {
 +            if cur.len() < n {
 +                return Err(invalid("truncated binary BlockPropertiesRegistry"));
 +            }
 +            let (head, tail) = cur.split_at(n);
 +            *cur = tail;
-+            Ok(head.to_vec())
-+        };
++            Ok(head)
++        }
 +        let def_count = u32::from_le_bytes(take(cur, 4)?.try_into().unwrap()) as usize;
 +        if def_count > cur.len() / 3 {
 +            return Err(invalid("truncated BlockPropertiesRegistry definitions"));
@@ -768,7 +768,9 @@ index 98e06f7..87a8a51 100644
 +        let mut definitions = BTreeMap::new();
 +        for _ in 0..def_count {
 +            let nlen = u16::from_le_bytes(take(cur, 2)?.try_into().unwrap()) as usize;
-+            let name = String::from_utf8(take(cur, nlen)?).map_err(|e| invalid(e.to_string()))?;
++            let name = std::str::from_utf8(take(cur, nlen)?)
++                .map_err(|e| invalid(e.to_string()))?
++                .to_owned();
 +            let flags = take(cur, 1)?[0];
 +            definitions.insert(
 +                name,
@@ -785,8 +787,8 @@ index 98e06f7..87a8a51 100644
 +        if state_len != registry.len() {
 +            return Err(invalid("BlockPropertiesRegistry state length mismatch"));
 +        }
-+        let states: Arc<[u8]> = take(cur, state_len)?.into();
-+        let faces: Arc<[u8]> = take(cur, state_len)?.into();
++        let states: Arc<[u8]> = Arc::from(take(cur, state_len)?);
++        let faces: Arc<[u8]> = Arc::from(take(cur, state_len)?);
 +        Ok(Self {
 +            registry,
 +            definitions,
@@ -939,11 +941,101 @@ index 2db87f9..d98ecfe 100644
                          outline_edges
                              .entry(*id as usize)
                              .or_insert_with(|| shapes[*id as usize].edges());
+diff --git a/horizon-world/src/nbt.rs b/horizon-world/src/nbt.rs
+index 96d6fd9..307ee1b 100644
+--- a/horizon-world/src/nbt.rs
++++ b/horizon-world/src/nbt.rs
+@@ -332,6 +332,69 @@ impl<'a> Reader<'a, '_> {
+             _ => return Err(self.error("unknown tag type")),
+         })
+     }
++    /// Zero-allocation skip of a tag payload while keeping identical byte-bound & depth checks.
++    fn skip_payload(&mut self, id: u8, depth: usize) -> Result<(), Error> {
++        self.entry(id, depth)?;
++        match id {
++            0 => Ok(()),
++            1 => {
++                self.take(1)?;
++                Ok(())
++            }
++            2 => {
++                self.take(2)?;
++                Ok(())
++            }
++            3 | 5 => {
++                self.take(4)?;
++                Ok(())
++            }
++            4 | 6 => {
++                self.take(8)?;
++                Ok(())
++            }
++            7 => {
++                let len = self.count(1)?;
++                self.take(len)?;
++                Ok(())
++            }
++            8 => {
++                let len = u16::from_be_bytes(self.number()?) as usize;
++                self.take(len)?;
++                Ok(())
++            }
++            9 => {
++                let (element_id, len) = self.list_header()?;
++                for _ in 0..len {
++                    self.skip_payload(element_id, depth + 1)?;
++                }
++                Ok(())
++            }
++            10 => {
++                loop {
++                    let cid = self.byte()?;
++                    if cid == 0 {
++                        break;
++                    }
++                    let nlen = u16::from_be_bytes(self.number()?) as usize;
++                    self.take(nlen)?;
++                    self.skip_payload(cid, depth + 1)?;
++                }
++                Ok(())
++            }
++            11 => {
++                let len = self.count(4)?;
++                self.take(len * 4)?;
++                Ok(())
++            }
++            12 => {
++                let len = self.count(8)?;
++                self.take(len * 8)?;
++                Ok(())
++            }
++            _ => Err(self.error("unknown tag type")),
++        }
++    }
+     fn streams(&self, name: &JavaString) -> bool {
+         self.stream
+             .as_ref()
+@@ -405,6 +468,15 @@ impl ListElements<'_, '_, '_> {
+         }
+         Ok(Some(value))
+     }
++    /// Skips all remaining elements in O(bytes) with zero heap allocations.
++    pub fn skip_remaining(&mut self) -> Result<(), Error> {
++        let remaining = self.left;
++        self.left = 0;
++        for _ in 0..remaining {
++            self.reader.skip_payload(self.element_id, self.depth)?;
++        }
++        Ok(())
++    }
+     /// An error at the current position in the input.
+     pub fn error(&self, reason: &'static str) -> Error {
+         self.reader.error(reason)
 diff --git a/horizon-world/src/registry.rs b/horizon-world/src/registry.rs
-index 5e0efe0..bdc9824 100644
+index 5e0efe0..d310cf8 100644
 --- a/horizon-world/src/registry.rs
 +++ b/horizon-world/src/registry.rs
-@@ -272,6 +272,140 @@ impl BlockRegistry {
+@@ -272,6 +272,143 @@ impl BlockRegistry {
          self.defaults.get(name).copied()
      }
  
@@ -1002,32 +1094,33 @@ index 5e0efe0..bdc9824 100644
 +    }
 +
 +    pub(crate) fn decode_binary(cur: &mut &[u8]) -> io::Result<(Self, Vec<(bool, bool)>)> {
-+        let take = |cur: &mut &[u8], n: usize| -> io::Result<Vec<u8>> {
++        fn take<'a>(cur: &mut &'a [u8], n: usize) -> io::Result<&'a [u8]> {
 +            if cur.len() < n {
 +                return Err(invalid("truncated binary BlockRegistry"));
 +            }
 +            let (head, tail) = cur.split_at(n);
 +            *cur = tail;
-+            Ok(head.to_vec())
-+        };
-+        let u32_le = |cur: &mut &[u8]| -> io::Result<u32> {
++            Ok(head)
++        }
++        fn u32_le(cur: &mut &[u8]) -> io::Result<u32> {
 +            let b = take(cur, 4)?;
 +            Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-+        };
-+        let u16_le = |cur: &mut &[u8]| -> io::Result<u16> {
++        }
++        fn u16_le(cur: &mut &[u8]) -> io::Result<u16> {
 +            let b = take(cur, 2)?;
 +            Ok(u16::from_le_bytes([b[0], b[1]]))
-+        };
++        }
 +        let str_count = u32_le(cur)? as usize;
 +        if str_count > cur.len() / 2 {
 +            return Err(invalid("truncated BlockRegistry string table"));
 +        }
-+        let mut strings = Vec::with_capacity(str_count);
++        let mut shared_pool = crate::block_state_properties::SharedStrings::default();
++        let mut strings: Vec<&'static String> = Vec::with_capacity(str_count);
 +        for _ in 0..str_count {
 +            let len = u16_le(cur)? as usize;
 +            let bytes = take(cur, len)?;
-+            let s = String::from_utf8(bytes).map_err(|e| invalid(e.to_string()))?;
-+            strings.push(s);
++            let s = std::str::from_utf8(bytes).map_err(|e| invalid(e.to_string()))?;
++            strings.push(shared_pool.get(s));
 +        }
 +        let state_count = u32_le(cur)? as usize;
 +        if state_count > cur.len() / 6 {
@@ -1040,7 +1133,8 @@ index 5e0efe0..bdc9824 100644
 +            let name = strings
 +                .get(name_id)
 +                .ok_or_else(|| invalid("bad state name idx"))?
-+                .clone();
++                .as_str()
++                .to_owned();
 +            let fb = take(cur, 2)?;
 +            let f = fb[0];
 +            let pcount = fb[1] as usize;
@@ -1048,24 +1142,24 @@ index 5e0efe0..bdc9824 100644
 +                return Err(invalid("truncated BlockRegistry state properties"));
 +            }
 +            flags.push(((f & 1) != 0, (f & 2) != 0));
-+            let mut props = Vec::with_capacity(pcount);
-+            for _ in 0..pcount {
-+                let kid = u32_le(cur)? as usize;
-+                let vid = u32_le(cur)? as usize;
-+                let k = strings
-+                    .get(kid)
-+                    .ok_or_else(|| invalid("bad prop key idx"))?
-+                    .clone();
-+                let v = strings
-+                    .get(vid)
-+                    .ok_or_else(|| invalid("bad prop val idx"))?
-+                    .clone();
-+                props.push((k, v));
-+            }
-+            states.push(BlockState {
-+                name,
-+                properties: props.into_iter().collect(),
-+            });
++            let properties = if pcount == 0 {
++                crate::block_state_properties::BlockProperties::new()
++            } else {
++                let mut pairs = Vec::with_capacity(pcount);
++                for _ in 0..pcount {
++                    let kid = u32_le(cur)? as usize;
++                    let vid = u32_le(cur)? as usize;
++                    let k = *strings
++                        .get(kid)
++                        .ok_or_else(|| invalid("bad prop key idx"))?;
++                    let v = *strings
++                        .get(vid)
++                        .ok_or_else(|| invalid("bad prop val idx"))?;
++                    pairs.push((k, v));
++                }
++                crate::block_state_properties::BlockProperties::from_shared(pairs)
++            };
++            states.push(BlockState { name, properties });
 +        }
 +        let def_count = u32_le(cur)? as usize;
 +        let mut defaults = BTreeMap::new();
@@ -1075,7 +1169,8 @@ index 5e0efe0..bdc9824 100644
 +            let name = strings
 +                .get(name_id)
 +                .ok_or_else(|| invalid("bad default name idx"))?
-+                .clone();
++                .as_str()
++                .to_owned();
 +            defaults.insert(name, i64::from(state_id));
 +        }
 +        Ok((Self::from_states(states, defaults)?, flags))
@@ -1084,6 +1179,43 @@ index 5e0efe0..bdc9824 100644
      /// The values `property` takes on `block`, in `Property.getPossibleValues`
      /// order. The state list is in `StateDefinition` order (properties sorted
      /// by name, values in their own order), so a value's first appearance is
+@@ -417,6 +554,36 @@ impl<'r> BlockTableFile<'r> {
+             registry,
+         })
+     }
++    /// Fast path for self-contained `HWGB` bundles: verifies `states.len() == registry.len()` and
++    /// checks the first state identity, then skips the remaining state-identity compounds in
++    /// O(bytes) with zero heap allocations instead of re-allocating 35k+ `BlockState`s per table.
++    pub fn read_trusted_bundle(bytes: &[u8], registry: &'r BlockRegistry) -> io::Result<Self> {
++        let mut visit = |states: &mut crate::nbt::ListElements<'_, '_, '_>| {
++            if states.len() != registry.len() {
++                return Err(states.error("table registry size mismatch"));
++            }
++            if let Some(first) = states.next_element()? {
++                let state = BlockState::from_nbt(&first)
++                    .map_err(|_| states.error("invalid table state"))?;
++                if registry.state(BlockStateId(0)) != Some(&state) {
++                    return Err(states.error("table state identities differ"));
++                }
++            }
++            states.skip_remaining()?;
++            Ok(())
++        };
++        let (named, _) = crate::nbt::read_named_streaming(
++            bytes,
++            crate::nbt::Limits::tables(),
++            "states",
++            &mut visit,
++        )
++        .map_err(|e| invalid(e.to_string()))?;
++        Ok(Self {
++            tag: named.tag,
++            registry,
++        })
++    }
+     /// The table, checked (`what` names it in errors).
+     pub fn table(&self, what: &str) -> io::Result<BlockTable<'_, 'r>> {
+         BlockTable {
 diff --git a/horizon-world/src/worldgen/biome_chunk.rs b/horizon-world/src/worldgen/biome_chunk.rs
 index 7654e06..61997b7 100644
 --- a/horizon-world/src/worldgen/biome_chunk.rs
@@ -2664,7 +2796,7 @@ index 968df28..76c1606 100644
  
  #[cfg(test)]
 diff --git a/horizon-world/src/worldgen/generator_blocks.rs b/horizon-world/src/worldgen/generator_blocks.rs
-index 7498b9e..a765998 100644
+index 7498b9e..601c914 100644
 --- a/horizon-world/src/worldgen/generator_blocks.rs
 +++ b/horizon-world/src/worldgen/generator_blocks.rs
 @@ -101,35 +101,54 @@ impl BlockBehavior {
@@ -2726,17 +2858,17 @@ index 7498b9e..a765998 100644
 +        fluid_tags: &BTreeMap<String, Vec<String>>,
 +    ) -> Result<Option<Self>, GeneratorError> {
 +        let support = BlockSupportRegistry::from_table(
-+            BlockTableFile::read(cached_support_nbt, registry)
++            BlockTableFile::read_trusted_bundle(cached_support_nbt, registry)
 +                .map_err(|e| resource(format!("cached-support.nbt: {e}")))?
 +                .table("support")?,
 +        )?;
 +        let collisions = CachedCollisionRegistry::from_table(
-+            BlockTableFile::read(cached_collision_nbt, registry)
++            BlockTableFile::read_trusted_bundle(cached_collision_nbt, registry)
 +                .map_err(|e| resource(format!("cached-collision.nbt: {e}")))?
 +                .table("collision")?,
 +        )?;
 +        let properties = BlockPropertiesRegistry::from_table(
-+            BlockTableFile::read(block_properties_nbt, registry)
++            BlockTableFile::read_trusted_bundle(block_properties_nbt, registry)
 +                .map_err(|e| resource(format!("block-properties.nbt: {e}")))?
 +                .table("block property")?,
 +            &collisions,
@@ -2798,7 +2930,7 @@ index 51a13a2..cb8661a 100644
          let zone_reach = registry.zone_reach();
          Ok(Some(Self {
 diff --git a/horizon-world/src/worldgen/structure.rs b/horizon-world/src/worldgen/structure.rs
-index 983ab49..731c62a 100644
+index 983ab49..bf077fd 100644
 --- a/horizon-world/src/worldgen/structure.rs
 +++ b/horizon-world/src/worldgen/structure.rs
 @@ -278,6 +278,103 @@ impl StateTransforms {
@@ -2840,18 +2972,18 @@ index 983ab49..731c62a 100644
 +    }
 +
 +    pub(crate) fn decode_binary(cur: &mut &[u8], states: usize) -> Result<Self, super::DecodeError> {
-+        let take = |cur: &mut &[u8], n: usize| -> Result<Vec<u8>, super::DecodeError> {
++        fn take<'a>(cur: &mut &'a [u8], n: usize) -> Result<&'a [u8], super::DecodeError> {
 +            if cur.len() < n {
 +                return Err(super::DecodeError::Field("truncated StateTransforms"));
 +            }
 +            let (h, t) = cur.split_at(n);
 +            *cur = t;
-+            Ok(h.to_vec())
-+        };
-+        let u32_le = |cur: &mut &[u8]| -> Result<u32, super::DecodeError> {
++            Ok(h)
++        }
++        fn u32_le(cur: &mut &[u8]) -> Result<u32, super::DecodeError> {
 +            let b = take(cur, 4)?;
 +            Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-+        };
++        }
 +        let count = u32_le(cur)? as usize;
 +        if count != states || count.checked_mul(20).is_none_or(|n| cur.len() < n) {
 +            return Err(super::DecodeError::Field("structure block table size"));
@@ -2881,16 +3013,16 @@ index 983ab49..731c62a 100644
 +            return Err(super::DecodeError::Field("truncated structure entity types"));
 +        }
 +        let mut entity_types = HashMap::with_capacity(ent_len);
-+        let mut interned: HashMap<String, Arc<str>> = HashMap::new();
++        let mut interned: HashMap<&str, Arc<str>> = HashMap::new();
 +        for _ in 0..ent_len {
 +            let id = BlockStateId(u32_le(cur)?);
 +            let lb = take(cur, 2)?;
 +            let nlen = u16::from_le_bytes([lb[0], lb[1]]) as usize;
 +            let nb = take(cur, nlen)?;
-+            let s = String::from_utf8(nb).map_err(|_| super::DecodeError::Field("entity utf8"))?;
++            let s = std::str::from_utf8(nb).map_err(|_| super::DecodeError::Field("entity utf8"))?;
 +            let arc = interned
 +                .entry(s)
-+                .or_insert_with_key(|k| Arc::from(k.as_str()))
++                .or_insert_with(|| Arc::from(s))
 +                .clone();
 +            entity_types.insert(id, arc);
 +        }

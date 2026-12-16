@@ -56,10 +56,11 @@
     }
 
     .detail-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
-    @media (max-width: 1080px) { .detail-grid-3 { grid-template-columns: 1fr; } }
+    .detail-grid-3 > *, .two-col > * { min-width: 0; }
+    @media (max-width: 1080px) { .detail-grid-3 { grid-template-columns: minmax(0, 1fr); } }
 
     .two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-    @media (max-width: 960px) { .two-col { grid-template-columns: 1fr; } }
+    @media (max-width: 960px) { .two-col { grid-template-columns: minmax(0, 1fr); } }
 
     .stat-list { display: flex; flex-direction: column; gap: 6px; }
     .stat-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12.5px; padding: 4px 0; border-bottom: 1px solid var(--border); }
@@ -116,6 +117,7 @@
 
       <div class="topbar-right">
         <span id="testModePill" class="pill st-warn hidden" title="Server started with --test (chunk integrity checks disabled)">TEST MODE</span>
+        <span id="statsFleetOnlinePill" class="pill hidden"><span id="statsFleetOnlineDot" class="pulse-dot standby"></span><span id="statsFleetOnlineTxt">0 online</span></span>
         <span id="livePill" class="pill st-live hidden"><span id="livePillDot" class="pulse-dot"></span><span id="livePillTxt">Live</span></span>
         <span id="whoamiBadge" class="pill st-info hidden"></span>
         <button type="button" id="pausePollBtn" class="secondary btn-sm hidden">Live</button>
@@ -192,6 +194,27 @@
             <div class="kpi-lbl">Total World Disk</div>
             <div class="kpi-val" id="kpiDisk">—</div>
             <div class="kpi-sub" id="kpiDiskSub">Across all worlds</div>
+          </div>
+        </div>
+
+        <!-- Fleet Connected Players & Recent Joins -->
+        <div id="fleetPresenceCard" class="card hidden">
+          <div class="row" style="margin-bottom:8px;gap:10px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <h2 style="margin:0;">Connected Players &amp; Recent Joins</h2>
+              <span id="fleetPresenceCountPill" class="pill st-live">0 online</span>
+            </div>
+            <span class="muted" style="font-size:12px;">Across Primary, Java, Cross-Play &amp; Native Bedrock worlds</span>
+          </div>
+          <div class="two-col">
+            <div>
+              <div class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase;margin-bottom:6px;">Online Now</div>
+              <div id="statsFleetPlayersWrap"></div>
+            </div>
+            <div>
+              <div class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase;margin-bottom:6px;">Recent Joins</div>
+              <div id="statsFleetRecentWrap"></div>
+            </div>
           </div>
         </div>
 
@@ -526,6 +549,30 @@
       if (st === "standby") return ["STANDBY", "st-warn"];
       return ["SLEEPING", ""];
     }
+    function fmtTimeAgo(tsMs) {
+      const ms = Number(tsMs || 0);
+      if (!ms || ms <= 0) return "—";
+      const diff = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+      if (diff < 15) return "just now";
+      if (diff < 60) return `${diff}s ago`;
+      if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+      if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+      return `${Math.floor(diff / 86400)}d ago`;
+    }
+    function normEdition(rawEd, rawLoader, nameFallback) {
+      const e = String(rawEd || "").toLowerCase().trim();
+      const l = String(rawLoader || "").toLowerCase().trim();
+      if (e === "bedrock" || l === "bedrock") return "bedrock";
+      if (e === "both") return "both";
+      if (e === "java") return "java";
+      if (String(nameFallback || "").startsWith(".")) return "bedrock";
+      return "java";
+    }
+    function edPillHtml(ed) {
+      if (ed === "bedrock") return `<span class="pill st-edition-bedrock" style="font-size:10px;padding:1px 6px;">Bedrock</span>`;
+      if (ed === "both") return `<span class="pill st-edition-both" style="font-size:10px;padding:1px 6px;">Java + Bedrock</span>`;
+      return `<span class="pill st-edition-java" style="font-size:10px;padding:1px 6px;">Java</span>`;
+    }
 
     function drawSpark(svgId, values, color, floorMax) {
       const svg = document.getElementById(svgId);
@@ -615,14 +662,33 @@
       const worlds = Array.isArray(data.worlds) ? data.worlds : [];
 
       // Default selection: URL param if valid, else first live world with players, else first live, else primary
+      const worldOnlineCount = (w) => Math.max(Number(w.online_players || 0), Array.isArray(w.players) ? w.players.length : 0);
       if (!selectedWorldId || !worlds.some((w) => w.id === selectedWorldId)) {
-        const pick = worlds.find((w) => w.online_players > 0)
+        const pick = worlds.find((w) => worldOnlineCount(w) > 0)
           || worlds.find((w) => w.status === "live")
           || worlds[0];
         selectedWorldId = pick ? pick.id : "";
       }
       const topAdmin = document.getElementById("topAdminLink");
       if (topAdmin) topAdmin.href = selectedWorldId ? `/admin?world=${encodeURIComponent(selectedWorldId)}` : "/admin";
+
+      const fleetPlayers = Array.isArray(data.fleet_players) ? data.fleet_players : [];
+      const fleetRecent = Array.isArray(data.fleet_recent_joins) ? data.fleet_recent_joins : [];
+      const summedWorldPlayers = worlds.reduce((acc, w) => acc + worldOnlineCount(w), 0);
+      const totalOnlinePlayers = Math.max(
+        Number(data.fleet_online_players ?? 0),
+        Number(host.total_players ?? 0),
+        fleetPlayers.length,
+        summedWorldPlayers
+      );
+      const topFleetPill = document.getElementById("statsFleetOnlinePill");
+      const topFleetDot = document.getElementById("statsFleetOnlineDot");
+      const topFleetTxt = document.getElementById("statsFleetOnlineTxt");
+      if (topFleetPill && topFleetTxt) {
+        topFleetPill.className = "pill " + (totalOnlinePlayers > 0 ? "st-live" : "");
+        if (topFleetDot) topFleetDot.className = "pulse-dot" + (totalOnlinePlayers > 0 ? "" : " standby");
+        topFleetTxt.textContent = `${totalOnlinePlayers} online`;
+      }
 
       // 1. Host & Fleet KPIs
       document.getElementById("kpiMauvePss").textContent = fmtMb(host.total_mauve_pss_mb || 0);
@@ -647,7 +713,7 @@
       document.getElementById("kpiWorldsSub").textContent =
         `${host.sleeping_worlds ?? 0} sleeping (0 MB) · ${host.elastic_auto_cap ? "elastic cap" : "cap"} ${host.max_active_worlds ?? 4}${queueTag}${routeTag}`;
 
-      document.getElementById("kpiPlayers").textContent = String(host.total_players ?? 0);
+      document.getElementById("kpiPlayers").textContent = String(totalOnlinePlayers);
       document.getElementById("kpiPlayersSub").textContent =
         `${host.total_paired_tabs ?? 0} WASM tabs · ${host.total_donated_cores ?? 0} donated cores`;
 
@@ -668,6 +734,55 @@
       const storeTag = host.portal_store === "sqlite-wal" ? "SQLite WAL" : "JSON";
       const quotaTag = Number(host.child_disk_quota_mb || 0) > 0 ? ` · ${host.child_disk_quota_mb} MB/world cap` : "";
       document.getElementById("kpiDiskSub").textContent = `Across ${host.total_worlds ?? 0} world(s) · ${storeTag}${quotaTag}`;
+
+      // 1b. Fleet Connected Players & Recent Joins Card
+      const fpCard = document.getElementById("fleetPresenceCard");
+      if (fpCard) {
+        const showPresence = totalOnlinePlayers > 0 || fleetPlayers.length > 0 || fleetRecent.length > 0;
+        fpCard.classList.toggle("hidden", !showPresence);
+        if (showPresence) {
+          const fpCnt = document.getElementById("fleetPresenceCountPill");
+          if (fpCnt) {
+            fpCnt.textContent = `${totalOnlinePlayers} online`;
+            fpCnt.className = "pill " + (totalOnlinePlayers > 0 ? "st-live" : "");
+          }
+          const fpWrap = document.getElementById("statsFleetPlayersWrap");
+          if (fpWrap) {
+            fpWrap.innerHTML = !fleetPlayers.length
+              ? `<div class="empty" style="padding:6px 2px;">${totalOnlinePlayers > 0 ? `${totalOnlinePlayers} player(s) online across worlds.` : "No players online right now."}</div>`
+              : `<div class="table-wrap"><table><thead><tr><th>Player</th><th>World</th><th>Status</th><th></th></tr></thead><tbody>`
+                + fleetPlayers.map((p) => {
+                  const ed = normEdition(p.clientEdition || p.client_edition || p.edition, p.loader, p.name);
+                  const inPg = Boolean(p.in_playground ?? p.inPlayground ?? (String(p.status || "").toLowerCase() === "playground"));
+                  const wid = p.worldId || p.world_id || "world";
+                  const wName = p.worldName || p.world_name || wid;
+                  return `<tr>
+                    <td><div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;"><strong>${esc(p.name)}</strong>${edPillHtml(ed)}</div></td>
+                    <td class="mono" style="font-size:11px;">${esc(wName)}</td>
+                    <td><span class="pill ${inPg ? "st-warn" : "st-live"}" style="font-size:10px;padding:1px 6px;">${inPg ? "Playground" : "In World"}</span></td>
+                    <td style="text-align:right;"><a class="mc-btn-secondary btn-sm" href="/admin?world=${encodeURIComponent(wid)}">Admin</a></td>
+                  </tr>`;
+                }).join("") + `</tbody></table></div>`;
+          }
+          const rjWrap = document.getElementById("statsFleetRecentWrap");
+          if (rjWrap) {
+            rjWrap.innerHTML = !fleetRecent.length
+              ? `<div class="empty" style="padding:6px 2px;">No recent joins recorded yet.</div>`
+              : `<div class="table-wrap"><table><thead><tr><th>Player</th><th>World</th><th>Joined</th></tr></thead><tbody>`
+                + fleetRecent.slice(0, 10).map((j) => {
+                  const ed = normEdition(j.clientEdition || j.client_edition || j.edition, j.loader, j.name);
+                  const wid = j.worldId || j.world_id || "world";
+                  const wName = j.worldName || j.world_name || wid;
+                  const ts = Number(j.joinedAtMs || j.joined_at_ms || j.timestamp || j.ts || 0);
+                  return `<tr>
+                    <td><div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;"><strong>${esc(j.name)}</strong>${edPillHtml(ed)}${j.online ? `<span class="pill st-live" style="font-size:10px;padding:1px 5px;">Online</span>` : ""}</div></td>
+                    <td class="mono" style="font-size:11px;">${esc(wName)}</td>
+                    <td class="mono muted" style="font-size:11px;" title="${ts ? esc(new Date(ts).toLocaleString()) : ""}">${esc(fmtTimeAgo(ts))}</td>
+                  </tr>`;
+                }).join("") + `</tbody></table></div>`;
+          }
+        }
+      }
 
       // 2. Filtered Worlds Table
       const q = (document.getElementById("worldSearchInput").value || "").trim().toLowerCase();
@@ -709,26 +824,30 @@
           const playerChips = players.slice(0, 4).map((p) => `<span class="player-chip">${esc(p.name)}</span>`).join("")
             + (players.length > 4 ? `<span class="muted" style="font-size:11px;">+${players.length - 4}</span>` : "");
           const adminHref = w.is_primary ? "/admin" : `/admin?world=${encodeURIComponent(w.id)}`;
-          const mcVer = w.mc_version || "26.3";
+          const wEd = normEdition(w.edition, w.loader, "");
+          const isBedrockWorld = wEd === "bedrock";
+          const mcVer = w.mc_version || (isBedrockWorld ? "stable" : "26.3");
+          const wOnline = worldOnlineCount(w);
           return `
             <tr class="world-row ${isSel ? "selected" : ""}" tabindex="0" aria-selected="${isSel}" data-world-id="${esc(w.id)}">
               <td>
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                   <strong>${esc(w.display_name || w.id)}</strong>
-                  <span class="pill mono" style="font-size:10px;padding:1px 6px;">MC ${esc(mcVer)}</span>
+                  ${edPillHtml(wEd)}
+                  <span class="pill mono" style="font-size:10px;padding:1px 6px;">${isBedrockWorld ? `BDS ${esc(mcVer)}` : `MC ${esc(mcVer)}`}</span>
                   ${w.is_primary ? `<span class="pill st-info" style="font-size:10px;padding:1px 6px;">PRIMARY</span>` : `<span class="pill" style="font-size:10px;padding:1px 6px;">${w.public_listed ? "PUBLIC" : "PRIVATE"}</span>`}
                 </div>
                 <div class="muted mono" style="font-size:11px;margin-top:2px;">${esc(w.join_ip || `:${w.port}`)} &middot; ${esc(w.gamemode || "survival")}</div>
               </td>
               <td><span class="pill ${stCls}">${stLbl}</span></td>
               <td>
-                <div class="mono" style="font-weight:700;">${players.length} / ${w.max_players || 20}</div>
-                <div style="margin-top:2px;">${playerChips || `<span class="muted" style="font-size:11px;">Empty</span>`}</div>
+                <div class="mono" style="font-weight:700;">${wOnline} / ${w.max_players || 20}</div>
+                <div style="margin-top:2px;">${playerChips || (wOnline > 0 ? `<span class="pill st-live" style="font-size:10px;padding:1px 6px;">${wOnline} active</span>` : `<span class="muted" style="font-size:11px;">Empty</span>`)}</div>
               </td>
               <td style="min-width:190px;">
                 <div class="mono" style="font-size:12px;">
                   <strong>${isLive ? fmtMb(pss) : "0 MB"}</strong>
-                  <span class="muted"> · Heap ${heapU}/${heapBudget}M${isLive && heapSoft > 0 && heapSoft < heapM ? ` (max ${heapM}M)` : ""}</span>
+                  <span class="muted">${isBedrockWorld && heapBudget === 0 ? " · Native BDS" : ` · Heap ${heapU}/${heapBudget}M${isLive && heapSoft > 0 && heapSoft < heapM ? ` (max ${heapM}M)` : ""}`}</span>
                 </div>
                 <div class="bar-track" style="margin-top:4px;max-width:190px;"><div class="bar-fill ${barCls}" style="width:${isLive ? heapPct : 0}%;"></div></div>
               </td>
@@ -771,8 +890,9 @@
       const [stLbl, stCls] = statusBadgeInfo(sel.status);
 
       document.getElementById("detTitle").textContent = sel.display_name || sel.id;
+      const selEd = normEdition(sel.edition, sel.loader, "");
       const verPill = document.getElementById("detVersionPill");
-      if (verPill) verPill.textContent = `MC ${sel.mc_version || "26.3"}`;
+      if (verPill) verPill.textContent = selEd === "bedrock" ? `BDS ${sel.mc_version || "stable"}` : `MC ${sel.mc_version || "26.3"}`;
       const stPill = document.getElementById("detStatusPill");
       stPill.textContent = stLbl;
       stPill.className = "pill " + stCls;
@@ -853,26 +973,25 @@
       const players = Array.isArray(sel.players) ? sel.players : [];
       const tabs = Array.isArray(sel.tabs) ? sel.tabs : [];
       const hasTrustedSidecar = tabs.some((t) => t.trusted);
-      document.getElementById("detPlayerCount").textContent = String(players.length);
+      document.getElementById("detPlayerCount").textContent = String(Math.max(players.length, Number(sel.online_players || 0)));
       const canKick = hasPerm("players");
       const dimLabel = (d) => d === 1 ? "Nether" : (d === 2 ? "End" : "Overworld");
       document.getElementById("detPlayersWrap").innerHTML = !players.length
         ? `<div class="empty">No players currently online in this world.</div>`
         : `<div style="overflow-x:auto;"><table>
-            <thead><tr><th>Player</th><th>Location</th><th>Tab Status</th><th>Chunks</th><th style="text-align:right;">Action</th></tr></thead>
+            <thead><tr><th>Player</th><th>Location</th><th>Status</th><th>Chunks</th><th style="text-align:right;">Action</th></tr></thead>
             <tbody>${players.map((p) => {
-              const pos = Array.isArray(p.pos) ? `${p.pos[0]}, ${p.pos[1]}, ${p.pos[2]}` : "—";
-              const stPillHtml = p.in_playground
-                ? `<span class="pill st-warn">Playground</span>`
-                : (p.paired
-                    ? `<span class="pill st-live">Paired</span>`
-                    : (hasTrustedSidecar
-                        ? `<span class="pill st-info">Sidecar</span>`
-                        : `<span class="pill st-danger">Unpaired</span>`));
+              const pEd = normEdition(p.clientEdition || p.client_edition || p.edition, p.loader, p.name);
+              const pos = Array.isArray(p.pos) ? `${p.pos[0]}, ${p.pos[1]}, ${p.pos[2]}` : (typeof p.x === "number" && typeof p.z === "number" ? `${Math.round(p.x)}, ${Math.round(p.y ?? 64)}, ${Math.round(p.z)}` : "—");
+              const inPg = Boolean(p.in_playground ?? p.inPlayground ?? (String(p.status || "").toLowerCase() === "playground"));
+              const locPill = inPg ? `<span class="pill st-warn">Playground</span>` : `<span class="pill st-live">In World</span>`;
+              const wrkPill = p.paired
+                ? `<span class="pill st-info" style="margin-left:3px;">Paired</span>`
+                : (hasTrustedSidecar ? `<span class="pill st-info" style="margin-left:3px;">Sidecar</span>` : `<span class="pill st-danger" style="margin-left:3px;">Unpaired</span>`);
               return `<tr>
-                <td><strong>${esc(p.name)}</strong><div class="muted mono" style="font-size:10.5px;">${esc(p.gamemode || "survival")}${p.flying ? " · flying" : ""}</div></td>
+                <td><div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;"><strong>${esc(p.name)}</strong>${edPillHtml(pEd)}</div><div class="muted mono" style="font-size:10.5px;">${esc(p.gamemode || "survival")}${p.flying ? " · flying" : ""}</div></td>
                 <td class="mono" style="font-size:11.5px;">${esc(pos)}<div class="muted">${dimLabel(p.dim)}</div></td>
-                <td>${stPillHtml}${p.pair_code ? `<div class="muted mono" style="font-size:10.5px;margin-top:2px;">${esc(p.pair_code)}</div>` : ""}</td>
+                <td>${locPill}${wrkPill}${p.pair_code ? `<div class="muted mono" style="font-size:10.5px;margin-top:2px;">${esc(p.pair_code)}</div>` : ""}</td>
                 <td class="mono">${Number(p.uploads || 0).toLocaleString()}</td>
                 <td style="text-align:right;">${canKick ? `<button type="button" class="danger btn-sm" data-kick-player="${esc(p.name)}" data-world-id="${esc(sel.id)}" data-is-primary="${Boolean(sel.is_primary)}">Kick</button>` : "—"}</td>
               </tr>`;
@@ -1128,7 +1247,7 @@
       showMsg("");
       if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
       const me = await api("GET", "/api/auth/me");
-      ["loginCard", "statsDash", "logoutBtn", "whoamiBadge", "pausePollBtn", "livePill"].forEach((id) => {
+      ["loginCard", "statsDash", "logoutBtn", "whoamiBadge", "pausePollBtn", "livePill", "statsFleetOnlinePill"].forEach((id) => {
         document.getElementById(id).classList.add("hidden");
       });
       if (!me.initialized) {
@@ -1146,7 +1265,7 @@
       currentRole = me.role || "";
       userPerms = new Set(me.permissions || []);
       document.getElementById("whoamiBadge").textContent = `${currentUser} (${currentRole})`;
-      ["statsDash", "logoutBtn", "whoamiBadge", "pausePollBtn", "livePill"].forEach((id) => {
+      ["statsDash", "logoutBtn", "whoamiBadge", "pausePollBtn", "livePill", "statsFleetOnlinePill"].forEach((id) => {
         document.getElementById(id).classList.remove("hidden");
       });
       setLivePillState(pollPaused ? "paused" : "live", pollPaused ? "Paused" : "Live");

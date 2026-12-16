@@ -158,11 +158,32 @@
     .admin-world-bar select {
       width: auto;
       min-width: 175px;
-      max-width: 260px;
+      max-width: 280px;
       padding: 4px 8px;
       font-size: 12px;
       font-weight: 600;
     }
+    .fleet-popover-wrap { position: relative; display: inline-flex; align-items: center; }
+    .fleet-pill {
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      font-family: var(--mono); font-size: 11.5px; font-weight: 700;
+      padding: 4px 10px; border-radius: 999px;
+      border: 1px solid var(--border-strong); background: var(--surface); color: var(--muted);
+    }
+    .fleet-pill:hover { border-color: var(--accent); color: var(--fg); }
+    .fleet-pill.st-live { color: var(--green); border-color: var(--green-border); background: var(--green-soft); }
+    .fleet-popover {
+      position: absolute; right: 0; top: calc(100% + 7px); width: min(380px, calc(100vw - 24px));
+      z-index: 95; background: var(--surface); border: 1.5px solid var(--border-strong);
+      border-radius: 10px; box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42); padding: 12px;
+      max-height: 70vh; overflow-y: auto;
+    }
+    .fleet-pop-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 0; border-top: 1px solid var(--border); font-size: 12px;
+    }
+    .fleet-pop-row:first-child { border-top: 0; }
+    .fleet-live-banner { border-left: 3px solid var(--green) !important; }
     @media (max-width: 640px) { .admin-subnav-inner { padding: 0 14px; } }
   </style>
 </head>
@@ -184,6 +205,13 @@
 
       <div class="topbar-right">
         <span id="liveStatePill" class="pill hidden"><span id="statusDot" class="pulse-dot standby"></span><span id="liveStateText">Standby</span></span>
+        <span id="fleetPopoverWrap" class="fleet-popover-wrap hidden">
+          <button type="button" id="fleetOnlineBtn" class="fleet-pill" aria-expanded="false" title="Connected players across all worlds">
+            <span id="fleetOnlineDot" class="pulse-dot standby"></span>
+            <span id="fleetOnlineText">0 online</span>
+          </button>
+          <div id="fleetPopover" class="fleet-popover hidden" role="dialog" aria-label="Connected players across all worlds"></div>
+        </span>
         <span id="idleStopPill" class="pill st-warn hidden">Auto-Stop: —</span>
         <span id="clockUptimePill" class="pill hidden">—</span>
         <span id="whoamiBadge" class="pill st-info hidden"></span>
@@ -201,7 +229,7 @@
         <button type="button" class="nav-tab active" data-tab="overview">Overview</button>
         <button type="button" class="nav-tab" data-tab="console" data-need-any="console,logs">Console</button>
         <button type="button" class="nav-tab" data-tab="options" data-need-any="options,rules">Options</button>
-        <button type="button" class="nav-tab" data-tab="players" data-need-any="players">Players</button>
+        <button type="button" class="nav-tab" data-tab="players" data-need-any="players">Players <span id="playersOnlineNavBadge" class="pill st-live hidden" style="margin-left:4px;padding:1px 6px;font-size:10.5px;">0</span></button>
         <button type="button" class="nav-tab" data-tab="worlds" data-need-any="worlds">Worlds</button>
         <button type="button" class="nav-tab" data-tab="plugins" data-need-any="plugins" id="navTabPlugins">Cross-Play</button>
         <button type="button" class="nav-tab" data-tab="files" data-need-any="files">Files</button>
@@ -292,6 +320,18 @@
         <!-- TAB 1: OVERVIEW, POWER, CONNECT, KPIs & 2D RADAR                -->
         <!-- =============================================================== -->
         <section class="wb-panel" id="panel-overview">
+          <div id="fleetOverviewAlertCard" class="card fleet-live-banner hidden" style="padding:11px 14px;margin-bottom:12px;">
+            <div class="row" style="margin-bottom:8px;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="pulse-dot"></span>
+                <strong style="font-size:13px;">Connected Across All Worlds</strong>
+                <span id="fleetOverviewCountPill" class="pill st-live">0 online</span>
+              </div>
+              <button type="button" id="fleetOverviewOpenPlayersBtn" class="secondary btn-sm" data-open-players-live="1">Players &amp; Joins</button>
+            </div>
+            <div id="fleetOverviewPlayersWrap"></div>
+          </div>
+
           <div class="card" id="connectBanner">
             <div class="row" style="margin-bottom:12px;">
               <div>
@@ -470,9 +510,25 @@
           <!-- Connected Players Table -->
           <div class="card">
             <div class="row">
-              <h3 style="margin:0;">Online Players</h3>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h3 style="margin:0;">Online Players</h3>
+                <span id="overviewPlayersCountPill" class="pill">0</span>
+              </div>
+              <button type="button" class="secondary btn-sm" data-open-players-live="1">All Worlds</button>
             </div>
             <div id="overviewPlayersWrap"></div>
+          </div>
+
+          <!-- Recent Joins Across All Worlds -->
+          <div id="overviewRecentJoinsCard" class="card hidden">
+            <div class="row" style="margin-bottom:6px;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h3 style="margin:0;">Recent Joins</h3>
+                <span id="overviewRecentJoinsCount" class="pill">0</span>
+              </div>
+              <button type="button" class="secondary btn-sm" data-open-players-live="1">View All</button>
+            </div>
+            <div id="overviewRecentJoinsWrap"></div>
           </div>
         </section>
 
@@ -739,13 +795,37 @@
           </div>
 
           <div class="sub-tabs">
-            <button type="button" class="sub-tab active" data-subtab="pl-allow">Allowlist</button>
+            <button type="button" class="sub-tab active" data-subtab="pl-live">Live &amp; Recent <span id="playersSubLiveBadge" class="pill st-live hidden" style="margin-left:4px;padding:1px 5px;font-size:10px;">0</span></button>
+            <button type="button" class="sub-tab" data-subtab="pl-allow">Allowlist</button>
             <button type="button" class="sub-tab" data-subtab="pl-ops">Operators (OPs)</button>
             <button type="button" class="sub-tab" data-subtab="pl-bans">Banned Players</button>
             <button type="button" class="sub-tab" data-subtab="pl-ipbans">Banned IPs</button>
           </div>
 
-          <div id="sub-pl-allow" class="card">
+          <div id="sub-pl-live">
+            <div class="card">
+              <div class="row" style="margin-bottom:8px;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <h2 style="margin:0;">Connected Across All Worlds</h2>
+                  <span id="playersLiveCountPill" class="pill">0 online</span>
+                </div>
+                <button type="button" id="refreshFleetPlayersBtn" class="secondary btn-sm">Refresh</button>
+              </div>
+              <div id="playersLiveFleetWrap"></div>
+            </div>
+
+            <div class="card">
+              <div class="row" style="margin-bottom:8px;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <h2 style="margin:0;">Recent Joins</h2>
+                  <span id="playersRecentCountPill" class="pill">0</span>
+                </div>
+              </div>
+              <div id="playersRecentJoinsWrap"></div>
+            </div>
+          </div>
+
+          <div id="sub-pl-allow" class="card hidden">
             <h2>World Allowlist</h2>
             <div class="row-end">
               <div class="grow"><label for="allowName">Minecraft Username</label><input id="allowName" type="text" placeholder="Steve" /></div>
@@ -1189,6 +1269,9 @@
     let primaryWorldName = "world";
     let selectedAdminWorld = new URLSearchParams(window.location.search).get("world") || "";
     let fleetWorlds = [];
+    let fleetOnlineCount = 0;
+    let fleetPlayers = [];
+    let fleetRecentJoins = [];
     let fleetPollTimer = null;
     let activeWorld = "world";
     let currentMcVersion = "26.3";
@@ -1335,6 +1418,300 @@
       const s = Math.max(0, Number(secs || 0) | 0);
       const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
       return h > 0 ? `${h}h ${m}m` : (m > 0 ? `${m}m ${r}s` : `${r}s`);
+    }
+    function fmtTimeAgo(tsMs) {
+      const ms = Number(tsMs || 0);
+      if (!ms || ms <= 0) return "—";
+      const diff = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+      if (diff < 15) return "just now";
+      if (diff < 60) return `${diff}s ago`;
+      if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+      if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+      return `${Math.floor(diff / 86400)}d ago`;
+    }
+    function normalizePlayerEdition(rawEd, rawLoader, playerName, fallbackEd) {
+      const ed = String(rawEd || "").toLowerCase().trim();
+      const ldr = String(rawLoader || "").toLowerCase().trim();
+      if (ed === "bedrock" || ldr === "bedrock") return "bedrock";
+      if (ed === "java") return "java";
+      if (String(playerName || "").startsWith(".")) return "bedrock";
+      if (fallbackEd === "bedrock") return "bedrock";
+      return "java";
+    }
+    function editionBadgeHtml(ed) {
+      if (ed === "bedrock") return `<span class="pill st-edition-bedrock" style="font-size:10px;padding:1px 6px;">Bedrock</span>`;
+      if (ed === "both") return `<span class="pill st-edition-both" style="font-size:10px;padding:1px 6px;">Java + Bedrock</span>`;
+      return `<span class="pill st-edition-java" style="font-size:10px;padding:1px 6px;">Java</span>`;
+    }
+    function dimShortName(dim) {
+      const d = Number(dim ?? 0);
+      if (d === 1 || String(dim).toLowerCase().includes("nether")) return "Nether";
+      if (d === 2 || String(dim).toLowerCase().includes("end")) return "End";
+      return "Overworld";
+    }
+    function normalizeFleetPlayer(p, fallbackWorld) {
+      if (!p || typeof p !== "object") return null;
+      const name = String(p.name || p.player || "").trim();
+      if (!name) return null;
+      const worldId = String(p.worldId || p.world_id || fallbackWorld?.id || selectedAdminWorld || primaryWorldName);
+      const wMeta = fleetWorlds.find((w) => w.id === worldId) || fallbackWorld || null;
+      const worldName = String(p.worldName || p.world_name || wMeta?.display_name || worldId);
+      const fallbackEd = wMeta ? (wMeta.edition || (wMeta.loader === "bedrock" ? "bedrock" : "java")) : currentAdminEdition;
+      const edition = normalizePlayerEdition(p.clientEdition || p.client_edition || p.edition || (p.bedrock ? "bedrock" : ""), p.loader, name, fallbackEd);
+      const inPlayground = Boolean(p.in_playground ?? p.inPlayground ?? (String(p.status || "").toLowerCase() === "playground"));
+      const pos = Array.isArray(p.pos) && p.pos.length >= 3
+        ? [Math.round(Number(p.pos[0]) || 0), Math.round(Number(p.pos[1]) || 0), Math.round(Number(p.pos[2]) || 0)]
+        : (typeof p.x === "number" && typeof p.z === "number"
+          ? [Math.round(p.x), Math.round(Number(p.y ?? 64)), Math.round(p.z)]
+          : null);
+      const chunk = Array.isArray(p.chunk) && p.chunk.length >= 2
+        ? [Number(p.chunk[0]) | 0, Number(p.chunk[1]) | 0]
+        : (pos ? [pos[0] >> 4, pos[2] >> 4] : null);
+      return {
+        name,
+        uuid: String(p.uuid || ""),
+        worldId,
+        worldName,
+        edition,
+        inPlayground,
+        paired: Boolean(p.paired),
+        gamemode: String(p.gamemode || "survival"),
+        flying: Boolean(p.flying),
+        pos,
+        chunk,
+        dim: p.dim ?? 0,
+        pairCode: String(p.pair_code || p.pairCode || ""),
+        pairUrl: String(p.pair_url || p.pairUrl || ""),
+        connectedAtMs: Number(p.connectedAtMs || p.connected_at_ms || p.joinedAtMs || p.joined_at_ms || 0),
+      };
+    }
+    function normalizeRecentJoin(j) {
+      if (!j || typeof j !== "object") return null;
+      const name = String(j.name || j.player || "").trim();
+      if (!name) return null;
+      const worldId = String(j.worldId || j.world_id || primaryWorldName);
+      const wMeta = fleetWorlds.find((w) => w.id === worldId);
+      const worldName = String(j.worldName || j.world_name || wMeta?.display_name || worldId);
+      const edition = normalizePlayerEdition(j.clientEdition || j.client_edition || j.edition, j.loader, name, wMeta?.edition);
+      const ts = Number(j.joinedAtMs || j.joined_at_ms || j.timestamp || j.ts || j.ts_ms || j.connectedAtMs || j.connected_at_ms || 0);
+      const online = Boolean(j.online);
+      return { name, worldId, worldName, edition, ts, online };
+    }
+    function synthesizeFleetPlayersFromWorlds() {
+      const out = [];
+      const seen = new Set();
+      const pushOne = (row) => {
+        if (!row) return;
+        const k = `${row.worldId}:${row.name.toLowerCase()}`;
+        if (seen.has(k)) return;
+        seen.add(k);
+        out.push(row);
+      };
+      for (const w of fleetWorlds) {
+        const list = Array.isArray(w.players) ? w.players : (Array.isArray(w.online_player_list) ? w.online_player_list : []);
+        for (const p of list) pushOne(normalizeFleetPlayer(p, w));
+      }
+      if (lastTelemetry) {
+        const curList = Array.isArray(lastTelemetry.players) ? lastTelemetry.players : (Array.isArray(lastTelemetry.online_player_list) ? lastTelemetry.online_player_list : []);
+        const wMeta = fleetWorlds.find((w) => w.id === selectedAdminWorld) || { id: selectedAdminWorld, display_name: lastTelemetry.world?.name || selectedAdminWorld, edition: currentAdminEdition };
+        for (const p of curList) pushOne(normalizeFleetPlayer(p, wMeta));
+      }
+      return out;
+    }
+    function ingestFleetData(payload) {
+      if (!payload || typeof payload !== "object") return;
+      const rawPlayers = Array.isArray(payload.fleet_players) ? payload.fleet_players
+        : (Array.isArray(payload.fleetPlayers) ? payload.fleetPlayers : null);
+      if (rawPlayers) {
+        fleetPlayers = rawPlayers.map((p) => normalizeFleetPlayer(p, null)).filter(Boolean);
+      } else {
+        const synth = synthesizeFleetPlayersFromWorlds();
+        if (synth.length || !fleetPlayers.length) fleetPlayers = synth;
+      }
+      const rawJoins = Array.isArray(payload.fleet_recent_joins) ? payload.fleet_recent_joins
+        : (Array.isArray(payload.fleetRecentJoins) ? payload.fleetRecentJoins
+          : (Array.isArray(payload.recent_joins) ? payload.recent_joins : null));
+      if (rawJoins) {
+        fleetRecentJoins = rawJoins.map(normalizeRecentJoin).filter(Boolean).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+      }
+      const worldsSum = fleetWorlds.reduce((s, w) => s + Math.max(Number(w.online_players || 0), Array.isArray(w.players) ? w.players.length : 0), 0);
+      const explicitCnt = payload.fleet_online_players ?? payload.fleetOnlinePlayers ?? payload.host?.total_players;
+      fleetOnlineCount = Math.max(
+        typeof explicitCnt === "number" ? explicitCnt : 0,
+        fleetPlayers.length,
+        worldsSum
+      );
+      renderFleetPresenceUi();
+    }
+    function renderFleetPresenceUi() {
+      const cnt = fleetOnlineCount;
+      const btn = document.getElementById("fleetOnlineBtn");
+      const dot = document.getElementById("fleetOnlineDot");
+      const txt = document.getElementById("fleetOnlineText");
+      if (btn && txt) {
+        btn.className = "fleet-pill" + (cnt > 0 ? " st-live" : "");
+        if (dot) dot.className = "pulse-dot" + (cnt > 0 ? "" : " standby");
+        txt.textContent = `${cnt} online`;
+      }
+      const navBadge = document.getElementById("playersOnlineNavBadge");
+      if (navBadge) {
+        navBadge.textContent = String(cnt);
+        navBadge.classList.toggle("hidden", cnt <= 0);
+      }
+      const subBadge = document.getElementById("playersSubLiveBadge");
+      if (subBadge) {
+        subBadge.textContent = String(cnt);
+        subBadge.classList.toggle("hidden", cnt <= 0);
+      }
+
+      // Topbar Popover
+      const pop = document.getElementById("fleetPopover");
+      if (pop) {
+        const liveHtml = fleetPlayers.length
+          ? fleetPlayers.map((p) => `
+              <div class="fleet-pop-row">
+                <div style="min-width:0;">
+                  <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                    <strong>${esc(p.name)}</strong>
+                    ${editionBadgeHtml(p.edition)}
+                    <span class="pill ${p.inPlayground ? "st-warn" : "st-live"}" style="font-size:10px;padding:1px 5px;">${p.inPlayground ? "Playground" : "In World"}</span>
+                  </div>
+                  <div class="muted mono" style="font-size:11px;margin-top:2px;">${esc(p.worldName)}${p.paired ? " · Paired" : ""}</div>
+                </div>
+                <button type="button" class="secondary btn-sm" data-inspect-world="${esc(p.worldId)}">Inspect</button>
+              </div>`).join("")
+          : `<div class="muted" style="font-size:12px;padding:6px 0;">${cnt > 0 ? `${cnt} player(s) active across worlds.` : "No players online right now."}</div>`;
+        const recentHtml = fleetRecentJoins.length
+          ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);">
+              <div class="muted" style="font-size:10.5px;font-weight:700;text-transform:uppercase;margin-bottom:4px;">Recent Joins</div>
+              ${fleetRecentJoins.slice(0, 5).map((j) => `
+                <div class="fleet-pop-row" style="padding:4px 0;">
+                  <div style="min-width:0;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                    <strong>${esc(j.name)}</strong>
+                    ${editionBadgeHtml(j.edition)}
+                    <span class="muted mono" style="font-size:11px;">${esc(j.worldName)}</span>
+                  </div>
+                  <span class="muted mono" style="font-size:10.5px;white-space:nowrap;" title="${j.ts ? esc(new Date(j.ts).toLocaleString()) : ""}">${esc(fmtTimeAgo(j.ts))}</span>
+                </div>`).join("")}
+            </div>`
+          : "";
+        pop.innerHTML = `
+          <div class="row" style="margin-bottom:6px;">
+            <strong style="font-size:12.5px;">Fleet Online (${cnt})</strong>
+            <button type="button" class="secondary btn-sm" data-open-players-live="1">Players Tab</button>
+          </div>
+          ${liveHtml}
+          ${recentHtml}`;
+      }
+
+      // Overview Alert Card — show immediately above the fold when ANY OTHER world has live players!
+      const otherPlayers = fleetPlayers.filter((p) => p.worldId !== selectedAdminWorld);
+      const ovAlert = document.getElementById("fleetOverviewAlertCard");
+      const ovCnt = document.getElementById("fleetOverviewCountPill");
+      const ovWrap = document.getElementById("fleetOverviewPlayersWrap");
+      if (ovAlert && ovWrap) {
+        const showBanner = otherPlayers.length > 0 || (cnt > 0 && !(lastTelemetry?.players?.length));
+        ovAlert.classList.toggle("hidden", !showBanner);
+        if (ovCnt) ovCnt.textContent = `${cnt} online`;
+        if (showBanner) {
+          const rows = fleetPlayers.length ? fleetPlayers : [];
+          ovWrap.innerHTML = rows.length
+            ? `<div class="table-wrap"><table><thead><tr><th>Player</th><th>World</th><th>Status</th><th>Coords</th><th></th></tr></thead><tbody>`
+              + rows.map((p) => `<tr>
+                  <td><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><strong>${esc(p.name)}</strong>${editionBadgeHtml(p.edition)}</div></td>
+                  <td class="mono" style="font-size:11.5px;">${esc(p.worldName)}${p.worldId === selectedAdminWorld ? ` <span class="muted">(viewing)</span>` : ""}</td>
+                  <td>
+                    <span class="pill ${p.inPlayground ? "st-warn" : "st-live"}">${p.inPlayground ? "PLAYGROUND" : "IN WORLD"}</span>
+                    <span class="pill ${p.paired ? "st-info" : ""}" style="margin-left:3px;">${p.paired ? "PAIRED" : "UNPAIRED"}</span>
+                  </td>
+                  <td class="mono" style="font-size:11.5px;">${p.pos ? `${p.pos[0]}, ${p.pos[1]}, ${p.pos[2]}` : "—"} <span class="muted">${esc(dimShortName(p.dim))}</span></td>
+                  <td style="text-align:right;white-space:nowrap;">
+                    ${p.worldId !== selectedAdminWorld ? `<button type="button" class="primary btn-sm" data-inspect-world="${esc(p.worldId)}">Inspect</button>` : `<span class="muted" style="font-size:11px;">Viewing</span>`}
+                  </td>
+                </tr>`).join("") + `</tbody></table></div>`
+            : `<div class="muted" style="font-size:12px;">${cnt} player(s) online across child worlds. Select a world in the switcher above.</div>`;
+        }
+      }
+
+      // Overview Recent Joins Card (compact, last 8)
+      const ovRjCard = document.getElementById("overviewRecentJoinsCard");
+      const ovRjCnt = document.getElementById("overviewRecentJoinsCount");
+      const ovRjWrap = document.getElementById("overviewRecentJoinsWrap");
+      if (ovRjCard && ovRjWrap) {
+        ovRjCard.classList.toggle("hidden", !fleetRecentJoins.length);
+        if (ovRjCnt) ovRjCnt.textContent = String(fleetRecentJoins.length);
+        if (fleetRecentJoins.length) {
+          ovRjWrap.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Player</th><th>World</th><th>Joined</th><th></th></tr></thead><tbody>`
+            + fleetRecentJoins.slice(0, 8).map((j) => `<tr>
+                <td><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><strong>${esc(j.name)}</strong>${editionBadgeHtml(j.edition)}${j.online ? `<span class="pill st-live" style="font-size:10px;padding:1px 5px;">Online</span>` : ""}</div></td>
+                <td class="mono" style="font-size:11.5px;">${esc(j.worldName)}</td>
+                <td class="mono muted" style="font-size:11.5px;" title="${j.ts ? esc(new Date(j.ts).toLocaleString()) : ""}">${esc(fmtTimeAgo(j.ts))}</td>
+                <td style="text-align:right;"><button type="button" class="secondary btn-sm" data-inspect-world="${esc(j.worldId)}">Inspect</button></td>
+              </tr>`).join("") + `</tbody></table></div>`;
+        }
+      }
+
+      // Players Tab — Live & Recent Sub-Tab
+      const plLivePill = document.getElementById("playersLiveCountPill");
+      if (plLivePill) {
+        plLivePill.textContent = `${cnt} online`;
+        plLivePill.className = "pill" + (cnt > 0 ? " st-live" : "");
+      }
+      const plLiveWrap = document.getElementById("playersLiveFleetWrap");
+      const canKick = hasPerm("players");
+      if (plLiveWrap) {
+        plLiveWrap.innerHTML = !fleetPlayers.length
+          ? `<div class="empty">No players currently online across any world.</div>`
+          : `<div class="table-wrap"><table><thead><tr><th>Player</th><th>World</th><th>Status</th><th>Coords</th><th>Actions</th></tr></thead><tbody>`
+            + fleetPlayers.map((p) => `<tr>
+                <td><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><strong>${esc(p.name)}</strong>${editionBadgeHtml(p.edition)}</div></td>
+                <td class="mono" style="font-size:11.5px;">${esc(p.worldName)}</td>
+                <td>
+                  <span class="pill ${p.inPlayground ? "st-warn" : "st-live"}">${p.inPlayground ? "PLAYGROUND" : "IN WORLD"}</span>
+                  <span class="pill ${p.paired ? "st-info" : ""}" style="margin-left:3px;">${p.paired ? "PAIRED" : "UNPAIRED"}</span>
+                </td>
+                <td class="mono" style="font-size:11.5px;">${p.pos ? `${p.pos[0]}, ${p.pos[1]}, ${p.pos[2]}` : "—"} <span class="muted">${esc(dimShortName(p.dim))}</span></td>
+                <td style="display:flex;gap:5px;flex-wrap:wrap;">
+                  <button type="button" class="secondary btn-sm" data-inspect-world="${esc(p.worldId)}">Inspect</button>
+                  ${canKick ? `<button type="button" class="danger btn-sm" data-fleet-kick="${esc(p.name)}" data-world-id="${esc(p.worldId)}">Kick</button>` : ""}
+                </td>
+              </tr>`).join("") + `</tbody></table></div>`;
+      }
+      const plRjPill = document.getElementById("playersRecentCountPill");
+      if (plRjPill) plRjPill.textContent = String(fleetRecentJoins.length);
+      const plRjWrap = document.getElementById("playersRecentJoinsWrap");
+      if (plRjWrap) {
+        plRjWrap.innerHTML = !fleetRecentJoins.length
+          ? `<div class="empty">No recent player joins recorded yet.</div>`
+          : `<div class="table-wrap"><table><thead><tr><th>Player</th><th>World</th><th>Joined</th><th></th></tr></thead><tbody>`
+            + fleetRecentJoins.slice(0, 50).map((j) => `<tr>
+                <td><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><strong>${esc(j.name)}</strong>${editionBadgeHtml(j.edition)}${j.online ? `<span class="pill st-live" style="font-size:10px;padding:1px 5px;">Online</span>` : ""}</div></td>
+                <td class="mono" style="font-size:11.5px;">${esc(j.worldName)}</td>
+                <td class="mono muted" style="font-size:11.5px;" title="${j.ts ? esc(new Date(j.ts).toLocaleString()) : ""}">${esc(fmtTimeAgo(j.ts))}</td>
+                <td style="text-align:right;"><button type="button" class="secondary btn-sm" data-inspect-world="${esc(j.worldId)}">Inspect</button></td>
+              </tr>`).join("") + `</tbody></table></div>`;
+      }
+    }
+    async function loadFleetPlayers() {
+      try {
+        const res = await fetch("/api/admin/players", { credentials: "same-origin" });
+        if (res.ok) {
+          const d = await res.json();
+          if (d && d.ok !== false) ingestFleetData(d);
+        }
+      } catch (_) {}
+    }
+    function openPlayersLiveTab() {
+      const pop = document.getElementById("fleetPopover");
+      const btn = document.getElementById("fleetOnlineBtn");
+      if (pop) pop.classList.add("hidden");
+      if (btn) btn.setAttribute("aria-expanded", "false");
+      const navBtn = document.querySelector("#workbenchNav .nav-tab[data-tab='players']");
+      if (navBtn && !navBtn.classList.contains("hidden")) {
+        navBtn.click();
+        const subBtn = document.querySelector("#panel-players .sub-tab[data-subtab='pl-live']");
+        if (subBtn) subBtn.click();
+      }
     }
 
     let allowedWorlds = [];
@@ -1935,6 +2312,8 @@
       }
       if (typeof t.bedrock_offload_enabled === "boolean") {
         currentBedrockOffload = t.bedrock_offload_enabled;
+      } else if (typeof t.bedrock_offload === "boolean") {
+        currentBedrockOffload = t.bedrock_offload;
       }
       const telLoader = t.loader || t.world?.loader || (t.edition === "bedrock" ? "bedrock" : "paper");
       const telEdition = t.edition || t.world?.edition || (telLoader === "bedrock" ? "bedrock" : (net.bedrock_installed ? "both" : "java"));
@@ -2044,21 +2423,29 @@
 
       // 6 KPI Cards
       const srv = t.server || {}, comp = t.compute || {}, aud = t.audit || {}, stor = t.storage || {};
-      document.getElementById("kpiTps").textContent = ready ? `${srv.tps} TPS` : "Standby";
-      document.getElementById("kpiMspt").textContent = ready ? `MSPT: ${srv.mspt} / 50ms` : "Zero-tick standby";
+      const tpsVal = srv.tps ?? (isNativeBedrock && ready ? 20.0 : 0);
+      const msptVal = srv.mspt ?? 0;
+      document.getElementById("kpiTps").textContent = ready ? `${tpsVal} TPS` : "Standby";
+      document.getElementById("kpiMspt").textContent = ready
+        ? (isNativeBedrock ? "Native BDS · Live" : `MSPT: ${msptVal} / 50ms`)
+        : "Zero-tick standby";
       drawSparkline("sparkMspt", srv.mspt_history || [], "#10b981", 50);
 
       document.getElementById("kpiMem").textContent = `${srv.pss_mb || srv.heap_used_mb || 0} MB`;
       const softTag = (srv.soft_max_heap_mb && srv.soft_max_heap_mb < srv.heap_max_mb)
         ? `${srv.soft_max_heap_mb}M elastic (max ${srv.heap_max_mb}M)`
-        : `${srv.heap_max_mb}M`;
-      document.getElementById("kpiMemSub").textContent = `Heap ${srv.heap_used_mb}/${softTag} · Old ${srv.old_gen_pct}% · Sim ${srv.resident_chunks} ch`;
+        : `${srv.heap_max_mb || 0}M`;
+      document.getElementById("kpiMemSub").textContent = (isNativeBedrock && !(srv.heap_max_mb > 0))
+        ? `Native BDS · Sim ${srv.resident_chunks ?? 0} ch`
+        : `Heap ${srv.heap_used_mb ?? 0}/${softTag} · Old ${srv.old_gen_pct ?? 0}% · Sim ${srv.resident_chunks ?? 0} ch`;
 
       document.getElementById("kpiOffload").textContent = `${comp.applied_chunks ?? 0} ch`;
       document.getElementById("kpiOffloadSub").textContent = `${comp.chunks_per_sec ?? 0}/s · Outer ${comp.passthrough_chunks ?? 0} · Hits ${comp.cache_hits ?? 0}`;
       drawSparkline("sparkCps", comp.chunks_per_sec_history || [], "#945f87", 10);
 
-      document.getElementById("kpiWorkers").textContent = `${nTabs} ${nTabs === 1 ? "tab" : "tabs"}`;
+      const tabs = Array.isArray(t.tabs) ? t.tabs : (Array.isArray(t.worker_tabs) ? t.worker_tabs : []);
+      const effTabs = Math.max(nTabs, tabs.length);
+      document.getElementById("kpiWorkers").textContent = `${effTabs} ${effTabs === 1 ? "tab" : "tabs"}`;
       document.getElementById("kpiWorkersSub").textContent = `${comp.donated_cores ?? 0} cores · ${comp.pending_chunks ?? 0} q · ${comp.avg_gen_ms ?? 0} ms`;
 
       document.getElementById("kpiAudit").textContent = t.test_mode ? "Test Mode" : (aud.enabled ? `${aud.passed ?? 0} OK` : "Off");
@@ -2067,45 +2454,62 @@
         : `${aud.cheats_confirmed ?? 0} cheats · ${aud.disputed ?? 0} disp · ${aud.unaudited_chunks ?? 0} unchk`;
 
       document.getElementById("kpiDisk").textContent = `${stor.total_mb ?? 0} MB`;
-      document.getElementById("kpiDiskSub").textContent = `${stor.region_files ?? 0}r/${stor.entity_files ?? 0}e .mca · ${comp.compression_ratio ?? 0}x · ${comp.mcpz_rx_kb ?? 0} KB`;
+      document.getElementById("kpiDiskSub").textContent = isNativeBedrock
+        ? `LevelDB · ${comp.compression_ratio ?? 0}x · ${comp.mcpz_rx_kb ?? 0} KB`
+        : `${stor.region_files ?? 0}r/${stor.entity_files ?? 0}e .mca · ${comp.compression_ratio ?? 0}x · ${comp.mcpz_rx_kb ?? 0} KB`;
 
       document.getElementById("simActivityPill").textContent = `${srv.loaded_entities ?? 0} entities`;
       document.getElementById("simBreakdownBar").textContent =
         `${srv.mobs_hostile ?? 0}H · ${srv.mobs_passive ?? 0}P · ${srv.mobs_villager ?? 0}V · ${srv.items ?? 0} items · ${srv.resident_chunks ?? 0}ch`;
 
       // Worker Tabs Table
-      const tabs = t.tabs || [];
       const tabsWrap = document.getElementById("tabsTableWrap");
       tabsWrap.innerHTML = !tabs.length
-        ? `<div class="empty">No chunk worker tabs connected. Click <strong>Open Field Book Tab</strong> above or join in-game.</div>`
+        ? `<div class="empty">No chunk worker tabs connected. Click <strong>Field Book</strong> above or join in-game.</div>`
         : `<div class="table-wrap"><table><thead><tr><th>Worker / Player</th><th>Role</th><th>Threads</th><th>Built</th><th>Avg</th><th>Status</th></tr></thead><tbody>`
           + tabs.map((tb) => `<tr>
-              <td><strong>${esc(tb.player)}</strong><div class="muted mono" style="font-size:10.5px;">${esc(tb.remote_ip)}</div></td>
+              <td><strong>${esc(tb.player || tb.tab_id || "Worker")}</strong><div class="muted mono" style="font-size:10.5px;">${esc(tb.remote_ip || "")}</div></td>
               <td><span class="pill ${tb.trusted ? "st-info" : "st-purple"}">${tb.trusted ? "TRUSTED" : "PLAYER"}</span></td>
-              <td class="mono">${tb.threads}</td>
-              <td class="mono">${tb.chunks_generated}${tb.inflight ? ` (+${tb.inflight})` : ""}</td>
-              <td class="mono">${tb.avg_gen_ms}ms</td>
+              <td class="mono">${tb.threads ?? 0}</td>
+              <td class="mono">${tb.chunks_generated ?? 0}${tb.inflight ? ` (+${tb.inflight})` : ""}</td>
+              <td class="mono">${tb.avg_gen_ms ?? 0}ms</td>
               <td><span class="pill ${tb.quarantined ? "st-danger" : "st-live"}">${tb.quarantined ? "QUARANTINED" : "ACTIVE"}</span></td>
             </tr>`).join("") + `</tbody></table></div>`;
 
       // Online Players Table (zero inline onclick — delegated click handler below)
-      const pls = t.players || [];
-      const hasTrustedSidecar = Array.isArray(t.tabs) && t.tabs.some((x) => x.trusted);
+      const rawPls = Array.isArray(t.players) ? t.players : (Array.isArray(t.online_player_list) ? t.online_player_list : []);
+      const curWorldMeta = fleetWorlds.find((w) => w.id === selectedAdminWorld) || { id: selectedAdminWorld, display_name: t.world?.name || selectedAdminWorld, edition: currentAdminEdition };
+      const pls = rawPls.map((p) => normalizeFleetPlayer(p, curWorldMeta)).filter(Boolean);
+      const hasTrustedSidecar = tabs.some((x) => x.trusted);
+      const ovPlCount = document.getElementById("overviewPlayersCountPill");
+      if (ovPlCount) {
+        ovPlCount.textContent = String(pls.length);
+        ovPlCount.className = "pill" + (pls.length > 0 ? " st-live" : "");
+      }
       const plWrap = document.getElementById("overviewPlayersWrap");
       const canPl = hasPerm("players");
       plWrap.innerHTML = !pls.length
-        ? `<div class="empty">No Minecraft players currently online.</div>`
+        ? `<div class="empty">No players online in this world${fleetOnlineCount > 0 ? ` (${fleetOnlineCount} online on other worlds above)` : ""}.</div>`
         : `<div class="table-wrap"><table><thead><tr><th>Player</th><th>Status &amp; Mode</th><th>Coords / Chunk</th><th>Pair Code</th><th>Actions</th></tr></thead><tbody>`
           + pls.map((p) => {
-              const stCls = p.in_playground ? "st-warn" : (p.paired ? "st-live" : (hasTrustedSidecar ? "st-info" : "st-warn"));
-              const stTxt = p.in_playground ? "PLAYGROUND" : (p.paired ? "PAIRED" : (hasTrustedSidecar ? "SIDECAR" : "NO TAB"));
+              const locCls = p.inPlayground ? "st-warn" : "st-live";
+              const locTxt = p.inPlayground ? "PLAYGROUND" : "IN WORLD";
+              const wrkCls = p.paired ? "st-info" : (hasTrustedSidecar ? "st-info" : "st-warn");
+              const wrkTxt = p.paired ? "PAIRED" : (hasTrustedSidecar ? "SIDECAR" : "NO TAB");
               return `<tr>
-              <td><strong>${esc(p.name)}</strong><div class="muted mono" style="font-size:10.5px;">${esc(p.uuid)}</div></td>
-              <td><span class="pill ${stCls}">${stTxt}</span> <span class="muted mono" style="font-size:11px;">${esc(p.gamemode)}${p.flying ? " · flying" : ""}</span></td>
+              <td>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><strong>${esc(p.name)}</strong>${editionBadgeHtml(p.edition)}</div>
+                ${p.uuid ? `<div class="muted mono" style="font-size:10.5px;">${esc(p.uuid)}</div>` : ""}
+              </td>
+              <td>
+                <span class="pill ${locCls}">${locTxt}</span>
+                <span class="pill ${wrkCls}" style="margin-left:3px;">${wrkTxt}</span>
+                <span class="muted mono" style="font-size:11px;margin-left:4px;">${esc(p.gamemode)}${p.flying ? " · flying" : ""}</span>
+              </td>
               <td class="mono">${p.pos ? `${p.pos[0]}, ${p.pos[1]}, ${p.pos[2]}` : "—"} <span class="muted">(${p.chunk ? `${p.chunk[0]},${p.chunk[1]}` : "—"})</span></td>
-              <td class="mono" style="font-weight:700;color:var(--wt-accent-fg);">${esc(p.pair_code || "—")}</td>
+              <td class="mono" style="font-weight:700;color:var(--wt-accent-fg);">${esc(p.pairCode || "—")}</td>
               <td style="display:flex;gap:5px;flex-wrap:wrap;">
-                ${p.pair_url ? `<button type="button" class="secondary btn-sm" data-action="copy-url" data-url="${esc(p.pair_url)}">Pair URL</button>` : ""}
+                ${p.pairUrl ? `<button type="button" class="secondary btn-sm" data-action="copy-url" data-url="${esc(p.pairUrl)}">Pair URL</button>` : ""}
                 ${canPl ? `<button type="button" class="ok btn-sm" data-action="allow" data-name="${esc(p.name)}" data-uuid="${esc(p.uuid || "")}">Allow</button>
                 <button type="button" class="secondary btn-sm" data-action="op" data-name="${esc(p.name)}">OP</button>
                 <button type="button" class="secondary btn-sm" data-action="kick" data-name="${esc(p.name)}">Kick</button>
@@ -2117,11 +2521,12 @@
       radarState.chunks = t.chunk_radar || [];
       radarState.chunkSet = new Set(radarState.chunks.map((r) => `${r[0]},${r[1]}`));
       radarState.pending = t.pending_coords || [];
-      radarState.players = pls;
+      radarState.players = rawPls;
       radarState.spawn = sp;
       document.getElementById("radarCounts").textContent = `${radarState.chunks.length} chunks · ${radarState.pending.length} pending`;
       drawRadar();
 
+      ingestFleetData(t);
       if (t.rules) syncRulesUi(t.rules);
     }
 
@@ -2703,9 +3108,10 @@
     }
 
     async function refreshAdminWorldSwitcher() {
+      let statsData = null;
       try {
-        const data = await api("GET", "/api/admin/worlds/stats");
-        let list = Array.isArray(data.worlds) ? data.worlds : [];
+        statsData = await api("GET", "/api/admin/worlds/stats");
+        let list = Array.isArray(statsData.worlds) ? statsData.worlds : [];
         if (currentRole !== "owner" && allowedWorlds.length) {
           const allowSet = new Set(allowedWorlds);
           list = list.filter((w) => allowSet.has(w.id));
@@ -2723,23 +3129,33 @@
         selectedAdminWorld = fleetWorlds[0].id || primaryWorldName;
       }
       activeWorld = selectedAdminWorld;
+      const worldOptLabel = (w) => {
+        const wOnline = Math.max(Number(w.online_players || 0), Array.isArray(w.players) ? w.players.length : 0);
+        const edTag = (w.edition === "bedrock" || w.loader === "bedrock") ? " · Bedrock" : (w.edition === "both" ? " · Cross-Play" : "");
+        if (w.is_primary) {
+          return `${w.display_name || w.id} (Primary${wOnline > 0 ? ` · ${wOnline} online` : ""})`;
+        }
+        if (wOnline > 0) {
+          return `${w.display_name || w.id} (${wOnline} online${edTag})`;
+        }
+        const stTag = w.status === "live" ? "Live" : (w.status === "starting" ? "Starting" : "Sleeping");
+        return `${w.display_name || w.id} (${stTag}${edTag})`;
+      };
       const sw = document.getElementById("adminWorldSwitch");
       if (sw) {
-        sw.innerHTML = fleetWorlds.map((w) => {
-          const tag = w.is_primary ? "Primary" : (w.status === "live" ? `Live · ${w.online_players || 0}p` : (w.status === "starting" ? "Starting" : "Sleeping"));
-          return `<option value="${esc(w.id)}">${esc(w.display_name || w.id)} (${tag})</option>`;
-        }).join("");
+        sw.innerHTML = fleetWorlds.map((w) => `<option value="${esc(w.id)}">${esc(worldOptLabel(w))}</option>`).join("");
         sw.value = selectedAdminWorld;
       }
       const plSel = document.getElementById("worldSelect");
       if (plSel) {
-        plSel.innerHTML = fleetWorlds.map((w) => `<option value="${esc(w.id)}">${esc(w.display_name || w.id)}${w.is_primary ? " (Primary)" : ""}</option>`).join("");
+        plSel.innerHTML = fleetWorlds.map((w) => `<option value="${esc(w.id)}">${esc(worldOptLabel(w))}</option>`).join("");
         plSel.value = activeWorld;
       }
       const topStats = document.getElementById("topStatsLink");
       if (topStats) topStats.href = `/stats?world=${encodeURIComponent(selectedAdminWorld)}`;
       const topFb = document.getElementById("topFieldBookLink");
       if (topFb) topFb.href = isInspectingChildWorld() ? `/companion?world=${encodeURIComponent(selectedAdminWorld)}` : "/companion";
+      if (statsData) ingestFleetData(statsData);
     }
 
     async function switchAdminWorld(worldId) {
@@ -2785,7 +3201,7 @@
       if (tab === "overview") setTimeout(drawRadar, 20);
       if (tab === "console") { renderLiveConsole(); pollLiveLogs(); loadLogFilesList(); }
       if (tab === "options") { loadOptions(); }
-      if (tab === "players") { loadAccess(); loadOps(); loadBannedIps(); }
+      if (tab === "players") { loadFleetPlayers(); loadAccess(); loadOps(); loadBannedIps(); }
       if (tab === "worlds") { drawDiorama(); }
       if (tab === "plugins") { loadPlugins(); }
       if (tab === "files") { loadFiles(""); }
@@ -2800,7 +3216,7 @@
       const me = await api("GET", "/api/auth/me");
       primaryWorldName = me.world || "world";
       activeWorld = primaryWorldName;
-      ["setupCard", "loginCard", "dash", "workbenchNav", "logoutBtn", "whoamiBadge", "liveStatePill", "idleStopPill", "clockUptimePill", "pausePollBtn"]
+      ["setupCard", "loginCard", "dash", "workbenchNav", "logoutBtn", "whoamiBadge", "liveStatePill", "fleetPopoverWrap", "idleStopPill", "clockUptimePill", "pausePollBtn"]
         .forEach((id) => document.getElementById(id).classList.add("hidden"));
 
       if (!me.initialized) { document.getElementById("setupCard").classList.remove("hidden"); return; }
@@ -2814,7 +3230,7 @@
       applyPermissionVisibility();
 
       document.getElementById("whoamiBadge").textContent = `${currentUser} (${currentRole})`;
-      ["dash", "workbenchNav", "logoutBtn", "whoamiBadge", "liveStatePill", "clockUptimePill", "pausePollBtn"]
+      ["dash", "workbenchNav", "logoutBtn", "whoamiBadge", "liveStatePill", "fleetPopoverWrap", "clockUptimePill", "pausePollBtn"]
         .forEach((id) => document.getElementById(id).classList.remove("hidden"));
 
       await refreshAdminWorldSwitcher();
@@ -2826,6 +3242,7 @@
       }
 
       try { await loadAccess(); } catch (_) {}
+      try { await loadFleetPlayers(); } catch (_) {}
       try { await loadFeedback(); } catch (_) {}
       try { await pollTelemetry(); } catch (_) {}
       if (!pollTimer) pollTimer = setInterval(pollTelemetry, 1500);
@@ -2835,7 +3252,7 @@
           if (!pollPaused && !document.hidden && !document.getElementById("dash").classList.contains("hidden")) {
             refreshAdminWorldSwitcher();
           }
-        }, 6000);
+        }, 3000);
       }
       startDioramaLoop();
     }
@@ -2854,11 +3271,68 @@
       if (reason === null) return;
       try { renderAccess(await api("POST", "/api/access/disallow", { world: activeWorld, name, uuid, reason })); showMsg(`Banned & kicked ${name}.`, true); pollTelemetry(); } catch (e) { showMsg(e.message); }
     }
-    async function quickKick(name) {
+    async function quickKick(name, targetWorldId = "") {
       const reason = prompt(`Kick reason for ${name}:`, "Kicked by administrator");
       if (reason === null) return;
-      try { await api("POST", "/api/admin/kick", { player_name: name, reason }); showMsg(`Kicked ${name}.`, true); pollTelemetry(); } catch (e) { showMsg(e.message); }
+      try {
+        const wq = targetWorldId ? `?world=${encodeURIComponent(targetWorldId)}` : "";
+        await api("POST", `/api/admin/kick${wq}`, { player_name: name, reason });
+        showMsg(`Kicked ${name}.`, true);
+        pollTelemetry();
+        refreshAdminWorldSwitcher();
+      } catch (e) { showMsg(e.message); }
     }
+    // Fleet online popover + cross-world inspect/kick delegated handlers
+    document.getElementById("fleetOnlineBtn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const pop = document.getElementById("fleetPopover");
+      if (!pop) return;
+      const open = pop.classList.toggle("hidden") === false;
+      ev.currentTarget.setAttribute("aria-expanded", String(open));
+      if (open) renderFleetPresenceUi();
+    });
+    document.addEventListener("click", (ev) => {
+      const popWrap = document.getElementById("fleetPopoverWrap");
+      const pop = document.getElementById("fleetPopover");
+      const btn = document.getElementById("fleetOnlineBtn");
+      if (pop && !pop.classList.contains("hidden") && popWrap && !popWrap.contains(ev.target)) {
+        pop.classList.add("hidden");
+        if (btn) btn.setAttribute("aria-expanded", "false");
+      }
+      const openPlBtn = ev.target.closest("[data-open-players-live]");
+      if (openPlBtn) {
+        openPlayersLiveTab();
+        return;
+      }
+      const inspBtn = ev.target.closest("button[data-inspect-world]");
+      if (inspBtn) {
+        const wid = inspBtn.dataset.inspectWorld;
+        if (pop) pop.classList.add("hidden");
+        if (btn) btn.setAttribute("aria-expanded", "false");
+        const ovNav = document.querySelector("#workbenchNav .nav-tab[data-tab='overview']");
+        if (ovNav && !ovNav.classList.contains("active")) ovNav.click();
+        switchAdminWorld(wid);
+        return;
+      }
+      const fkBtn = ev.target.closest("button[data-fleet-kick]");
+      if (fkBtn) {
+        quickKick(fkBtn.dataset.fleetKick, fkBtn.dataset.worldId || "");
+      }
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") {
+        const pop = document.getElementById("fleetPopover");
+        const btn = document.getElementById("fleetOnlineBtn");
+        if (pop && !pop.classList.contains("hidden")) {
+          pop.classList.add("hidden");
+          if (btn) btn.setAttribute("aria-expanded", "false");
+        }
+      }
+    });
+    document.getElementById("refreshFleetPlayersBtn")?.addEventListener("click", () => {
+      refreshAdminWorldSwitcher();
+      loadFleetPlayers();
+    });
     async function togglePlugin(fileName) { try { renderPlugins(await api("POST", "/api/admin/plugins/toggle", { fileName })); showMsg(`Toggled ${fileName} (restart to apply).`, true); } catch (e) { showMsg(e.message); } }
     async function deletePlugin(fileName) { if (!confirm(`Delete plugin '${fileName}'?`)) return; try { renderPlugins(await api("DELETE", "/api/admin/plugins", { fileName })); showMsg(`Deleted ${fileName}.`, true); } catch (e) { showMsg(e.message); } }
     async function installPlugin(source, id, btn) {
@@ -3372,7 +3846,7 @@
         if (tab === "overview") setTimeout(drawRadar, 20);
         if (tab === "console") { pollLiveLogs(); loadLogFilesList(); }
         if (tab === "options") { loadOptions(); }
-        if (tab === "players") { loadAccess(); loadOps(); loadBannedIps(); }
+        if (tab === "players") { loadFleetPlayers(); loadAccess(); loadOps(); loadBannedIps(); }
         if (tab === "worlds") { drawDiorama(); }
         if (tab === "plugins") { loadPlugins(); }
         if (tab === "files") { loadFiles(currentFilesPath); }

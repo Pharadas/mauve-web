@@ -213,14 +213,22 @@ if (isComputeThread) {
   let currentLevelType = null;
   let currentGenStruct = null;
 
-  function ensureWasmConfig(sLo, sHi, ltCode, genStruct) {
+  function ensureWasmConfig(sLo, sHi, ltCode, genStruct, spawnX, spawnZ) {
     if (
       currentSeedLo !== sLo ||
       currentSeedHi !== sHi ||
       currentLevelType !== ltCode ||
       currentGenStruct !== genStruct
     ) {
-      if (wasm.wasm_init_world_settings) {
+      if (
+        typeof spawnX === "number" &&
+        typeof spawnZ === "number" &&
+        Number.isFinite(spawnX) &&
+        Number.isFinite(spawnZ) &&
+        typeof wasm.wasm_init_world_settings_with_spawn === "function"
+      ) {
+        wasm.wasm_init_world_settings_with_spawn(sLo, sHi, ltCode | 0, genStruct ? 1 : 0, spawnX | 0, spawnZ | 0);
+      } else if (wasm.wasm_init_world_settings) {
         wasm.wasm_init_world_settings(sLo, sHi, ltCode | 0, genStruct ? 1 : 0);
       } else if (wasm.wasm_init_seed) {
         wasm.wasm_init_seed(sLo, sHi);
@@ -246,6 +254,18 @@ if (isComputeThread) {
           const detail = readWasmLastError(wasm);
           throw new Error(detail ? `wasm_init_worldgen_bundle failed: ${detail}` : "wasm_init_worldgen_bundle failed");
         }
+        // Pre-warm seed state during parallel worker boot when spawn is already known
+        // (Bedrock & returning Java worlds), avoiding redundant NoiseSpawnFinder runs!
+        if (m.prewarmSeed === true && typeof m.spawnX === "number" && typeof m.spawnZ === "number") {
+          ensureWasmConfig(
+            m.seedLo >>> 0,
+            m.seedHi >>> 0,
+            m.levelTypeCode | 0,
+            m.generateStructures !== false,
+            m.spawnX | 0,
+            m.spawnZ | 0
+          );
+        }
         let biomeNamesJson = null;
         if (m.workerId === 0 && typeof wasm.wasm_biome_names_json === "function" && typeof wasm.wasm_query_out_ptr === "function") {
           const blen = wasm.wasm_biome_names_json() >>> 0;
@@ -262,7 +282,7 @@ if (isComputeThread) {
       try {
         const sLo = m.seedLo >>> 0;
         const sHi = m.seedHi >>> 0;
-        ensureWasmConfig(sLo, sHi, m.levelTypeCode | 0, m.generateStructures !== false);
+        ensureWasmConfig(sLo, sHi, m.levelTypeCode | 0, m.generateStructures !== false, m.spawnX, m.spawnZ);
         const sliceArg = m.sliceY == null ? -2147483648 : (m.sliceY | 0);
         if (typeof wasm.wasm_render_map_tile === "function") {
           const t0 = performance.now();
@@ -318,7 +338,7 @@ if (isComputeThread) {
       try {
         const sLo = m.seedLo >>> 0;
         const sHi = m.seedHi >>> 0;
-        ensureWasmConfig(sLo, sHi, m.levelTypeCode | 0, m.generateStructures !== false);
+        ensureWasmConfig(sLo, sHi, m.levelTypeCode | 0, m.generateStructures !== false, m.spawnX, m.spawnZ);
         const enc = new TextEncoder().encode(String(m.names || ""));
         let resJson = "{\"found\":false}";
         if (wasm.wasm_alloc_query && wasm.wasm_query_out_ptr) {
@@ -354,7 +374,7 @@ if (isComputeThread) {
       try {
         const sLo = m.seedLo >>> 0;
         const sHi = m.seedHi >>> 0;
-        ensureWasmConfig(sLo, sHi, m.levelTypeCode | 0, m.generateStructures !== false);
+        ensureWasmConfig(sLo, sHi, m.levelTypeCode | 0, m.generateStructures !== false, m.spawnX, m.spawnZ);
         const t0 = performance.now();
         const useBedrock = m.bedrockMode === true || m.chunkFormat === "mcpb";
         let ptr;
@@ -546,6 +566,8 @@ if (isComputeThread) {
   let seedReady = false;
   let seedLo = 0;
   let seedHi = 0;
+  let knownSpawnX = null;
+  let knownSpawnZ = null;
   let levelTypeCode = 0;
   let generateStructures = true;
   let pendingVanillaSpawn = false;
@@ -894,8 +916,12 @@ if (isComputeThread) {
           drain();
         } else if (m.type === "SPAWN_FOUND") {
           clearSlotBusy(slot, null, m.sessionEpoch);
-          if (m.sessionEpoch === sessionEpoch && ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "WASM_SPAWN", spawn_x: m.spawnX | 0, spawn_z: m.spawnZ | 0 }));
+          if (m.sessionEpoch === sessionEpoch) {
+            knownSpawnX = m.spawnX | 0;
+            knownSpawnZ = m.spawnZ | 0;
+            if (ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: "WASM_SPAWN", spawn_x: knownSpawnX, spawn_z: knownSpawnZ }));
+            }
           }
           scheduleThreadSnapshot();
           drain();
@@ -941,7 +967,17 @@ if (isComputeThread) {
         }
       };
       const copy = bundleTemplate.slice().buffer;
-      w.postMessage({ type: "INIT", workerId: idx, wasmModule, bundleBuf: copy }, [copy]);
+      const initMsg = { type: "INIT", workerId: idx, wasmModule, bundleBuf: copy };
+      if (seedReady && knownSpawnX !== null && knownSpawnZ !== null) {
+        initMsg.prewarmSeed = true;
+        initMsg.seedLo = seedLo;
+        initMsg.seedHi = seedHi;
+        initMsg.levelTypeCode = levelTypeCode;
+        initMsg.generateStructures = generateStructures;
+        initMsg.spawnX = knownSpawnX;
+        initMsg.spawnZ = knownSpawnZ;
+      }
+      w.postMessage(initMsg, [copy]);
     });
   }
 
@@ -972,12 +1008,16 @@ if (isComputeThread) {
       let nestedOk = false;
       if (typeof Worker === "function") {
         try {
-          const initial = Math.min(2, targetThreads);
+          // Desktop: launch ALL targetThreads concurrently in one wave so threads 2..N don't wait
+          // behind a serial first wave. Mobile: launch up to 2 concurrently (defaultCap <= 2).
+          // Resolve as soon as the FIRST worker is ready so chunk #1 starts immediately!
+          const initial = isMobile ? Math.min(2, targetThreads) : targetThreads;
           const first = [];
           for (let i = 0; i < initial; i++) first.push(spawnSlot(i));
-          await Promise.all(first);
+          await Promise.any(first);
           if (myEpoch !== bootEpoch) return;
           nestedOk = true;
+          const readyNow = pool.filter((s) => s && s.ready).length;
           self.postMessage({
             type: "WASM_READY",
             wasmBytes,
@@ -987,21 +1027,14 @@ if (isComputeThread) {
           });
           emitStatus(
             (ws && ws.readyState === WebSocket.OPEN) ? "paired" : "exploring",
-            `WASM ready (${initial}/${targetThreads} threads)`
+            `WASM ready (${readyNow}/${targetThreads} threads)`
           );
           scheduleThreadSnapshot();
           drain();
-          (async () => {
-            if (!isMobile) {
-              // On desktop, boot all remaining WASM threads concurrently so 6-8 thread pools reach
-              // full throughput immediately instead of stalling across 3 serial pair waves.
-              const rest = [];
-              for (let i = initial; i < targetThreads; i++) {
-                if (myEpoch !== bootEpoch) break;
-                rest.push(spawnSlot(i).catch(() => {}));
-              }
-              await Promise.all(rest);
-            } else {
+          // Suppress unhandled rejections on any remaining initial slots (onerror/INIT_ERROR handles cleanup)
+          for (const sp of first) sp.catch(() => {});
+          if (initial < targetThreads) {
+            (async () => {
               for (let start = initial; start < targetThreads; start += 2) {
                 if (myEpoch !== bootEpoch) break;
                 try {
@@ -1014,8 +1047,8 @@ if (isComputeThread) {
                   break;
                 }
               }
-            }
-          })();
+            })();
+          }
         } catch (_) {
           for (const s of pool) { try { s?.worker?.terminate(); } catch (_) {} }
           pool = [];
@@ -1203,6 +1236,8 @@ if (isComputeThread) {
       sessionEpoch,
       seedLo,
       seedHi,
+      spawnX: knownSpawnX,
+      spawnZ: knownSpawnZ,
       levelTypeCode,
       generateStructures,
       dim: msg.dim | 0,
@@ -1525,7 +1560,15 @@ if (isComputeThread) {
       inlineLevelType !== levelTypeCode ||
       inlineGenStruct !== generateStructures
     ) {
-      if (inlineWasm.wasm_init_world_settings) {
+      if (
+        knownSpawnX !== null &&
+        knownSpawnZ !== null &&
+        typeof inlineWasm.wasm_init_world_settings_with_spawn === "function"
+      ) {
+        inlineWasm.wasm_init_world_settings_with_spawn(
+          seedLo, seedHi, levelTypeCode | 0, generateStructures ? 1 : 0, knownSpawnX | 0, knownSpawnZ | 0
+        );
+      } else if (inlineWasm.wasm_init_world_settings) {
         inlineWasm.wasm_init_world_settings(seedLo, seedHi, levelTypeCode | 0, generateStructures ? 1 : 0);
       } else if (inlineWasm.wasm_init_seed) {
         inlineWasm.wasm_init_seed(seedLo, seedHi);
@@ -1564,8 +1607,12 @@ if (isComputeThread) {
             ensureInlineWasmSeed();
             const sx = inlineWasm.wasm_find_spawn_x ? (inlineWasm.wasm_find_spawn_x(seedLo, seedHi) | 0) : 8;
             const sz = inlineWasm.wasm_find_spawn_z ? (inlineWasm.wasm_find_spawn_z() | 0) : 8;
-            if (mySessionEpoch === sessionEpoch && ws && ws.readyState === WebSocket.OPEN) {
-              ws.send(JSON.stringify({ type: "WASM_SPAWN", spawn_x: sx, spawn_z: sz }));
+            if (mySessionEpoch === sessionEpoch) {
+              knownSpawnX = sx;
+              knownSpawnZ = sz;
+              if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: "WASM_SPAWN", spawn_x: sx, spawn_z: sz }));
+              }
             }
           } catch (err) {
             self.postMessage({ type: "WORKER_ERROR", workerId: 0, error: `FIND_SPAWN failed: ${String(err)}` });
@@ -1814,6 +1861,8 @@ if (isComputeThread) {
           workerId: i,
           seedLo,
           seedHi,
+          spawnX: knownSpawnX,
+          spawnZ: knownSpawnZ,
           levelTypeCode,
           generateStructures,
           dim: job.dim,
@@ -1836,6 +1885,8 @@ if (isComputeThread) {
         mode: job.mode,
         seedLo,
         seedHi,
+        spawnX: knownSpawnX,
+        spawnZ: knownSpawnZ,
         levelTypeCode,
         generateStructures,
         bedrockMode,
@@ -1850,6 +1901,8 @@ if (isComputeThread) {
         workerId: i,
         seedLo,
         seedHi,
+        spawnX: knownSpawnX,
+        spawnZ: knownSpawnZ,
         levelTypeCode,
         generateStructures,
         bedrockMode,
@@ -1987,6 +2040,8 @@ if (isComputeThread) {
         levelTypeCode = levelTypeToCode(msg.level_type);
         generateStructures = msg.generate_structures !== false;
         pendingVanillaSpawn = msg.needs_spawn === true;
+        knownSpawnX = (!pendingVanillaSpawn && typeof msg.spawn_x === "number" && Number.isFinite(msg.spawn_x)) ? (msg.spawn_x | 0) : null;
+        knownSpawnZ = (!pendingVanillaSpawn && typeof msg.spawn_z === "number" && Number.isFinite(msg.spawn_z)) ? (msg.spawn_z | 0) : null;
         bedrockMode = isBedrockChunkMode(msg.edition, msg.chunk_format || msg.chunkFormat);
         seedReady = true;
         // Bump sessionEpoch and clear any stale queues/caches from prior disconnected session/world;
@@ -2168,6 +2223,8 @@ if (isComputeThread) {
         worldgenUrl = nextBundleUrl;
         seedLo = m.seedLo >>> 0;
         seedHi = m.seedHi >>> 0;
+        knownSpawnX = (typeof m.spawnX === "number" && Number.isFinite(m.spawnX)) ? (m.spawnX | 0) : null;
+        knownSpawnZ = (typeof m.spawnZ === "number" && Number.isFinite(m.spawnZ)) ? (m.spawnZ | 0) : null;
         levelTypeCode = levelTypeToCode(m.levelType);
         generateStructures = m.generateStructures !== false;
         if (m.edition != null || m.chunkFormat != null || m.chunk_format != null) {

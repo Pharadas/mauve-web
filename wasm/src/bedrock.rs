@@ -1164,6 +1164,139 @@ mod tests {
     }
 
     #[test]
+    fn bedrock_block_mapping_matches_bds_1_26_71_registry_parity() {
+        let has_str = |buf: &[u8], s: &str| buf.windows(s.len()).any(|w| w == s.as_bytes());
+
+        // Azalea tree parity (fixes brown info_update blocks inside azalea canopies & roots!)
+        let fl = map_java_state_to_bedrock(
+            "minecraft:flowering_azalea_leaves",
+            &[("persistent".into(), "false".into()), ("distance".into(), "2".into())],
+        );
+        assert!(has_str(&fl.nbt, "minecraft:azalea_leaves_flowered"));
+        assert!(!has_str(&fl.nbt, "minecraft:flowering_azalea_leaves"));
+        assert!(has_str(&fl.nbt, "persistent_bit"));
+        assert!(has_str(&fl.nbt, "update_bit"));
+
+        let rd = map_java_state_to_bedrock("minecraft:rooted_dirt", &[]);
+        assert!(has_str(&rd.nbt, "minecraft:dirt_with_roots"));
+        assert!(!has_str(&rd.nbt, "minecraft:rooted_dirt"));
+
+        // Village / structure naming quirks
+        let beet = map_java_state_to_bedrock("minecraft:beetroots", &[("age".into(), "3".into())]);
+        assert!(has_str(&beet.nbt, "minecraft:beetroot"));
+        assert!(!has_str(&beet.nbt, "minecraft:beetroots"));
+
+        let jack = map_java_state_to_bedrock("minecraft:jack_o_lantern", &[("facing".into(), "east".into())]);
+        assert!(has_str(&jack.nbt, "minecraft:lit_pumpkin"));
+        assert!(has_str(&jack.nbt, "minecraft:cardinal_direction"));
+
+        let sea_l = map_java_state_to_bedrock("minecraft:sea_lantern", &[]);
+        assert!(has_str(&sea_l.nbt, "minecraft:sea_lantern"));
+        assert!(!has_str(&sea_l.nbt, "hanging"));
+
+        let sslab = map_java_state_to_bedrock("minecraft:stone_slab", &[("type".into(), "top".into())]);
+        assert!(has_str(&sslab.nbt, "minecraft:normal_stone_slab"));
+        let sdslab = map_java_state_to_bedrock("minecraft:stone_slab", &[("type".into(), "double".into())]);
+        assert!(has_str(&sdslab.nbt, "minecraft:normal_stone_double_slab"));
+
+        let ccdslab = map_java_state_to_bedrock(
+            "minecraft:waxed_oxidized_cut_copper_slab",
+            &[("type".into(), "double".into())],
+        );
+        assert!(has_str(&ccdslab.nbt, "minecraft:waxed_oxidized_double_cut_copper_slab"));
+
+        let dos = map_java_state_to_bedrock("minecraft:dark_oak_sign", &[("rotation".into(), "4".into())]);
+        assert!(has_str(&dos.nbt, "minecraft:darkoak_standing_sign"));
+        let dows = map_java_state_to_bedrock("minecraft:dark_oak_wall_sign", &[("facing".into(), "north".into())]);
+        assert!(has_str(&dows.nbt, "minecraft:darkoak_wall_sign"));
+
+        let esbs = map_java_state_to_bedrock(
+            "minecraft:end_stone_brick_stairs",
+            &[("facing".into(), "west".into()), ("shape".into(), "inner_left".into())],
+        );
+        assert!(has_str(&esbs.nbt, "minecraft:end_brick_stairs"));
+        assert!(has_str(&esbs.nbt, "minecraft:corner"));
+        assert!(has_str(&esbs.nbt, "inner_left"));
+
+        let pbs = map_java_state_to_bedrock("minecraft:prismarine_brick_stairs", &[]);
+        assert!(has_str(&pbs.nbt, "minecraft:prismarine_bricks_stairs"));
+
+        let lggt = map_java_state_to_bedrock(
+            "minecraft:light_gray_glazed_terracotta",
+            &[("facing".into(), "south".into())],
+        );
+        assert!(has_str(&lggt.nbt, "minecraft:silver_glazed_terracotta"));
+
+        let fs = map_java_state_to_bedrock("minecraft:frogspawn", &[]);
+        assert!(has_str(&fs.nbt, "minecraft:frog_spawn"));
+
+        // Dripstone & 26.3 sulfur_spike `tip_merge` -> `merge`
+        let pd = map_java_state_to_bedrock(
+            "minecraft:pointed_dripstone",
+            &[("thickness".into(), "tip_merge".into()), ("vertical_direction".into(), "down".into())],
+        );
+        assert!(has_str(&pd.nbt, "merge"));
+        assert!(!has_str(&pd.nbt, "tip_merge"));
+        let sp = map_java_state_to_bedrock(
+            "minecraft:sulfur_spike",
+            &[("thickness".into(), "tip_merge".into()), ("vertical_direction".into(), "up".into())],
+        );
+        assert!(has_str(&sp.nbt, "minecraft:sulfur_spike"));
+        assert!(has_str(&sp.nbt, "merge"));
+
+        // Stems must NOT get pillar_axis!
+        let ms = map_java_state_to_bedrock("minecraft:melon_stem", &[("age".into(), "5".into())]);
+        assert!(has_str(&ms.nbt, "growth"));
+        assert!(has_str(&ms.nbt, "facing_direction"));
+        assert!(!has_str(&ms.nbt, "pillar_axis"));
+        let ams = map_java_state_to_bedrock(
+            "minecraft:attached_pumpkin_stem",
+            &[("facing".into(), "east".into())],
+        );
+        assert!(has_str(&ams.nbt, "minecraft:pumpkin_stem"));
+        assert!(has_str(&ams.nbt, "facing_direction"));
+
+        // Chiseled bookshelf / loom / decorated_pot / poplar_door / observer / potted_sapling
+        let cb = map_java_state_to_bedrock(
+            "minecraft:chiseled_bookshelf",
+            &[("facing".into(), "north".into()), ("slot_0_occupied".into(), "true".into())],
+        );
+        assert!(has_str(&cb.nbt, "books_stored"));
+        assert!(!has_str(&cb.nbt, "minecraft:cardinal_direction"));
+
+        let pdoor = map_java_state_to_bedrock(
+            "minecraft:poplar_door",
+            &[("facing".into(), "south".into()), ("half".into(), "lower".into())],
+        );
+        assert!(has_str(&pdoor.nbt, "minecraft:poplar_door"));
+        assert!(has_str(&pdoor.nbt, "minecraft:cardinal_direction"));
+
+        let obs = map_java_state_to_bedrock("minecraft:observer", &[("facing".into(), "up".into())]);
+        assert!(has_str(&obs.nbt, "minecraft:facing_direction"));
+
+        let pot = map_java_state_to_bedrock("minecraft:potted_oak_sapling", &[]);
+        assert!(has_str(&pot.nbt, "minecraft:flower_pot"));
+
+        // Skulls, vines, chains, shelves, pale garden & 26.3 blocks
+        let sk = map_java_state_to_bedrock("minecraft:skeleton_wall_skull", &[("facing".into(), "west".into())]);
+        assert!(has_str(&sk.nbt, "minecraft:skeleton_skull"));
+        let tv = map_java_state_to_bedrock("minecraft:twisting_vines_plant", &[]);
+        assert!(has_str(&tv.nbt, "minecraft:twisting_vines"));
+        assert!(has_str(&tv.nbt, "twisting_vines_age"));
+        let sm = map_java_state_to_bedrock(
+            "minecraft:shelf_mushroom",
+            &[("age".into(), "1".into()), ("facing".into(), "north".into())],
+        );
+        assert!(has_str(&sm.nbt, "minecraft:shelf_mushroom"));
+        assert!(has_str(&sm.nbt, "growth"));
+        assert!(has_str(&sm.nbt, "minecraft:cardinal_direction"));
+        let ch = map_java_state_to_bedrock("minecraft:iron_chain", &[("axis".into(), "x".into())]);
+        assert!(has_str(&ch.nbt, "pillar_axis"));
+        let lb = map_java_state_to_bedrock("minecraft:light", &[("level".into(), "12".into())]);
+        assert!(has_str(&lb.nbt, "minecraft:light_block_12"));
+    }
+
+    #[test]
     fn subchunk_v8_bitpacking_and_layer1_waterlogging_split() {
         // Build a minimal BlockRegistry with 4 states: air, stone, waterlogged oak_stairs, diamond_ore
         let states_json = r#"{

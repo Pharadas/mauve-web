@@ -376,16 +376,31 @@ fn stairs_weirdo_dir(v: Option<&str>) -> i32 {
     }
 }
 
-/// Bedrock `direction` for doors: `east=0, south=1, west=2, north=3`.
+/// Bedrock `coral_direction` for wall fans: `west=0, east=1, north=2, south=3`.
 #[inline]
-fn door_dir(v: Option<&str>) -> i32 {
+fn coral_wall_dir(v: Option<&str>) -> i32 {
     match v {
-        Some("east") => 0,
-        Some("south") => 1,
-        Some("west") => 2,
-        Some("north") => 3,
+        Some("west") => 0,
+        Some("east") => 1,
+        Some("north") => 2,
+        Some("south") => 3,
         _ => 0,
     }
+}
+
+/// 6-way Bedrock `minecraft:facing_direction` string (`down|up|north|south|west|east`).
+#[inline]
+fn facing_6_str(v: Option<&str>) -> String {
+    match v {
+        Some("down") => "down",
+        Some("up") => "up",
+        Some("north") => "north",
+        Some("south") => "south",
+        Some("west") => "west",
+        Some("east") => "east",
+        _ => "down",
+    }
+    .to_owned()
 }
 
 /// Bedrock `direction` for beds / repeaters / comparators / lecterns: `south=0, west=1, north=2, east=3`.
@@ -513,6 +528,8 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
         }
         "snow_block" => "minecraft:snow".to_owned(),
         "dirt_path" => "minecraft:grass_path".to_owned(),
+        "rooted_dirt" => "minecraft:dirt_with_roots".to_owned(),
+        "frogspawn" => "minecraft:frog_spawn".to_owned(),
         "farmland" => {
             let m = prop_int(props, "moisture", 0).clamp(0, 7);
             states.push(("moisturized_amount", BedrockStateVal::Int(m)));
@@ -568,12 +585,153 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             ));
             "minecraft:leaf_litter".to_owned()
         }
+        "shelf_mushroom" => {
+            let age = prop_int(props, "age", 0).clamp(0, 7);
+            states.push(("growth", BedrockStateVal::Int(age)));
+            states.push((
+                "minecraft:cardinal_direction",
+                BedrockStateVal::Str(cardinal_str(get_prop(props, "facing"))),
+            ));
+            "minecraft:shelf_mushroom".to_owned()
+        }
+        "pale_hanging_moss" => {
+            states.push(("tip", BedrockStateVal::Byte(prop_bool(props, "tip"))));
+            "minecraft:pale_hanging_moss".to_owned()
+        }
+        "pale_moss_carpet" => {
+            states.push((
+                "pale_moss_carpet_side_east",
+                BedrockStateVal::Str(wall_conn_type(get_prop(props, "east"))),
+            ));
+            states.push((
+                "pale_moss_carpet_side_north",
+                BedrockStateVal::Str(wall_conn_type(get_prop(props, "north"))),
+            ));
+            states.push((
+                "pale_moss_carpet_side_south",
+                BedrockStateVal::Str(wall_conn_type(get_prop(props, "south"))),
+            ));
+            states.push((
+                "pale_moss_carpet_side_west",
+                BedrockStateVal::Str(wall_conn_type(get_prop(props, "west"))),
+            ));
+            let upper = if get_prop(props, "bottom") == Some("false") { 1 } else { 0 };
+            states.push(("upper_block_bit", BedrockStateVal::Byte(upper)));
+            "minecraft:pale_moss_carpet".to_owned()
+        }
+        "creaking_heart" => {
+            let axis = match get_prop(props, "axis") {
+                Some("x") => "x",
+                Some("z") => "z",
+                _ => "y",
+            };
+            let hstate = match get_prop(props, "creaking_heart_state") {
+                Some("dormant") => "dormant",
+                Some("awake") => "awake",
+                _ => "uprooted",
+            };
+            states.push(("creaking_heart_state", BedrockStateVal::Str(hstate.to_owned())));
+            states.push(("natural", BedrockStateVal::Byte(prop_bool(props, "natural"))));
+            states.push(("pillar_axis", BedrockStateVal::Str(axis.to_owned())));
+            "minecraft:creaking_heart".to_owned()
+        }
+        "potent_sulfur" => {
+            let pstate = match get_prop(props, "potent_sulfur_state") {
+                Some("wet") => "wet",
+                Some("dormant") => "dormant",
+                Some("erupting") => "erupting",
+                Some("continuous") => "continuous",
+                _ => "dry",
+            };
+            states.push(("potent_sulfur_state", BedrockStateVal::Str(pstate.to_owned())));
+            "minecraft:potent_sulfur".to_owned()
+        }
 
         // ── Crops & Vegetation ───────────────────────────────────────────────
-        "wheat" | "carrots" | "potatoes" | "beetroots" | "sweet_berry_bush" => {
+        "wheat" | "carrots" | "potatoes" | "sweet_berry_bush" => {
             let age = prop_int(props, "age", 0).clamp(0, 7);
             states.push(("growth", BedrockStateVal::Int(age)));
             format!("minecraft:{short}")
+        }
+        "beetroots" => {
+            let growth = match prop_int(props, "age", 0) {
+                0 => 0,
+                1 => 2,
+                2 => 4,
+                _ => 7,
+            };
+            states.push(("growth", BedrockStateVal::Int(growth)));
+            "minecraft:beetroot".to_owned()
+        }
+        "melon_stem" | "pumpkin_stem" => {
+            states.push(("facing_direction", BedrockStateVal::Int(0)));
+            states.push(("growth", BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 7))));
+            format!("minecraft:{short}")
+        }
+        "attached_melon_stem" | "attached_pumpkin_stem" => {
+            states.push((
+                "facing_direction",
+                BedrockStateVal::Int(facing_6_to_int(get_prop(props, "facing"))),
+            ));
+            states.push(("growth", BedrockStateVal::Int(7)));
+            if short == "attached_melon_stem" {
+                "minecraft:melon_stem".to_owned()
+            } else {
+                "minecraft:pumpkin_stem".to_owned()
+            }
+        }
+        "pitcher_crop" => {
+            states.push(("growth", BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 4))));
+            let upper = if get_prop(props, "half") == Some("upper") { 1 } else { 0 };
+            states.push(("upper_block_bit", BedrockStateVal::Byte(upper)));
+            "minecraft:pitcher_crop".to_owned()
+        }
+        "torchflower_crop" => {
+            states.push(("growth", BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 1))));
+            "minecraft:torchflower_crop".to_owned()
+        }
+        "mangrove_propagule" => {
+            states.push(("hanging", BedrockStateVal::Byte(prop_bool(props, "hanging"))));
+            states.push((
+                "propagule_stage",
+                BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 4)),
+            ));
+            "minecraft:mangrove_propagule".to_owned()
+        }
+        "chorus_flower" => {
+            states.push(("age", BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 5))));
+            "minecraft:chorus_flower".to_owned()
+        }
+        "chorus_plant" => {
+            states.push(("minecraft:connection_down", BedrockStateVal::Byte(prop_bool(props, "down"))));
+            states.push(("minecraft:connection_east", BedrockStateVal::Byte(prop_bool(props, "east"))));
+            states.push(("minecraft:connection_north", BedrockStateVal::Byte(prop_bool(props, "north"))));
+            states.push(("minecraft:connection_south", BedrockStateVal::Byte(prop_bool(props, "south"))));
+            states.push(("minecraft:connection_up", BedrockStateVal::Byte(prop_bool(props, "up"))));
+            states.push(("minecraft:connection_west", BedrockStateVal::Byte(prop_bool(props, "west"))));
+            "minecraft:chorus_plant".to_owned()
+        }
+        "twisting_vines" => {
+            states.push((
+                "twisting_vines_age",
+                BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 25)),
+            ));
+            "minecraft:twisting_vines".to_owned()
+        }
+        "twisting_vines_plant" => {
+            states.push(("twisting_vines_age", BedrockStateVal::Int(25)));
+            "minecraft:twisting_vines".to_owned()
+        }
+        "weeping_vines" => {
+            states.push((
+                "weeping_vines_age",
+                BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 25)),
+            ));
+            "minecraft:weeping_vines".to_owned()
+        }
+        "weeping_vines_plant" => {
+            states.push(("weeping_vines_age", BedrockStateVal::Int(25)));
+            "minecraft:weeping_vines".to_owned()
         }
         "nether_wart" => {
             let age = prop_int(props, "age", 0).clamp(0, 3);
@@ -597,7 +755,7 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             states.push(("vine_direction_bits", BedrockStateVal::Int(bits)));
             "minecraft:vine".to_owned()
         }
-        "glow_lichen" | "sculk_vein" => {
+        "glow_lichen" | "sculk_vein" | "resin_clump" => {
             let mut bits = 0i32;
             if get_prop(props, "down") == Some("true") { bits |= 1; }
             if get_prop(props, "up") == Some("true") { bits |= 2; }
@@ -627,12 +785,18 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 }
             }
         }
-        "pointed_dripstone" => {
-            let thick = get_prop(props, "thickness").unwrap_or("tip");
+        "pointed_dripstone" | "sulfur_spike" => {
+            let thick = match get_prop(props, "thickness") {
+                Some("tip_merge") => "merge",
+                Some("frustum") => "frustum",
+                Some("middle") => "middle",
+                Some("base") => "base",
+                _ => "tip",
+            };
             let hanging = if get_prop(props, "vertical_direction") == Some("down") { 1 } else { 0 };
             states.push(("dripstone_thickness", BedrockStateVal::Str(thick.to_owned())));
             states.push(("hanging", BedrockStateVal::Byte(hanging)));
-            "minecraft:pointed_dripstone".to_owned()
+            format!("minecraft:{short}")
         }
         "bamboo" => {
             let leaves = match get_prop(props, "leaves") {
@@ -717,7 +881,11 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             states.push(("torch_facing_direction", BedrockStateVal::Str(dir)));
             "minecraft:copper_torch".to_owned()
         }
-        "lantern" | "soul_lantern" | "copper_lantern" => {
+        _ if short == "lantern"
+            || short == "soul_lantern"
+            || short == "copper_lantern"
+            || short.ends_with("_copper_lantern") =>
+        {
             states.push(("hanging", BedrockStateVal::Byte(prop_bool(props, "hanging"))));
             format!("minecraft:{short}")
         }
@@ -753,8 +921,7 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
         }
 
         // ── Containers, Workstations & Cardinal-Facing Functional Blocks ─────
-        "chest" | "trapped_chest" | "ender_chest" | "loom" | "stonecutter" | "carved_pumpkin"
-        | "jack_o_lantern" | "chiseled_bookshelf" | "decorated_pot" => {
+        "chest" | "trapped_chest" | "ender_chest" | "stonecutter" | "carved_pumpkin" => {
             states.push((
                 "minecraft:cardinal_direction",
                 BedrockStateVal::Str(cardinal_str(get_prop(props, "facing"))),
@@ -764,6 +931,179 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             } else {
                 format!("minecraft:{short}")
             }
+        }
+        "jack_o_lantern" => {
+            states.push((
+                "minecraft:cardinal_direction",
+                BedrockStateVal::Str(cardinal_str(get_prop(props, "facing"))),
+            ));
+            "minecraft:lit_pumpkin".to_owned()
+        }
+        "loom" | "decorated_pot" => {
+            states.push((
+                "direction",
+                BedrockStateVal::Int(horizontal_dir_swne(get_prop(props, "facing"))),
+            ));
+            format!("minecraft:{short}")
+        }
+        "chiseled_bookshelf" => {
+            let mut mask = 0i32;
+            if get_prop(props, "slot_0_occupied") == Some("true") { mask |= 1; }
+            if get_prop(props, "slot_1_occupied") == Some("true") { mask |= 2; }
+            if get_prop(props, "slot_2_occupied") == Some("true") { mask |= 4; }
+            if get_prop(props, "slot_3_occupied") == Some("true") { mask |= 8; }
+            if get_prop(props, "slot_4_occupied") == Some("true") { mask |= 16; }
+            if get_prop(props, "slot_5_occupied") == Some("true") { mask |= 32; }
+            states.push(("books_stored", BedrockStateVal::Int(mask)));
+            states.push((
+                "direction",
+                BedrockStateVal::Int(horizontal_dir_swne(get_prop(props, "facing"))),
+            ));
+            "minecraft:chiseled_bookshelf".to_owned()
+        }
+        "dried_ghast" => {
+            states.push((
+                "minecraft:cardinal_direction",
+                BedrockStateVal::Str(cardinal_str(get_prop(props, "facing"))),
+            ));
+            states.push((
+                "rehydration_level",
+                BedrockStateVal::Int(prop_int(props, "hydration", 0).clamp(0, 3)),
+            ));
+            "minecraft:dried_ghast".to_owned()
+        }
+        "brewing_stand" => {
+            states.push(("brewing_stand_slot_a_bit", BedrockStateVal::Byte(prop_bool(props, "has_bottle_0"))));
+            states.push(("brewing_stand_slot_b_bit", BedrockStateVal::Byte(prop_bool(props, "has_bottle_1"))));
+            states.push(("brewing_stand_slot_c_bit", BedrockStateVal::Byte(prop_bool(props, "has_bottle_2"))));
+            "minecraft:brewing_stand".to_owned()
+        }
+        "cake" => {
+            states.push(("bite_counter", BedrockStateVal::Int(prop_int(props, "bites", 0).clamp(0, 6))));
+            "minecraft:cake".to_owned()
+        }
+        "crafter" => {
+            let orient = get_prop(props, "orientation").unwrap_or("north_up");
+            states.push(("crafting", BedrockStateVal::Byte(prop_bool(props, "crafting"))));
+            states.push(("orientation", BedrockStateVal::Str(orient.to_owned())));
+            states.push(("triggered_bit", BedrockStateVal::Byte(prop_bool(props, "triggered"))));
+            "minecraft:crafter".to_owned()
+        }
+        "sculk_catalyst" => {
+            states.push(("bloom", BedrockStateVal::Byte(prop_bool(props, "bloom"))));
+            "minecraft:sculk_catalyst".to_owned()
+        }
+        "sculk_sensor" => {
+            let phase = match get_prop(props, "sculk_sensor_phase") {
+                Some("active") => 1,
+                Some("cooldown") => 2,
+                _ => 0,
+            };
+            states.push(("sculk_sensor_phase", BedrockStateVal::Int(phase)));
+            "minecraft:sculk_sensor".to_owned()
+        }
+        "calibrated_sculk_sensor" => {
+            let phase = match get_prop(props, "sculk_sensor_phase") {
+                Some("active") => 1,
+                Some("cooldown") => 2,
+                _ => 0,
+            };
+            states.push((
+                "minecraft:cardinal_direction",
+                BedrockStateVal::Str(cardinal_str(get_prop(props, "facing"))),
+            ));
+            states.push(("sculk_sensor_phase", BedrockStateVal::Int(phase)));
+            "minecraft:calibrated_sculk_sensor".to_owned()
+        }
+        "sculk_shrieker" => {
+            states.push(("active", BedrockStateVal::Byte(prop_bool(props, "shrieking"))));
+            states.push(("can_summon", BedrockStateVal::Byte(prop_bool(props, "can_summon"))));
+            "minecraft:sculk_shrieker".to_owned()
+        }
+        "sniffer_egg" => {
+            let cs = match prop_int(props, "hatch", 0) {
+                1 => "cracked",
+                2 => "max_cracked",
+                _ => "no_cracks",
+            };
+            states.push(("cracked_state", BedrockStateVal::Str(cs.to_owned())));
+            "minecraft:sniffer_egg".to_owned()
+        }
+        "turtle_egg" => {
+            let cs = match prop_int(props, "hatch", 0) {
+                1 => "cracked",
+                2 => "max_cracked",
+                _ => "no_cracks",
+            };
+            let cnt = match prop_int(props, "eggs", 1) {
+                2 => "two_egg",
+                3 => "three_egg",
+                4 => "four_egg",
+                _ => "one_egg",
+            };
+            states.push(("cracked_state", BedrockStateVal::Str(cs.to_owned())));
+            states.push(("turtle_egg_count", BedrockStateVal::Str(cnt.to_owned())));
+            "minecraft:turtle_egg".to_owned()
+        }
+        "respawn_anchor" => {
+            states.push((
+                "respawn_anchor_charge",
+                BedrockStateVal::Int(prop_int(props, "charges", 0).clamp(0, 4)),
+            ));
+            "minecraft:respawn_anchor".to_owned()
+        }
+        "scaffolding" => {
+            states.push(("bottom", BedrockStateVal::Byte(prop_bool(props, "bottom"))));
+            states.push((
+                "stability",
+                BedrockStateVal::Int(prop_int(props, "distance", 0).clamp(0, 7)),
+            ));
+            states.push(("stability_check", BedrockStateVal::Byte(0)));
+            "minecraft:scaffolding".to_owned()
+        }
+        "fire" => {
+            states.push(("age", BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 15))));
+            states.push(("minecraft:connection_east", BedrockStateVal::Byte(prop_bool(props, "east"))));
+            states.push(("minecraft:connection_north", BedrockStateVal::Byte(prop_bool(props, "north"))));
+            states.push(("minecraft:connection_south", BedrockStateVal::Byte(prop_bool(props, "south"))));
+            states.push(("minecraft:connection_up", BedrockStateVal::Byte(prop_bool(props, "up"))));
+            states.push(("minecraft:connection_west", BedrockStateVal::Byte(prop_bool(props, "west"))));
+            "minecraft:fire".to_owned()
+        }
+        "soul_fire" => {
+            states.push(("age", BedrockStateVal::Int(0)));
+            "minecraft:soul_fire".to_owned()
+        }
+        "frosted_ice" => {
+            states.push(("age", BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 3))));
+            "minecraft:frosted_ice".to_owned()
+        }
+        "daylight_detector" => {
+            states.push((
+                "redstone_signal",
+                BedrockStateVal::Int(prop_int(props, "power", 0).clamp(0, 15)),
+            ));
+            if get_prop(props, "inverted") == Some("true") {
+                "minecraft:daylight_detector_inverted".to_owned()
+            } else {
+                "minecraft:daylight_detector".to_owned()
+            }
+        }
+        "light" => {
+            let lvl = prop_int(props, "level", 15).clamp(0, 15);
+            format!("minecraft:light_block_{lvl}")
+        }
+        "piston_head" => {
+            states.push((
+                "facing_direction",
+                BedrockStateVal::Int(facing_6_to_int(get_prop(props, "facing"))),
+            ));
+            "minecraft:piston_arm_collision".to_owned()
+        }
+        "moving_piston" => "minecraft:moving_block".to_owned(),
+        "test_block" | "test_instance_block" => {
+            states.push(("structure_block_type", BedrockStateVal::Str("data".to_owned())));
+            "minecraft:structure_block".to_owned()
         }
         "furnace" | "blast_furnace" | "smoker" => {
             states.push((
@@ -981,15 +1321,20 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             states.push(("toggle_bit", BedrockStateVal::Byte(disabled)));
             "minecraft:hopper".to_owned()
         }
-        "piston" | "sticky_piston" | "observer" | "end_rod" => {
+        "piston" | "sticky_piston" | "end_rod" => {
             states.push((
                 "facing_direction",
                 BedrockStateVal::Int(facing_6_to_int(get_prop(props, "facing"))),
             ));
-            if short == "observer" {
-                states.push(("powered_bit", BedrockStateVal::Byte(prop_bool(props, "powered"))));
-            }
             format!("minecraft:{short}")
+        }
+        "observer" => {
+            states.push((
+                "minecraft:facing_direction",
+                BedrockStateVal::Str(facing_6_str(get_prop(props, "facing"))),
+            ));
+            states.push(("powered_bit", BedrockStateVal::Byte(prop_bool(props, "powered"))));
+            "minecraft:observer".to_owned()
         }
         "amethyst_cluster" | "large_amethyst_bud" | "medium_amethyst_bud"
         | "small_amethyst_bud" => {
@@ -1011,6 +1356,7 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             "minecraft:lever".to_owned()
         }
         "repeater" => {
+            states.push(("locked", BedrockStateVal::Byte(prop_bool(props, "locked"))));
             states.push((
                 "minecraft:cardinal_direction",
                 BedrockStateVal::Str(cardinal_str(get_prop(props, "facing"))),
@@ -1073,8 +1419,9 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
 
         // ── Pillar Axis Blocks (Logs, Wood, Stems, Hyphae, Basalt, Bone, Hay, Chain, Deepslate) ─
         "basalt" | "polished_basalt" | "bone_block" | "hay_block" | "purpur_pillar"
-        | "quartz_pillar" | "deepslate" | "infested_deepslate" | "chain" | "muddy_mangrove_roots"
-        | "ochre_froglight" | "verdant_froglight" | "pearlescent_froglight" => {
+        | "quartz_pillar" | "deepslate" | "infested_deepslate" | "chain" | "iron_chain"
+        | "muddy_mangrove_roots" | "ochre_froglight" | "verdant_froglight"
+        | "pearlescent_froglight" => {
             let axis = match get_prop(props, "axis") {
                 Some("x") => "x",
                 Some("z") => "z",
@@ -1087,6 +1434,7 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             || short.ends_with("_wood")
             || short.ends_with("_stem")
             || short.ends_with("_hyphae")
+            || short.ends_with("_chain")
             || short == "bamboo_block"
             || short == "stripped_bamboo_block" =>
         {
@@ -1103,7 +1451,11 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
         _ if short.ends_with("_leaves") => {
             states.push(("persistent_bit", BedrockStateVal::Byte(prop_bool(props, "persistent"))));
             states.push(("update_bit", BedrockStateVal::Byte(0)));
-            format!("minecraft:{short}")
+            if short == "flowering_azalea_leaves" {
+                "minecraft:azalea_leaves_flowered".to_owned()
+            } else {
+                format!("minecraft:{short}")
+            }
         }
 
         // ── Slabs & Double Slabs ─────────────────────────────────────────────
@@ -1112,16 +1464,34 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             let base = &short[..short.len() - 5]; // strip "_slab"
             if slab_type == "double" {
                 states.push(("minecraft:vertical_half", BedrockStateVal::Str("bottom".to_owned())));
-                format!("minecraft:{base}_double_slab")
+                if short == "stone_slab" {
+                    "minecraft:normal_stone_double_slab".to_owned()
+                } else if let Some(prefix) = short.strip_suffix("cut_copper_slab") {
+                    format!("minecraft:{prefix}double_cut_copper_slab")
+                } else {
+                    format!("minecraft:{base}_double_slab")
+                }
             } else {
                 let half = if slab_type == "top" { "top" } else { "bottom" };
                 states.push(("minecraft:vertical_half", BedrockStateVal::Str(half.to_owned())));
-                format!("minecraft:{short}")
+                if short == "stone_slab" {
+                    "minecraft:normal_stone_slab".to_owned()
+                } else {
+                    format!("minecraft:{short}")
+                }
             }
         }
 
         // ── Stairs ───────────────────────────────────────────────────────────
         _ if short.ends_with("_stairs") => {
+            let corner = match get_prop(props, "shape") {
+                Some("inner_left") => "inner_left",
+                Some("inner_right") => "inner_right",
+                Some("outer_left") => "outer_left",
+                Some("outer_right") => "outer_right",
+                _ => "none",
+            };
+            states.push(("minecraft:corner", BedrockStateVal::Str(corner.to_owned())));
             states.push((
                 "weirdo_direction",
                 BedrockStateVal::Int(stairs_weirdo_dir(get_prop(props, "facing"))),
@@ -1129,16 +1499,21 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             let up = if get_prop(props, "half") == Some("top") { 1 } else { 0 };
             states.push(("upside_down_bit", BedrockStateVal::Byte(up)));
             match short {
-                // Classic Bedrock naming quirk: `stone_stairs` is cobblestone stairs; `normal_stone_stairs` is smooth stone!
+                // Classic Bedrock naming quirks verified live against BDS 1.26.71.1
                 "cobblestone_stairs" => "minecraft:stone_stairs".to_owned(),
                 "stone_stairs" => "minecraft:normal_stone_stairs".to_owned(),
+                "end_stone_brick_stairs" => "minecraft:end_brick_stairs".to_owned(),
+                "prismarine_brick_stairs" => "minecraft:prismarine_bricks_stairs".to_owned(),
                 _ => format!("minecraft:{short}"),
             }
         }
 
         // ── Doors ────────────────────────────────────────────────────────────
         _ if short.ends_with("_door") => {
-            states.push(("direction", BedrockStateVal::Int(door_dir(get_prop(props, "facing")))));
+            states.push((
+                "minecraft:cardinal_direction",
+                BedrockStateVal::Str(cardinal_str(get_prop(props, "facing"))),
+            ));
             let hinge = if get_prop(props, "hinge") == Some("right") { 1 } else { 0 };
             states.push(("door_hinge_bit", BedrockStateVal::Byte(hinge)));
             states.push(("open_bit", BedrockStateVal::Byte(prop_bool(props, "open"))));
@@ -1204,12 +1579,84 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             format!("minecraft:{short}")
         }
 
-        // ── Fences, Iron Bars, Glass Panes (auto-connected in Bedrock!) ──────
+        // ── Fences, Iron/Copper Bars, Glass Panes (explicit 1.26 connection bits!) ─
         _ if short.ends_with("_fence")
             || short.ends_with("_glass_pane")
             || short == "glass_pane"
-            || short == "iron_bars" =>
+            || short == "iron_bars"
+            || short == "copper_bars"
+            || short.ends_with("_copper_bars") =>
         {
+            states.push(("minecraft:connection_east", BedrockStateVal::Byte(prop_bool(props, "east"))));
+            states.push(("minecraft:connection_north", BedrockStateVal::Byte(prop_bool(props, "north"))));
+            states.push(("minecraft:connection_south", BedrockStateVal::Byte(prop_bool(props, "south"))));
+            states.push(("minecraft:connection_west", BedrockStateVal::Byte(prop_bool(props, "west"))));
+            format!("minecraft:{short}")
+        }
+        // ── Shelves, Copper Bulbs, Lightning Rods, Coral Fans, Saplings, Candle Cakes ─
+        _ if short.ends_with("_shelf") => {
+            states.push((
+                "minecraft:cardinal_direction",
+                BedrockStateVal::Str(cardinal_str(get_prop(props, "facing"))),
+            ));
+            states.push(("powered_bit", BedrockStateVal::Byte(prop_bool(props, "powered"))));
+            let stype = match get_prop(props, "side_chain") {
+                Some("right") => 1,
+                Some("center") => 2,
+                Some("left") => 3,
+                _ => 0,
+            };
+            states.push(("powered_shelf_type", BedrockStateVal::Int(stype)));
+            format!("minecraft:{short}")
+        }
+        _ if short == "copper_bulb" || short.ends_with("_copper_bulb") => {
+            states.push(("lit", BedrockStateVal::Byte(prop_bool(props, "lit"))));
+            states.push(("powered_bit", BedrockStateVal::Byte(prop_bool(props, "powered"))));
+            format!("minecraft:{short}")
+        }
+        _ if short.ends_with("lightning_rod") => {
+            states.push((
+                "facing_direction",
+                BedrockStateVal::Int(facing_6_to_int(get_prop(props, "facing"))),
+            ));
+            states.push(("powered_bit", BedrockStateVal::Byte(prop_bool(props, "powered"))));
+            format!("minecraft:{short}")
+        }
+        _ if short.ends_with("_coral_wall_fan") => {
+            states.push((
+                "coral_direction",
+                BedrockStateVal::Int(coral_wall_dir(get_prop(props, "facing"))),
+            ));
+            format!("minecraft:{short}")
+        }
+        _ if short.ends_with("_coral_fan") => {
+            states.push(("coral_fan_direction", BedrockStateVal::Int(0)));
+            format!("minecraft:{short}")
+        }
+        _ if short.ends_with("_sapling") && !short.starts_with("potted_") => {
+            states.push(("age_bit", BedrockStateVal::Byte(prop_int(props, "stage", 0).clamp(0, 1) as i8)));
+            format!("minecraft:{short}")
+        }
+        _ if short == "candle_cake" || short.ends_with("_candle_cake") => {
+            states.push(("lit", BedrockStateVal::Byte(prop_bool(props, "lit"))));
+            format!("minecraft:{short}")
+        }
+        // ── Skulls & Mob Heads (floor + wall) ────────────────────────────────
+        _ if short.ends_with("_wall_skull") || short.ends_with("_wall_head") => {
+            states.push((
+                "facing_direction",
+                BedrockStateVal::Int(facing_6_to_int(get_prop(props, "facing")).clamp(2, 5)),
+            ));
+            if let Some(prefix) = short.strip_suffix("_wall_skull") {
+                format!("minecraft:{prefix}_skull")
+            } else if let Some(prefix) = short.strip_suffix("_wall_head") {
+                format!("minecraft:{prefix}_head")
+            } else {
+                format!("minecraft:{short}")
+            }
+        }
+        _ if short.ends_with("_skull") || short.ends_with("_head") => {
+            states.push(("facing_direction", BedrockStateVal::Int(1)));
             format!("minecraft:{short}")
         }
 
@@ -1269,10 +1716,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "facing_direction",
                 BedrockStateVal::Int(facing_6_to_int(get_prop(props, "facing")).clamp(2, 5)),
             ));
-            if short == "oak_wall_sign" {
-                "minecraft:wall_sign".to_owned()
-            } else {
-                format!("minecraft:{short}")
+            match short {
+                "oak_wall_sign" => "minecraft:wall_sign".to_owned(),
+                "dark_oak_wall_sign" => "minecraft:darkoak_wall_sign".to_owned(),
+                _ => format!("minecraft:{short}"),
             }
         }
         _ if short.ends_with("_sign") => {
@@ -1280,11 +1727,13 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "ground_sign_direction",
                 BedrockStateVal::Int(prop_int(props, "rotation", 0).clamp(0, 15)),
             ));
-            if short == "oak_sign" {
-                "minecraft:standing_sign".to_owned()
-            } else {
-                let wood = &short[..short.len() - "_sign".len()];
-                format!("minecraft:{wood}_standing_sign")
+            match short {
+                "oak_sign" => "minecraft:standing_sign".to_owned(),
+                "dark_oak_sign" => "minecraft:darkoak_standing_sign".to_owned(),
+                _ => {
+                    let wood = &short[..short.len() - "_sign".len()];
+                    format!("minecraft:{wood}_standing_sign")
+                }
             }
         }
         _ if short.ends_with("_bed") => {
@@ -1327,7 +1776,11 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "facing_direction",
                 BedrockStateVal::Int(facing_6_to_int(get_prop(props, "facing")).clamp(2, 5)),
             ));
-            format!("minecraft:{short}")
+            if short == "light_gray_glazed_terracotta" {
+                "minecraft:silver_glazed_terracotta".to_owned()
+            } else {
+                format!("minecraft:{short}")
+            }
         }
         _ if short.ends_with("_candle") || short == "candle" => {
             let cnt = prop_int(props, "candles", 1).clamp(1, 4);
