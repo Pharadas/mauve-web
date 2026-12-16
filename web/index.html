@@ -1519,6 +1519,9 @@
     let currentWorldEdition = "java"; // "java" | "bedrock" | "both"
     let currentChunkFormat = "mcpz";  // "mcpz" | "mcpb"
     let currentBedrockUri = "";
+    let currentBedrockHost = "";
+    let currentBedrockPort = 19132;
+    let currentBedrockHostnameMode = false;
     function applyWorldEditionInfo(info) {
       if (!info || typeof info !== "object") return;
       const rawEd = String(info.edition || "").toLowerCase().trim();
@@ -1534,8 +1537,14 @@
         currentWorldEdition = info.geyser_enabled ? "both" : "java";
         currentChunkFormat = rawFmt === "mcpb" ? "mcpb" : "mcpz";
       }
+      if (typeof info.bedrock_hostname_mode === "boolean") currentBedrockHostnameMode = info.bedrock_hostname_mode;
+      if (typeof info.bedrock_host === "string" && info.bedrock_host.trim()) currentBedrockHost = info.bedrock_host.trim();
+      if (Number(info.bedrock_port) > 0) currentBedrockPort = Number(info.bedrock_port);
       if (typeof info.bedrock_uri === "string" && info.bedrock_uri.startsWith("minecraft://")) {
         currentBedrockUri = info.bedrock_uri;
+      } else if (!currentBedrockUri && currentBedrockHost && (currentWorldEdition === "bedrock" || currentWorldEdition === "both")) {
+        const nm = encodeURIComponent(info.world_name || info.display_name || worldId || "Mauve");
+        currentBedrockUri = `minecraft://?addExternalServer=${nm}|${currentBedrockHost}:${currentBedrockPort || 19132}`;
       }
       const edBadge = document.getElementById("editionBadge");
       if (edBadge) {
@@ -1563,7 +1572,13 @@
       const helpEl = document.getElementById("joinCardHelpText");
       if (helpEl) {
         if (currentWorldEdition === "bedrock") {
-          helpEl.innerHTML = `Keep this Field Book open to power <strong>Bedrock terrain offload</strong> &amp; the live biome map &mdash; enter the 12-character Pair Code shown on your Bedrock screen.`;
+          const portNote = currentBedrockPort === 19132 ? " on default port <code class=\"mono\">19132</code>" : ` on port <code class=\"mono\">${escapeHtml(String(currentBedrockPort))}</code>`;
+          helpEl.innerHTML = `Join in Minecraft Bedrock${portNote} &mdash; keep this Field Book open to power <strong>Bedrock terrain offload</strong> &amp; the live map, then enter your on-screen 12-char Pair Code.`;
+        } else if (currentWorldEdition === "both") {
+          const sameAddrNote = (currentBedrockHostnameMode && currentBedrockPort === 19132)
+            ? `Java (<code class="mono">:25565</code>) &amp; Bedrock (<code class="mono">:19132</code>) share this address &mdash; `
+            : "";
+          helpEl.innerHTML = `${sameAddrNote}keep this sketchbook open while exploring, then click the chat link or run <code class="mono">/mauve qr</code> to sketch your map live.`;
         } else {
           helpEl.innerHTML = `Keep this sketchbook open while exploring &mdash; click the chat link or run <code class="mono">/mauve qr</code> to sketch your map and recipe notes live.`;
         }
@@ -1688,7 +1703,15 @@
         const host = window.location.hostname || "127.0.0.1";
         const fmtHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
         currentMcAddr = st.join_ip ? st.join_ip : `${fmtHost}:${port}`;
-        document.getElementById("serverAddrCode").textContent = currentMcAddr;
+        const addrEl = document.getElementById("serverAddrCode");
+        if (addrEl) {
+          addrEl.textContent = currentMcAddr;
+          addrEl.title = (currentWorldEdition === "bedrock" && currentBedrockPort === 19132)
+            ? "Click to copy Bedrock address (default port 19132)"
+            : (currentWorldEdition === "both" && currentBedrockHostnameMode && currentBedrockPort === 19132
+              ? "Click to copy shared Java (:25565) & Bedrock (:19132) address"
+              : "Click to copy Minecraft server address");
+        }
         const isLocal = host === "127.0.0.1" || host === "localhost" || host === "::1";
         const lanWrap = document.getElementById("lanChipWrap");
         if (isLocal && st.lan_ip && st.lan_ip !== "127.0.0.1") {

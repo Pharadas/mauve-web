@@ -802,7 +802,7 @@
                   <button type="button" class="mc-btn btn-sm" onclick="copyLaunchAddr()">Copy Address</button>
                 </div>
                 <div id="bedrockSplitRow" class="hidden" style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11.5px;">
-                  <span class="muted">Host: <code id="bedrockHostCode" class="mono" style="color:var(--fg);cursor:pointer;" onclick="copyBedrockHost()">—</code> &middot; UDP/TCP Port: <code id="bedrockPortCode" class="mono" style="color:var(--green);font-weight:700;cursor:pointer;" onclick="copyBedrockPort()">19132</code></span>
+                  <span id="bedrockSplitText" class="muted">Host: <code id="bedrockHostCode" class="mono" style="color:var(--fg);cursor:pointer;" onclick="copyBedrockHost()">—</code> &middot; UDP/TCP Port: <code id="bedrockPortCode" class="mono" style="color:var(--green);font-weight:700;cursor:pointer;" onclick="copyBedrockPort()">19132</code></span>
                   <span id="launchBedrockOffloadBadge" class="badge st-live">Terrain Offload</span>
                 </div>
                 <div id="javaDirectRow" class="muted" style="font-size:11.5px;margin-top:6px;">
@@ -810,12 +810,12 @@
                 </div>
               </div>
               <div id="geyserAddrBox" class="wt-inset hidden" style="padding:10px 14px;">
-                <div class="subtle" style="font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Bedrock Cross-Play (Geyser &middot; UDP)</div>
+                <div id="geyserAddrTitle" class="subtle" style="font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Bedrock Cross-Play (Geyser &middot; UDP)</div>
                 <div class="row-between" style="margin-top:5px;">
                   <code id="geyserAddrCode" class="mono" style="font-size:13.5px;font-weight:700;color:var(--accent-fg);">—</code>
-                  <button type="button" class="mc-btn-secondary btn-sm" onclick="copyGeyserAddr()">Copy Bedrock</button>
+                  <button type="button" id="geyserCopyBtn" class="mc-btn-secondary btn-sm" onclick="copyGeyserAddr()">Copy Bedrock</button>
                 </div>
-                <div class="muted" style="font-size:11px;margin-top:4px;">
+                <div id="geyserAddrHelp" class="muted" style="font-size:11px;margin-top:4px;">
                   Join on Phone, Console, or Windows Bedrock using this address &amp; UDP port (no Java account required).
                 </div>
               </div>
@@ -1135,6 +1135,8 @@
         error: ""
       },
       bedrockEnabled: true,
+      bedrockHostnameMode: null,
+      bedrockHostnamePort: 19132,
       geyserAvailable: true,
       geyserMaxVersion: "26.3",
       editionSwitchHint: "",
@@ -1855,16 +1857,28 @@
       const fieldBookHref = (typeof w.field_book_url === "string" && w.field_book_url.startsWith("/"))
         ? w.field_book_url
         : `/companion?world=${encodeURIComponent(w.id)}`;
+      const bPortCard = Number(w.bedrock_port || (isBedrock ? w.port : w.geyser_port) || 0);
+      const bHostModeCard = isWorldBedrockHostnameMode(w);
       const extraMetaParts = [];
       if (isBedrock) {
+        if (bPortCard === 19132) extraMetaParts.push("Port 19132 (default)");
+        else if (bPortCard > 0) extraMetaParts.push(`UDP/TCP :${bPortCard}`);
         if (w.bedrock_offload_enabled !== false) extraMetaParts.push("Terrain Offload");
         const pc = Number(w.pack_count || 0);
         if (pc > 0) extraMetaParts.push(`${pc} add-on${pc === 1 ? "" : "s"}`);
-      } else if (isBoth && (w.bedrock_port || w.geyser_port)) {
-        extraMetaParts.push(`Bedrock UDP :${w.bedrock_port || w.geyser_port}`);
+      } else if (isBoth && bPortCard > 0) {
+        extraMetaParts.push(bHostModeCard && bPortCard === 19132
+          ? "Same address · Bedrock :19132"
+          : `Bedrock UDP :${bPortCard}`);
       }
       const extraMetaHtml = extraMetaParts.length ? ` &middot; ${esc(extraMetaParts.join(" · "))}` : "";
-      const addrChipLabel = isBedrock ? `${w.join_ip} (UDP)` : w.join_ip;
+      const addrChipValue = (isBedrock && bHostModeCard && bPortCard === 19132 && w.bedrock_host)
+        ? w.bedrock_host
+        : w.join_ip;
+      const addrChipLabel = (isBedrock && !bHostModeCard) ? `${addrChipValue} (UDP)` : addrChipValue;
+      const addrChipTitle = isBedrock
+        ? (bHostModeCard && bPortCard === 19132 ? "Click to copy Bedrock address (default port 19132)" : "Click to copy Bedrock server address")
+        : (isBoth && bHostModeCard && bPortCard === 19132 ? "Click to copy shared Java & Bedrock address (default ports 25565 / 19132)" : "Click to copy server address");
 
       return `
         <div class="world-card">
@@ -1891,7 +1905,7 @@
 
             <div class="row-gap">
               <span aria-hidden="true">${moodDoodle}</span>
-              <button type="button" class="ip-chip" data-action="copy-ip" data-ip="${esc(w.join_ip)}" title="Click to copy server address">
+              <button type="button" class="ip-chip" data-action="copy-ip" data-ip="${esc(addrChipValue)}" title="${esc(addrChipTitle)}">
                 ${MauveUI.iconSvg("copy", "ico-sm")}
                 <span>${esc(addrChipLabel)}</span>
               </button>
@@ -1907,7 +1921,7 @@
                   : (w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="stop" data-id="${esc(w.id)}">${MauveUI.iconSvg("stop", "ico-sm")} Sleep</button>` : ""))}
               <button type="button" class="mc-btn-secondary btn-sm" data-action="launch" data-id="${esc(w.id)}">Connect &amp; Share</button>
               <a class="mc-btn btn-sm" href="${esc(fieldBookHref)}" title="${isBedrock ? "Open Field Book live map &amp; Bedrock terrain offload worker" : "Open this world's interactive map &amp; Field Book"}">${isBedrock ? "Field Book &amp; Worker" : "Field Book &amp; Map"}</a>
-              ${(isBedrock && w.bedrock_uri) ? `<a class="mc-btn-secondary btn-sm" href="${esc(w.bedrock_uri)}" title="Add directly to Minecraft Bedrock">${MauveUI.iconSvg("phone", "ico-sm")} Add to Bedrock</a>` : ""}
+              ${((isBedrock || isBoth) && w.bedrock_uri) ? `<a class="mc-btn-secondary btn-sm" href="${esc(w.bedrock_uri)}" title="Add directly to Minecraft Bedrock">${MauveUI.iconSvg("phone", "ico-sm")} Add to Bedrock</a>` : ""}
             </div>
             <div class="row-gap">
               ${app.isAdminOwner ? `<a class="mc-btn-secondary btn-sm" href="/stats?world=${encodeURIComponent(w.id)}">Stats</a>` : ""}
@@ -3281,25 +3295,58 @@
       const pick = (a) => a[Math.floor(Math.random() * a.length)];
       return `${pick(SLUG_ADJ)}-${pick(SLUG_NOUN)}-${pick(SLUG_PLACE)}`;
     }
+    function isDomainHostname(host) {
+      const h = String(host || "").trim().toLowerCase();
+      return Boolean(h && h.includes(".") && h !== "localhost" && !/^[0-9.]+$/.test(h) && !h.includes(":"));
+    }
+    function effectivePreviewDomain() {
+      if (app.wildcardDomain && isDomainHostname(app.wildcardDomain)) return app.wildcardDomain.trim();
+      const h = app.publicHost || window.location.hostname || "";
+      return isDomainHostname(h) ? h.trim() : "";
+    }
+    function isBedrockHostnameModeActive() {
+      if (typeof app.bedrockHostnameMode === "boolean") return app.bedrockHostnameMode;
+      return Boolean(effectivePreviewDomain());
+    }
+    function isWorldBedrockHostnameMode(w) {
+      if (w && typeof w.bedrock_hostname_mode === "boolean") return w.bedrock_hostname_mode;
+      const bHost = String((w && (w.bedrock_host || w.join_ip)) || "").trim().toLowerCase();
+      const bPort = Number((w && (w.bedrock_port || w.geyser_port || w.port)) || 0);
+      const slug = String((w && w.slug) || "").trim().toLowerCase();
+      return bPort === 19132 && isDomainHostname(bHost) && Boolean(slug && bHost.startsWith(slug + "."));
+    }
     function formatDraftJoinPreview() {
       const h = app.publicHost || window.location.hostname || "127.0.0.1";
-      const isDom = h.includes(".") && h !== "localhost" && !/^[0-9.]+$/.test(h) && !h.includes(":");
-      if (normalizedLoader(draft.loader) === "bedrock") {
+      const dom = effectivePreviewDomain();
+      const isBedrock = normalizedLoader(draft.loader) === "bedrock";
+      const bHostMode = isBedrockHostnameModeActive();
+      if (isBedrock) {
         if (app.editingWorldId) {
           const w = getEditingWorld();
-          if (w && w.port) return `${h}:${w.port} (UDP)`;
+          if (w) {
+            if (dom && bHostMode && draft.slug) {
+              const bp = Number(app.bedrockHostnamePort || 19132);
+              return bp === 19132 ? `${draft.slug}.${dom}` : `${draft.slug}.${dom}:${bp}`;
+            }
+            if (w.join_ip) return w.join_ip;
+            if (w.port) return `${h}:${w.port} (UDP)`;
+          }
+        }
+        if (dom && bHostMode && draft.slug) {
+          const bp = Number(app.bedrockHostnamePort || 19132);
+          return bp === 19132 ? `${draft.slug}.${dom}` : `${draft.slug}.${dom}:${bp}`;
         }
         return `${h}:<UDP port ${(app.bedrockCatalog && app.bedrockCatalog.default_port) || 19132}+>`;
       }
       if (app.editingWorldId) {
         const w = getEditingWorld();
         if (w) {
-          if (isDom && draft.slug) return `${draft.slug}.${h}`;
+          if (dom && draft.slug) return `${draft.slug}.${dom}`;
           if (w.port) return `${h}:${w.port}`;
           if (w.join_ip) return w.join_ip;
         }
       }
-      return isDom ? `${draft.slug}.${h}` : `${h}:<dedicated port>`;
+      return (dom && draft.slug) ? `${draft.slug}.${dom}` : `${h}:<dedicated port>`;
     }
     function rerollSlug() {
       draft.slug = makeSlug();
@@ -3378,10 +3425,25 @@
       document.getElementById("sumHost").textContent = previewAddr;
       const sd = document.getElementById("slugDisplay");
       if (sd) sd.textContent = previewAddr;
+      const dom = effectivePreviewDomain();
+      const bHostMode = Boolean(dom && isBedrockHostnameModeActive());
+      const bp = Number(app.bedrockHostnamePort || 19132);
       const sal = document.getElementById("slugAddrLabel");
-      if (sal) sal.textContent = isBedrock ? "Bedrock Address (UDP / TCP)" : (p.edition === "both" ? "Minecraft Java Address (+ Bedrock UDP port)" : "Minecraft Address");
+      if (sal) {
+        if (isBedrock) {
+          sal.textContent = bHostMode
+            ? (bp === 19132 ? "Bedrock Address · Default Port 19132" : `Bedrock Address · Port ${bp}`)
+            : "Bedrock Address (UDP / TCP)";
+        } else if (p.edition === "both") {
+          sal.textContent = bHostMode
+            ? `Shared Address · Java (:25565) & Bedrock (:${bp})`
+            : "Minecraft Java Address (+ Bedrock UDP port)";
+        } else {
+          sal.textContent = "Minecraft Address";
+        }
+      }
       const rrb = document.getElementById("rerollSlugBtn");
-      if (rrb) rrb.classList.toggle("hidden", isBedrock);
+      if (rrb) rrb.classList.toggle("hidden", isBedrock && !bHostMode);
       const rows = [
         ["Edition", edMeta.label],
         ["Version", isBedrock ? formatBedrockVerLabel(p.mc_version) : `Minecraft ${p.mc_version}`],
@@ -3547,7 +3609,16 @@
         || null;
     }
     function selectLaunchWorld(id) { app.launchWorldId = id; renderLaunchPage(); }
-    function copyLaunchAddr() { const w = getLaunchWorld(); if (w) copyText(w.join_ip, `Copied: ${w.join_ip}`); }
+    function copyLaunchAddr() {
+      const w = getLaunchWorld();
+      if (!w) return;
+      const isBedrock = resolveWorldEdition(w) === "bedrock";
+      const bHostMode = isWorldBedrockHostnameMode(w);
+      const bPort = Number(w.bedrock_port || w.port || 19132);
+      const addr = (isBedrock && bHostMode && bPort === 19132 && w.bedrock_host) ? w.bedrock_host : w.join_ip;
+      const note = (isBedrock && bHostMode && bPort === 19132) ? `Copied: ${addr} (default port 19132)` : `Copied: ${addr}`;
+      copyText(addr, note);
+    }
     function copyDirectAddr() { const w = getLaunchWorld(); if (w) copyText(w.direct_ip || w.join_ip, `Copied fallback: ${w.direct_ip || w.join_ip}`); }
     function buildDiscordText(w) {
       const edition = resolveWorldEdition(w);
@@ -3555,6 +3626,7 @@
       const isBoth = edition === "both";
       const mcVer = w.mc_version || (isBedrock ? "stable" : "26.3");
       const edTitle = isBedrock ? `Minecraft Bedrock (${mcVer})` : (isBoth ? `Minecraft ${mcVer} (Java + Bedrock)` : `Minecraft Java ${mcVer}`);
+      const bHostMode = isWorldBedrockHostnameMode(w);
       const lines = [
         `**${w.display_name || w.id}** — ${edTitle} (${w.hardcore ? "Hardcore" : (w.gamemode || "Survival")})`,
       ];
@@ -3563,16 +3635,30 @@
       }
       const fieldBookUrl = `${window.location.origin}${(typeof w.field_book_url === "string" && w.field_book_url.startsWith("/")) ? w.field_book_url : ("/companion?world=" + encodeURIComponent(w.id))}`;
       if (isBedrock) {
-        const bHost = w.bedrock_host || app.publicHost;
-        const bPort = w.bedrock_port || w.port || 19132;
-        lines.push(`• **Minecraft Bedrock (UDP/TCP):** Server Address \`${bHost}\` · Port \`${bPort}\``);
+        const bHost = w.bedrock_host || (bHostMode ? (w.subdomain_ip || w.join_ip) : "") || app.publicHost;
+        const bPort = Number(w.bedrock_port || w.port || 19132);
+        if (bHostMode && bPort === 19132) {
+          lines.push(`• **Minecraft Bedrock:** \`${bHost}\` (default port \`19132\`)`);
+        } else {
+          lines.push(`• **Minecraft Bedrock (UDP/TCP):** Server Address \`${bHost}\` · Port \`${bPort}\``);
+        }
         lines.push(`• **Field Book & Terrain Worker:** ${fieldBookUrl}`);
         lines.push(`Join in Minecraft Bedrock and enter the 12-char Pair Code shown on screen to unlock the world & live map.`);
       } else {
-        lines.push(`• **Minecraft Java ${mcVer}:** \`${w.join_ip}\``);
-        if (isBoth && (w.bedrock_port || w.geyser_port)) {
-          const gHost = w.bedrock_host || app.publicHost;
-          lines.push(`• **Minecraft Bedrock (Geyser UDP):** Server Address \`${gHost}\` · Port \`${w.bedrock_port || w.geyser_port}\``);
+        const gPort = Number(w.bedrock_port || w.geyser_port || 0);
+        const gHost = w.bedrock_host || (bHostMode ? (w.subdomain_ip || w.join_ip) : "") || app.publicHost;
+        const sameSharedAddr = isBoth && bHostMode && gPort === 19132 && String(gHost).toLowerCase() === String(w.join_ip || "").toLowerCase();
+        if (sameSharedAddr) {
+          lines.push(`• **Java ${mcVer} & Bedrock (Same Address):** \`${w.join_ip}\` (Java default port \`25565\` · Bedrock default port \`19132\`)`);
+        } else {
+          lines.push(`• **Minecraft Java ${mcVer}:** \`${w.join_ip}\``);
+          if (isBoth && gPort > 0) {
+            if (bHostMode && gPort === 19132) {
+              lines.push(`• **Minecraft Bedrock (Cross-Play):** \`${gHost}\` (default port \`19132\`)`);
+            } else {
+              lines.push(`• **Minecraft Bedrock (Geyser UDP):** Server Address \`${gHost}\` · Port \`${gPort}\``);
+            }
+          }
         }
         lines.push(
           `• **Field Book & Live Map:** ${fieldBookUrl}`,
@@ -3584,10 +3670,15 @@
     function copyDiscordSnippet() { const w = getLaunchWorld(); if (w) copyText(buildDiscordText(w), "Discord invite copied!"); }
     function copyGeyserAddr() {
       const w = getLaunchWorld();
-      const port = w && (w.bedrock_port || w.geyser_port);
+      const port = Number((w && (w.bedrock_port || w.geyser_port)) || 0);
       if (!w || !w.geyser_enabled || !port) return;
-      const gHost = w.bedrock_host || app.publicHost;
-      copyText(`${gHost}:${port}`, `Copied Bedrock address ${gHost}:${port}`);
+      const bHostMode = isWorldBedrockHostnameMode(w);
+      const gHost = w.bedrock_host || (bHostMode ? (w.subdomain_ip || w.join_ip) : "") || app.publicHost;
+      if (bHostMode && port === 19132) {
+        copyText(gHost, `Copied Bedrock address: ${gHost} (default port 19132)`);
+      } else {
+        copyText(`${gHost}:${port}`, `Copied Bedrock address ${gHost}:${port}`);
+      }
     }
     function copyBedrockHost() {
       const w = getLaunchWorld();
@@ -3680,8 +3771,22 @@
           ? `Join in Minecraft Bedrock (${mcVer})`
           : (isBoth ? `Join in Minecraft Java ${mcVer} + Bedrock` : `Join in Minecraft Java ${mcVer}`);
       }
+      const bHostMode = isWorldBedrockHostnameMode(w);
+      const bPort = Number(w.bedrock_port || (isBedrock ? w.port : w.geyser_port) || 19132);
+      const hasGeyser = !isBedrock && Boolean(w.geyser_enabled) && Number(w.bedrock_port || w.geyser_port || 0) > 0;
+      const gHost = w.bedrock_host || (bHostMode ? (w.subdomain_ip || w.join_ip) : "") || app.publicHost;
+      const gPort = Number(w.bedrock_port || w.geyser_port || 0);
+      const sameSharedAddr = hasGeyser && bHostMode && gPort === 19132 && String(gHost).toLowerCase() === String(w.join_ip || "").toLowerCase();
       if (addrLbl) {
-        addrLbl.textContent = isBedrock ? "Bedrock Server Address (UDP / TCP)" : "Server Address";
+        if (isBedrock) {
+          addrLbl.textContent = (bHostMode && bPort === 19132)
+            ? "Bedrock Server Address (Default Port 19132)"
+            : "Bedrock Server Address (UDP / TCP)";
+        } else if (sameSharedAddr) {
+          addrLbl.textContent = "Shared Server Address (Java & Bedrock)";
+        } else {
+          addrLbl.textContent = "Server Address";
+        }
       }
       const stB = document.getElementById("launchStatusBadge");
       stB.textContent = w.status === "live" ? "Online" : (w.status === "starting" ? "Starting..." : "Sleeping");
@@ -3704,7 +3809,8 @@
         dlEl.textContent = dTxt;
         dlEl.classList.toggle("hidden", !dTxt);
       }
-      document.getElementById("javaAddrCode").textContent = w.join_ip;
+      const heroAddr = (isBedrock && bHostMode && bPort === 19132 && w.bedrock_host) ? w.bedrock_host : w.join_ip;
+      document.getElementById("javaAddrCode").textContent = heroAddr;
       const directIp = w.direct_ip || "";
       document.getElementById("javaDirectCode").textContent = directIp || w.join_ip;
       const directRow = document.getElementById("javaDirectRow");
@@ -3712,10 +3818,15 @@
 
       if (bSplit) {
         if (isBedrock) {
-          const bHost = w.bedrock_host || app.publicHost;
-          const bPort = w.bedrock_port || w.port || 19132;
-          document.getElementById("bedrockHostCode").textContent = bHost;
-          document.getElementById("bedrockPortCode").textContent = String(bPort);
+          const bHost = w.bedrock_host || (bHostMode ? (w.subdomain_ip || w.join_ip) : "") || app.publicHost;
+          const bSplitText = document.getElementById("bedrockSplitText");
+          if (bSplitText) {
+            if (bHostMode && bPort === 19132) {
+              bSplitText.innerHTML = `Port <code id="bedrockPortCode" class="mono" style="color:var(--green);font-weight:700;cursor:pointer;" onclick="copyBedrockPort()">19132</code> <strong>(default)</strong> &middot; No custom port typing needed`;
+            } else {
+              bSplitText.innerHTML = `Host: <code id="bedrockHostCode" class="mono" style="color:var(--fg);cursor:pointer;" onclick="copyBedrockHost()">${esc(bHost)}</code> &middot; UDP/TCP Port: <code id="bedrockPortCode" class="mono" style="color:var(--green);font-weight:700;cursor:pointer;" onclick="copyBedrockPort()">${esc(String(bPort))}</code>`;
+            }
+          }
           const offB = document.getElementById("launchBedrockOffloadBadge");
           if (offB) {
             offB.textContent = w.bedrock_offload_enabled === false ? "Direct BDS" : "Terrain Offload";
@@ -3729,12 +3840,23 @@
 
       const gBox = document.getElementById("geyserAddrBox");
       const gCode = document.getElementById("geyserAddrCode");
-      const hasGeyser = !isBedrock && Boolean(w.geyser_enabled) && Number(w.bedrock_port || w.geyser_port || 0) > 0;
+      const gTitle = document.getElementById("geyserAddrTitle");
+      const gHelp = document.getElementById("geyserAddrHelp");
       if (gBox && gCode) {
         if (hasGeyser) {
-          const gHost = w.bedrock_host || app.publicHost;
-          const gPort = w.bedrock_port || w.geyser_port;
-          gCode.textContent = `${gHost} · Port ${gPort}`;
+          if (sameSharedAddr) {
+            if (gTitle) gTitle.textContent = "Bedrock Cross-Play · Same Address, Default Ports";
+            gCode.textContent = "Same address · Port 19132 (default)";
+            if (gHelp) gHelp.textContent = "Java and Bedrock players connect using the exact same address above — Java uses default port 25565 and Bedrock (Phone, Console, Windows) uses default port 19132 (no custom port typing or Java account required).";
+          } else if (bHostMode && gPort === 19132) {
+            if (gTitle) gTitle.textContent = "Bedrock Cross-Play (Default Port 19132)";
+            gCode.textContent = `${gHost} · Port 19132 (default)`;
+            if (gHelp) gHelp.textContent = "Join on Phone, Console, or Windows Bedrock using this address on Bedrock's default port 19132 (no Java account required).";
+          } else {
+            if (gTitle) gTitle.textContent = "Bedrock Cross-Play (Geyser · UDP)";
+            gCode.textContent = `${gHost} · Port ${gPort}`;
+            if (gHelp) gHelp.textContent = "Join on Phone, Console, or Windows Bedrock using this address & UDP port (no Java account required).";
+          }
           gBox.classList.remove("hidden");
         } else {
           gBox.classList.add("hidden");
@@ -3782,8 +3904,8 @@
       const rules = [
         ["Edition", edMeta.label],
         ["Version", isBedrock ? `BDS ${mcVer}` : `MC ${mcVer}`],
-        ...(isBedrock ? [["UDP/TCP Port", String(w.bedrock_port || w.port || 19132)]] : []),
-        ...(hasGeyser ? [["Bedrock Port", String(w.bedrock_port || w.geyser_port)]] : []),
+        ...(isBedrock ? [["Bedrock Port", bPort === 19132 ? "19132 (default)" : String(bPort)]] : []),
+        ...(hasGeyser ? [["Bedrock Port", gPort === 19132 ? "19132 (default)" : String(gPort)]] : []),
         ["Mode", w.hardcore ? "Hardcore" : capWords(w.gamemode)],
         ["Difficulty", capWords(w.difficulty)],
         ["Terrain", capWords(w.level_type || "normal")],
@@ -3813,6 +3935,8 @@
       if (typeof d.geyser_available === "boolean") app.geyserAvailable = d.geyser_available;
       if (typeof d.geyser_max_version === "string" && d.geyser_max_version) app.geyserMaxVersion = d.geyser_max_version;
       if (typeof d.bedrock_enabled === "boolean") app.bedrockEnabled = d.bedrock_enabled;
+      if (typeof d.bedrock_hostname_mode === "boolean") app.bedrockHostnameMode = d.bedrock_hostname_mode;
+      if (Number(d.bedrock_hostname_port) > 0) app.bedrockHostnamePort = Number(d.bedrock_hostname_port);
       MauveUI.updateOnboardingMeta({ host: app.wildcardDomain || app.publicHost, maxWorlds: app.maxWorldsPerUser });
       app.wakeQueueSize = Number(d.wake_queue_size || 0);
       const nextSiteKey = d.turnstile_site_key || "";
@@ -3825,6 +3949,7 @@
       document.getElementById("connDot").classList.remove("offline");
       document.getElementById("connBadge").className = "badge st-live hidden";
       document.getElementById("connText").textContent = "Online";
+      if (app.page === "create") renderSummary();
     }
 
     function ensureTurnstileWidget() {
@@ -3945,10 +4070,14 @@
           app.versionsApiAvailable = true;
           app.allowVersionDownload = d.allow_download !== false;
           if (typeof d.bedrock_enabled === "boolean") app.bedrockEnabled = d.bedrock_enabled;
+          if (typeof d.bedrock_hostname_mode === "boolean") app.bedrockHostnameMode = d.bedrock_hostname_mode;
+          if (Number(d.bedrock_hostname_port) > 0) app.bedrockHostnamePort = Number(d.bedrock_hostname_port);
           if (typeof d.geyser_enabled === "boolean") app.geyserAvailable = d.geyser_enabled;
           if (typeof d.geyser_max_version === "string" && d.geyser_max_version) app.geyserMaxVersion = d.geyser_max_version;
           if (d.bedrock && typeof d.bedrock === "object") {
             app.bedrockCatalog = { ...app.bedrockCatalog, ...d.bedrock };
+            if (typeof d.bedrock.hostname_mode === "boolean") app.bedrockHostnameMode = d.bedrock.hostname_mode;
+            if (Number(d.bedrock.hostname_port) > 0) app.bedrockHostnamePort = Number(d.bedrock.hostname_port);
           }
           if (app.page === "create" && app.configCat === "core" && !app.editingWorldId) {
             const focused = document.activeElement && document.activeElement.id;

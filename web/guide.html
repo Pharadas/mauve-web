@@ -41,7 +41,7 @@
         "name": "What is the difference between Java, Native Bedrock, and Both (Cross-Play) worlds?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Java runs vanilla Paper (1.18.2 through 26.4+) for Java Edition clients. Native Bedrock runs official Mojang Bedrock Dedicated Server with Mauve's direct MCPB Virtual LevelDB terrain offload, Bedrock-parity features (fallen logs, snow-logged flora, swamp huge mushrooms, End City Elytra frames), .mcpack/.mcaddon add-ons, and zero Geyser proxy. Both (Java + Bedrock) runs Paper with per-version Geyser and Floodgate across 1.18.2 through 26.3 (strictly capped at 26.3)."
+          "text": "Java runs vanilla Paper (1.18.2 through 26.4+) for Java Edition clients. Native Bedrock runs official Mojang Bedrock Dedicated Server with Mauve's direct MCPB Virtual LevelDB terrain offload, Bedrock-parity features (fallen logs, snow-logged flora, swamp huge mushrooms, End City Elytra frames), .mcpack/.mcaddon add-ons, and zero Geyser proxy. Both (Java + Bedrock) runs Paper with per-version Geyser and Floodgate across 1.18.2 through 26.3 (strictly capped at 26.3). All three editions connect using a readable *.mauve.world subdomain on default ports (25565 Java, 19132 Bedrock) with no custom port typing."
         }
       },
       {
@@ -165,8 +165,8 @@
           </div>
           <div class="step-box">
             <div class="step-num">Step 2</div>
-            <h3>Join in Vanilla Minecraft</h3>
-            <p>For Java/Both worlds, paste your <code>*.mauve.world</code> address into Minecraft Java Multiplayer. For Native Bedrock worlds, tap <strong>Add to Minecraft Bedrock</strong> or enter the server host &amp; UDP port—no mods or custom launchers needed.</p>
+            <h3>Join in Vanilla Minecraft (No Custom Ports)</h3>
+            <p>Every edition gives you a readable <code>*.mauve.world</code> address on default ports—paste it straight into Java Multiplayer (default <code>25565</code>) or Bedrock Servers (default <code>19132</code>), or tap <strong>Add to Minecraft Bedrock</strong>. In Cross-Play worlds, Java and Bedrock share the exact same address.</p>
           </div>
           <div class="step-box">
             <div class="step-num">Step 3</div>
@@ -192,16 +192,19 @@
             <strong>Native Bedrock Edition (Official Mojang BDS + Direct <code>MCPB</code> Offload):</strong>
             Runs stock Mojang Bedrock Dedicated Server directly—<strong>zero Geyser translation layer</strong>—while
             offloading terrain generation to your browser via Mauve's Virtual LevelDB shim (<code>MCPB</code>).
-            Includes signature Bedrock worldgen parity (fallen logs with stumps, mushrooms &amp; vines, snow-logged
-            flora, swamp huge mushrooms, Swamp Hut potion cauldrons, and real End City Elytra item frames), native
-            <code>.mcpack</code> / <code>.mcaddon</code> Add-On uploads, and the live Field Book HUD.
+            Connect directly using your world's <code>*.mauve.world</code> address on Bedrock's default port
+            <code>19132</code> (zero custom port typing!), with signature Bedrock worldgen parity (fallen logs with
+            stumps, mushrooms &amp; vines, snow-logged flora, swamp huge mushrooms, Swamp Hut potion cauldrons, and
+            real End City Elytra item frames), native <code>.mcpack</code> / <code>.mcaddon</code> Add-On uploads,
+            and the live Field Book HUD.
           </li>
           <li>
             <strong>Both — Java + Bedrock Cross-Play (Paper + Geyser/Floodgate, 1.18.2–26.3):</strong>
-            Lets Java PC and Bedrock (Phone, Console, Windows) players share one Paper server with automatic
-            per-version Geyser + Floodgate bundles (and automatic ViaVersion bridging on 1.18.2–26.2). Because
-            Geyser targets up to MC <strong>26.3</strong>, cross-play is strictly supported on versions
-            <code>1.18.2–26.3</code> and unavailable on <code>26.4+</code>.
+            Lets Java PC and Bedrock (Phone, Console, Windows) players share one Paper server using the <strong>exact
+            same <code>*.mauve.world</code> address</strong> on default ports (<code>25565</code> Java,
+            <code>19132</code> Bedrock) with automatic per-version Geyser + Floodgate bundles (and automatic
+            ViaVersion bridging on 1.18.2–26.2). Because Geyser targets up to MC <strong>26.3</strong>, cross-play is
+            strictly supported on versions <code>1.18.2–26.3</code> and unavailable on <code>26.4+</code>.
           </li>
         </ul>
 
@@ -304,11 +307,11 @@
             </tr>
             <tr>
               <td>Native Bedrock (Direct BDS)</td>
-              <td>Official Mojang Bedrock Dedicated Server (Stable, Preview, or custom BDS version) with direct <code>MCPB</code> Virtual LevelDB terrain offload, fallen logs, snow-logged flora, swamp huge mushrooms, End City Elytra frames, <code>.mcpack</code>/<code>.mcaddon</code> add-ons, and Field Book HUD (zero Geyser)</td>
+              <td>Official Mojang Bedrock Dedicated Server (Stable, Preview, or custom BDS version) reachable on your world's <code>*.mauve.world</code> address (default port <code>19132</code>) with direct <code>MCPB</code> Virtual LevelDB terrain offload, fallen logs, snow-logged flora, swamp huge mushrooms, End City Elytra frames, <code>.mcpack</code>/<code>.mcaddon</code> add-ons, and Field Book HUD (zero Geyser)</td>
             </tr>
             <tr>
               <td>Both (Java + Bedrock Cross-Play)</td>
-              <td>Paper + per-version Geyser &amp; Floodgate across 1.18.2 through 26.3 (automatic ViaVersion on 1.18.2–26.2; strictly capped at MC 26.3, never 26.4+)</td>
+              <td>Paper + per-version Geyser &amp; Floodgate across 1.18.2 through 26.3 (automatic ViaVersion on 1.18.2–26.2; strictly capped at MC 26.3, never 26.4+) — Java (<code>:25565</code>) and Bedrock (<code>:19132</code>) connect via the exact same <code>*.mauve.world</code> address</td>
             </tr>
             <tr>
               <td>Mobile Browsers</td>

@@ -1984,16 +1984,21 @@
       const bRowPill = document.getElementById("bedrockRowPill");
       const isNativeBedrock = currentAdminEdition === "bedrock" || currentAdminLoader === "bedrock";
       if (isNativeBedrock || net.bedrock_installed) {
-        const bHost = net.wan_ip || (isLocal && net.lan_ip && net.lan_ip !== "127.0.0.1" ? net.lan_ip : host);
-        const bPort = isNativeBedrock ? (port || net.bedrock_port || 19132) : (net.bedrock_port || 19132);
+        const bHostMode = Boolean(net.bedrock_hostname_mode);
+        const bHost = net.bedrock_host || net.wan_ip || (isLocal && net.lan_ip && net.lan_ip !== "127.0.0.1" ? net.lan_ip : host);
+        const bPort = Number(net.bedrock_port || (isNativeBedrock ? port : 0) || 19132);
         if (bRowPill) {
           bRowPill.textContent = isNativeBedrock
             ? (currentBedrockOffload ? "NATIVE BEDROCK · MCPB OFFLOAD" : "NATIVE BEDROCK")
             : "BEDROCK CROSS-PLAY";
           bRowPill.className = "pill " + (isNativeBedrock ? "st-edition-bedrock" : "st-live");
         }
-        document.getElementById("mcBedrockAddr").textContent = `${bHost}:${bPort}`;
-        document.getElementById("bedrockDeepLink").href = `minecraft://?addExternalServer=${encodeURIComponent(t.world?.name || activeWorld)}|${bHost}:${bPort}`;
+        document.getElementById("mcBedrockAddr").textContent = (bHostMode && bPort === 19132)
+          ? `${bHost} (default :19132)`
+          : `${bHost}:${bPort}`;
+        document.getElementById("bedrockDeepLink").href = (typeof net.bedrock_uri === "string" && net.bedrock_uri.startsWith("minecraft://"))
+          ? net.bedrock_uri
+          : `minecraft://?addExternalServer=${encodeURIComponent(t.world?.name || activeWorld)}|${bHost}:${bPort}`;
         bRow.classList.remove("hidden");
       } else {
         bRow.classList.add("hidden");
@@ -2389,7 +2394,8 @@
       if (isNativeBedrock) {
         if (titleEl) titleEl.textContent = "Native Bedrock Dedicated Server (Direct BDS)";
         if (subEl) {
-          subEl.innerHTML = `This world runs Mojang's native Bedrock Dedicated Server <span class="mono">${esc(mcVer)}</span> directly on UDP/TCP port <span class="mono" id="bedrockPortLabel">${esc(String(bPort))}</span> &mdash; no Geyser proxy required.`;
+          const pDesc = Number(bPort) === 19132 ? `default port <span class="mono" id="bedrockPortLabel">19132</span>` : `UDP/TCP port <span class="mono" id="bedrockPortLabel">${esc(String(bPort))}</span>`;
+          subEl.innerHTML = `This world runs Mojang's native Bedrock Dedicated Server <span class="mono">${esc(mcVer)}</span> directly via its subdomain address on ${pDesc} &mdash; no Geyser proxy or custom port required.`;
         }
         badge.textContent = offloadActive ? "OFFLOAD ACTIVE (MCPB)" : "NATIVE BEDROCK";
         badge.className = "pill st-edition-bedrock";
@@ -2413,7 +2419,8 @@
       } else {
         if (titleEl) titleEl.textContent = "Bedrock Edition Cross-Play (Geyser + Floodgate)";
         if (subEl) {
-          subEl.innerHTML = `Let mobile, Windows Bedrock, Switch, Xbox &amp; PlayStation friends join your Java <span id="bedrockMcVerLabel">${esc(mcVer)}</span> world on UDP port <span class="mono" id="bedrockPortLabel">${esc(String(bPort))}</span> (supported up to MC <span id="geyserMaxVerLabel">${esc(maxGeyser)}</span>).`;
+          const pDesc = Number(bPort) === 19132 ? `default port <span class="mono" id="bedrockPortLabel">19132</span> (same address as Java)` : `UDP port <span class="mono" id="bedrockPortLabel">${esc(String(bPort))}</span>`;
+          subEl.innerHTML = `Let mobile, Windows Bedrock, Switch, Xbox &amp; PlayStation friends join your Java <span id="bedrockMcVerLabel">${esc(mcVer)}</span> world on ${pDesc} (supported up to MC <span id="geyserMaxVerLabel">${esc(maxGeyser)}</span>).`;
         }
         if (installBtn) {
           installBtn.classList.remove("hidden");
