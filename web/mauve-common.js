@@ -58,19 +58,43 @@
   };
 
   /* Hand-drawn inline SVG margin doodles (adapt automatically via CSS vars) */
+  let brandMarkUid = 0;
+  function mauveBrandMarkInner(uid) {
+    const idMoon = `mMoon_${uid}`;
+    const idSlopeL = `mSlopeL_${uid}`;
+    const idSlopeR = `mSlopeR_${uid}`;
+    return (
+      `<defs>`
+      + `<radialGradient id="${idMoon}" cx="50%" cy="46%" r="54%">`
+      + `<stop offset="0%" stop-color="#281d29"/>`
+      + `<stop offset="68%" stop-color="#332334"/>`
+      + `<stop offset="100%" stop-color="#4b324c"/>`
+      + `</radialGradient>`
+      + `<linearGradient id="${idSlopeL}" x1="0.35" y1="0.05" x2="0.45" y2="0.98">`
+      + `<stop offset="0%" stop-color="#8b4d78"/>`
+      + `<stop offset="35%" stop-color="#613355"/>`
+      + `<stop offset="72%" stop-color="#2a1b2a" stop-opacity="0.72"/>`
+      + `<stop offset="100%" stop-color="#19161d" stop-opacity="0"/>`
+      + `</linearGradient>`
+      + `<linearGradient id="${idSlopeR}" x1="0.55" y1="0.05" x2="0.48" y2="0.98">`
+      + `<stop offset="0%" stop-color="#965682"/>`
+      + `<stop offset="38%" stop-color="#68375b"/>`
+      + `<stop offset="74%" stop-color="#2a1b2a" stop-opacity="0.72"/>`
+      + `<stop offset="100%" stop-color="#19161d" stop-opacity="0"/>`
+      + `</linearGradient>`
+      + `</defs>`
+      + `<rect width="64" height="64" fill="#19161d"/>`
+      + `<circle cx="32" cy="28.2" r="20.2" fill="url(#${idMoon})" stroke="#d294be" stroke-width="1.8"/>`
+      + `<path d="M5.6 56.2 C15.2 51.0 20.3 40.8 22.8 25.4 C23.1 24.4 23.7 24.4 24.2 25.2 C27.2 30.0 30.2 35.6 33.7 40.3 C36.6 38.7 39.2 36.2 41.3 33.5 C41.9 32.8 42.5 32.9 42.8 33.8 C46.0 42.6 50.5 49.6 57.8 54.0 L64 64 L0 64 Z" fill="#19161d"/>`
+      + `<path d="M9.6 53.6 C16.4 48.8 20.6 40.0 22.9 26.2 L24.0 26.2 C27.0 31.0 30.0 36.2 33.7 40.7 C33.2 44.2 31.6 46.2 28.8 47.0 C24.4 48.2 20.8 52.8 14.8 55.6 Z" fill="url(#${idSlopeL})"/>`
+      + `<path d="M33.7 40.7 C36.7 39.0 39.3 36.4 41.4 33.9 L42.5 34.3 C45.7 42.8 49.8 49.0 55.2 52.8 L51.4 53.8 C46.6 50.6 43.2 46.8 39.6 45.2 C36.8 44.0 34.8 42.8 33.7 40.7 Z" fill="url(#${idSlopeR})"/>`
+      + `<path d="M20.6 37.8 C21.8 33.6 22.4 29.4 22.8 25.4 C23.1 24.4 23.7 24.4 24.2 25.2 C26.0 28.1 27.6 30.9 29.4 33.7 C28.4 34.6 27.6 33.2 26.7 34.8 C25.7 36.6 24.7 37.5 23.8 35.8 C22.9 34.2 21.8 35.2 20.6 37.8 Z" fill="#f4e8d1"/>`
+      + `<path d="M36.8 38.2 C38.5 36.8 40.0 35.2 41.3 33.5 C41.9 32.8 42.5 32.9 42.8 33.8 C43.6 35.8 44.4 37.8 45.4 39.8 C44.4 38.6 43.4 37.7 42.4 38.9 C41.4 40.0 40.5 39.4 39.6 38.3 C38.8 37.3 37.9 38.6 36.8 38.2 Z" fill="#f4e8d1"/>`
+      + `<path d="M5.6 56.2 C14.9 51.0 19.9 40.8 22.4 25.2 C22.8 24.0 23.8 23.9 24.6 24.9 C27.6 29.7 30.4 35.1 33.8 39.6 C36.4 38.0 38.9 35.7 40.9 33.1 C41.7 32.2 42.7 32.4 43.2 33.5 C46.4 42.3 50.8 49.3 57.8 54.0 C57.9 54.1 57.8 54.3 57.6 54.2 C50.1 50.0 45.2 43.0 42.0 34.4 C41.9 34.1 41.7 34.1 41.5 34.4 C39.5 37.1 36.8 39.6 34.0 41.1 C33.6 41.3 33.2 41.2 32.9 40.8 C29.5 36.3 26.6 30.8 23.8 26.2 C23.6 25.9 23.5 26.0 23.4 26.3 C21.0 41.8 15.8 52.0 5.8 56.4 C5.6 56.5 5.4 56.3 5.6 56.2 Z" fill="#f4e8d1"/>`
+    );
+  }
+
   const DOODLES = {
-    sproutCube:
-      '<path d="M13 28 L33 17 L52 27 L50 47 L31 56 L14 46 Z" fill="var(--accent-soft)"/>'
-      + '<path d="M15 26.5 C21 23 27 20 32.5 17.5 C38 20.5 44 23.5 49.5 26.5 L48.8 45.2 C43 48.5 37.5 51.5 32 54.5 C26.5 51 20.5 48 15.3 45 Z" stroke="var(--fg)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'
-      + '<path d="M15.5 27 C21 30 26.5 33 32 35.5 C38 32.8 43.5 29.8 49 26.8" stroke="var(--fg)" stroke-width="2.2" stroke-linecap="round"/>'
-      + '<path d="M32 35.5 L32 54" stroke="var(--fg)" stroke-width="2.2" stroke-linecap="round"/>'
-      + '<path d="M36 40 L45 35 M36 45.5 L45 40.5" stroke="var(--accent-fg)" stroke-width="1.8" stroke-linecap="round" opacity="0.75"/>'
-      + '<circle cx="20.5" cy="38.5" r="1.5" fill="var(--fg)"/>'
-      + '<circle cx="26.8" cy="41.5" r="1.5" fill="var(--fg)"/>'
-      + '<path d="M22.2 42.4 Q23.8 44.3 25.4 43.4" stroke="var(--fg)" stroke-width="1.7" stroke-linecap="round"/>'
-      + '<path d="M32 24 C32 18 32.5 14 33 10" stroke="var(--green)" stroke-width="2.1" stroke-linecap="round"/>'
-      + '<path d="M32.5 14 C28 11 25 13 27 16 C28.5 17.5 31 16 32.5 14 Z" fill="var(--green-soft)" stroke="var(--green)" stroke-width="1.7"/>'
-      + '<circle cx="33.5" cy="9.5" r="3.4" fill="var(--accent-soft)" stroke="var(--accent-fg)" stroke-width="2"/>',
     bee:
       '<ellipse cx="22" cy="18" rx="6" ry="4" transform="rotate(-20 22 18)" fill="var(--cyan-soft)" stroke="var(--fg)" stroke-width="1.9"/>'
       + '<ellipse cx="29" cy="18" rx="5" ry="3.5" transform="rotate(20 29 18)" fill="var(--cyan-soft)" stroke="var(--fg)" stroke-width="1.9"/>'
@@ -107,13 +131,17 @@
   }
 
   function doodleSvg(name, cls) {
+    if (name === "mauveMark" || name === "sproutCube") {
+      const d = mauveBrandMarkInner(++brandMarkUid);
+      return `<svg class="doodle ${cls || "doodle-sm"}" viewBox="0 0 64 64" fill="none" aria-hidden="true">${d}</svg>`;
+    }
     const d = DOODLES[name] || "";
-    const vb = name === "sproutCube" ? "0 0 64 64" : (name === "arrow" ? "0 0 32 24" : "0 0 48 48");
+    const vb = name === "arrow" ? "0 0 32 24" : "0 0 48 48";
     return `<svg class="doodle ${cls || "doodle-sm"}" viewBox="${vb}" fill="none" aria-hidden="true">${d}</svg>`;
   }
 
   function brandMarkSvg(cls) {
-    return doodleSvg("sproutCube", cls || "brand-mark brand-bob");
+    return doodleSvg("mauveMark", cls || "brand-mark brand-bob");
   }
 
   function escapeHtml(s) {
@@ -148,51 +176,71 @@
     }
   })();
 
-  /* Draws the cute Mauve Sprout Cube onto any legacy 16x16 or high-DPI brand <canvas> */
+  /* Draws the Night Paper Mountain "M" Moon logo crisply onto any brand <canvas> */
   const trackedBrandCanvases = new Set();
   function drawBrandCube(canvasId) {
     const id = canvasId || "brandCubeCanvas";
     const c = document.getElementById(id);
     if (!c) return;
     trackedBrandCanvases.add(id);
-    const light = isLightTheme();
+    c.classList.remove("pixelated");
+    if ((c.width || 0) < 128 || (c.height || 0) < 128) {
+      c.width = 128;
+      c.height = 128;
+    }
     const ctx = c.getContext("2d");
-    const w = c.width || 16;
-    const h = c.height || 16;
+    const w = c.width;
+    const h = c.height;
     ctx.clearRect(0, 0, w, h);
 
-    /* Crisp 16x16 pixel-sketch Mauve Sprout Cube on its signature warm cream paper stamp */
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    if (w !== 16 || h !== 16) {
-      ctx.scale(w / 16, h / 16);
-    }
-    const px = (x, y, rw, rh, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, rw, rh); };
-    const bg = light ? "#faf5ea" : "#f5ebd7";
-    const ink = "#362c34";
-    const mauveTop = "#d8b4cc";
-    const mauveMid = "#9b6288";
-    const mauveSide = "#7c496b";
-    const sage = "#4e8b67";
-    const petal = "#c88cb5";
+    ctx.imageSmoothingEnabled = true;
+    ctx.scale(w / 64, h / 64);
 
-    px(0, 0, 16, 16, bg);
-    /* Little sprout + mallow blossom on top */
-    px(7, 2, 2, 2, petal);
-    px(6, 3, 1, 1, sage);
-    px(7, 4, 2, 1, sage);
-    /* Top cube face */
-    px(4, 5, 8, 2, mauveTop);
-    px(3, 6, 10, 2, mauveTop);
-    /* Front-left & side cube faces */
-    px(3, 8, 6, 6, mauveMid);
-    px(9, 8, 4, 6, mauveSide);
-    /* Subtle bottom contour */
-    px(4, 14, 8, 1, ink);
-    /* Tiny cute eyes & smile */
-    px(4, 10, 1, 1, ink);
-    px(7, 10, 1, 1, ink);
-    px(5, 12, 2, 1, ink);
+    /* Deep plum-charcoal Night Paper background */
+    ctx.fillStyle = "#19161d";
+    ctx.fillRect(0, 0, 64, 64);
+
+    /* Luminous pastel-mauve moon halo */
+    const moonGrad = ctx.createRadialGradient(32, 26.6, 2, 32, 28.2, 20.6);
+    moonGrad.addColorStop(0, "#281d29");
+    moonGrad.addColorStop(0.68, "#332334");
+    moonGrad.addColorStop(1, "#4b324c");
+    ctx.beginPath();
+    ctx.arc(32, 28.2, 20.2, 0, Math.PI * 2);
+    ctx.fillStyle = moonGrad;
+    ctx.fill();
+    ctx.strokeStyle = "#d294be";
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    /* Base silhouette occluding lower moon ring seamlessly into Night Paper */
+    ctx.fillStyle = "#19161d";
+    ctx.fill(new Path2D("M5.6 56.2 C15.2 51.0 20.3 40.8 22.8 25.4 C23.1 24.4 23.7 24.4 24.2 25.2 C27.2 30.0 30.2 35.6 33.7 40.3 C36.6 38.7 39.2 36.2 41.3 33.5 C41.9 32.8 42.5 32.9 42.8 33.8 C46.0 42.6 50.5 49.6 57.8 54.0 L64 64 L0 64 Z"));
+
+    /* Left & right painted plum-mauve slopes fading into Night Paper */
+    const slopeL = ctx.createLinearGradient(20, 27, 23, 55);
+    slopeL.addColorStop(0, "#8b4d78");
+    slopeL.addColorStop(0.35, "#613355");
+    slopeL.addColorStop(0.72, "rgba(42, 27, 42, 0.72)");
+    slopeL.addColorStop(1, "rgba(25, 22, 29, 0)");
+    ctx.fillStyle = slopeL;
+    ctx.fill(new Path2D("M9.6 53.6 C16.4 48.8 20.6 40.0 22.9 26.2 L24.0 26.2 C27.0 31.0 30.0 36.2 33.7 40.7 C33.2 44.2 31.6 46.2 28.8 47.0 C24.4 48.2 20.8 52.8 14.8 55.6 Z"));
+
+    const slopeR = ctx.createLinearGradient(45, 34, 43, 54);
+    slopeR.addColorStop(0, "#965682");
+    slopeR.addColorStop(0.38, "#68375b");
+    slopeR.addColorStop(0.74, "rgba(42, 27, 42, 0.72)");
+    slopeR.addColorStop(1, "rgba(25, 22, 29, 0)");
+    ctx.fillStyle = slopeR;
+    ctx.fill(new Path2D("M33.7 40.7 C36.7 39.0 39.3 36.4 41.4 33.9 L42.5 34.3 C45.7 42.8 49.8 49.0 55.2 52.8 L51.4 53.8 C46.6 50.6 43.2 46.8 39.6 45.2 C36.8 44.0 34.8 42.8 33.7 40.7 Z"));
+
+    /* Warm cream snowcaps + sweeping tapered M gel-pen ridge */
+    ctx.fillStyle = "#f4e8d1";
+    ctx.fill(new Path2D("M20.6 37.8 C21.8 33.6 22.4 29.4 22.8 25.4 C23.1 24.4 23.7 24.4 24.2 25.2 C26.0 28.1 27.6 30.9 29.4 33.7 C28.4 34.6 27.6 33.2 26.7 34.8 C25.7 36.6 24.7 37.5 23.8 35.8 C22.9 34.2 21.8 35.2 20.6 37.8 Z"));
+    ctx.fill(new Path2D("M36.8 38.2 C38.5 36.8 40.0 35.2 41.3 33.5 C41.9 32.8 42.5 32.9 42.8 33.8 C43.6 35.8 44.4 37.8 45.4 39.8 C44.4 38.6 43.4 37.7 42.4 38.9 C41.4 40.0 40.5 39.4 39.6 38.3 C38.8 37.3 37.9 38.6 36.8 38.2 Z"));
+    ctx.fill(new Path2D("M5.6 56.2 C14.9 51.0 19.9 40.8 22.4 25.2 C22.8 24.0 23.8 23.9 24.6 24.9 C27.6 29.7 30.4 35.1 33.8 39.6 C36.4 38.0 38.9 35.7 40.9 33.1 C41.7 32.2 42.7 32.4 43.2 33.5 C46.4 42.3 50.8 49.3 57.8 54.0 C57.9 54.1 57.8 54.3 57.6 54.2 C50.1 50.0 45.2 43.0 42.0 34.4 C41.9 34.1 41.7 34.1 41.5 34.4 C39.5 37.1 36.8 39.6 34.0 41.1 C33.6 41.3 33.2 41.2 32.9 40.8 C29.5 36.3 26.6 30.8 23.8 26.2 C23.6 25.9 23.5 26.0 23.4 26.3 C21.0 41.8 15.8 52.0 5.8 56.4 C5.6 56.5 5.4 56.3 5.6 56.2 Z"));
+
     ctx.restore();
   }
 
@@ -1297,7 +1345,7 @@
       + `</div>`
       + `<p class="ob-step">Step 3 of 4</p>`
       + `<h2 class="ob-title" id="obSlideTitle2">Pair your Field Book</h2>`
-      + `<p class="ob-desc">Type <code>/mauve link</code> in game, then enter the code on the Field Book page to open your map and chest search.</p>`
+      + `<p class="ob-desc">Type <code>/mauve link</code> in game, then enter the code on the Field Book page to open your live map and recipe sketchbook.</p>`
       + `</section>`
 
       /* Step 4 */
@@ -1678,7 +1726,7 @@
         </div>
 
         <div id="fbDoneView" class="hidden" style="text-align:center;padding:18px 8px 6px;">
-          <div style="margin-bottom:8px;">${doodleSvg("sproutCube", "doodle-sm")}</div>
+          <div style="margin-bottom:10px;"><span class="brand-mark" style="width:42px;height:42px;border-radius:11px;">${brandMarkSvg("doodle")}</span></div>
           <h3 class="fb-title" style="font-size:22px;margin-bottom:6px;">Thanks for the feedback!</h3>
           <p class="muted" style="font-size:13px;margin:0 0 16px;">Your note has been saved for the server owner to review.</p>
           <button type="button" class="primary btn-sm" id="fbDoneCloseBtn">Done</button>

@@ -12,6 +12,11 @@
 
 #![allow(static_mut_refs)]
 
+pub mod bedrock;
+pub mod bedrock_biomes;
+pub mod bedrock_blocks;
+pub mod bedrock_entities;
+pub mod bedrock_features;
 pub mod bundle;
 pub mod decorate;
 pub mod light;
@@ -338,6 +343,7 @@ pub struct WasmSeedState {
     access_clock: u64,
     decorate_scratch: DecorateScratch,
     light_scratch: LightScratch,
+    bedrock_block_cache: Option<bedrock_blocks::BedrockBlockCache>,
 }
 
 impl WasmSeedState {
@@ -420,6 +426,7 @@ impl WasmSeedState {
             access_clock: 0,
             decorate_scratch: DecorateScratch::new(),
             light_scratch: LightScratch::new(),
+            bedrock_block_cache: None,
         })
     }
 
@@ -1498,6 +1505,312 @@ impl WasmSeedState {
         let _ = enc.finish();
         fnv
     }
+
+    /// Generates an uncompressed Bedrock LevelDB-ready `MCPB` v1 chunk payload (reusing
+    /// `horizon-world`'s `ProtoChunk` + 3×3 decoration + finalized structure mobs, and skipping
+    /// `light.rs` completely because Bedrock computes lighting client-side).
+    ///
+    /// Also extracts 256-column surface heights (relative to `min_y`) and optional surface biome
+    /// IDs so the Field Book minimap & 280-byte WS transport header work identically to Java.
+    #[allow(clippy::too_many_arguments)]
+    pub fn generate_mcpb_chunk_dim(
+        &mut self,
+        cx: i32,
+        cz: i32,
+        include_preview: bool,
+        dim: u8,
+        mcpb_out: &mut Vec<u8>,
+        out_surface_heights: &mut [u8; 256],
+        mut out_surf_biomes: Option<&mut [u8; 256]>,
+    ) -> u32 {
+        mcpb_out.clear();
+        out_surface_heights.fill(0);
+        if dim > 2 {
+            return 0;
+        }
+        let pos = ChunkPos::new(cx, cz);
+        let dim_idx = dim as usize;
+        self.ensure_dim_initialized(dim);
+
+        let mut decorated_in_wasm = false;
+        let mut save_decorated = false;
+
+        let (mut proto, (_, _, _, fnv)) = if include_preview {
+            if decorate::evict_caches_if_needed(
+                &mut self.proto_caches[dim_idx],
+                &mut self.origin_deltas[dim_idx],
+                &mut self.decorated_caches[dim_idx],
+                cx,
+                cz,
+            ) {
+                self.release_dim_starts(dim_idx);
+            }
+            let worker = match dim {
+                1 => self.nether_worker.as_mut().unwrap(),
+                2 => self.end_worker.as_mut().unwrap(),
+                _ => &mut self.worker,
+            };
+            let (assembled, snap_copy, all_ok) = decorate::assemble_decorated_chunk(
+                &self.bundle,
+                worker,
+                &mut self.proto_caches[dim_idx],
+                &mut self.origin_deltas[dim_idx],
+                &self.decorated_caches[dim_idx],
+                &mut self.decorate_scratch,
+                &mut self.access_clock,
+                cx,
+                cz,
+            );
+            decorated_in_wasm = all_ok;
+            save_decorated = true;
+            (assembled, snap_copy)
+        } else {
+            let p = self
+                .worker_for_dim(dim)
+                .generate_proto(pos)
+                .expect("Generator::generate_proto failed");
+            let snap = decorate::snapshot_undecorated(&p);
+            (p, snap)
+        };
+
+        // Fallback preview if `decorate` failed on an older bundle
+        if include_preview && !decorated_in_wasm {
+            let mut raw_reverts = self
+                .worker_for_dim(dim)
+                .preview_structures_in_chunk(&mut proto);
+            if dim == 0 {
+                decorate::paint_passthrough_canopy_trees(
+                    &self.bundle,
+                    self.seed,
+                    cx,
+                    cz,
+                    &mut proto,
+                    &mut raw_reverts,
+                );
+            }
+        }
+
+        // Extract 256-column surface heights & biomes for 280B header + minimap radar
+        let num_sections = (proto.terrain.height() / 16).clamp(1, 24) as usize;
+        let min_y = proto.terrain.min_y();
+        let block_states = self.bundle.data.block_states();
+        let mut sec_has_non_air = [false; 24];
+        let mut sec_all_non_air = [false; 24];
+        let mut top_non_air_sec: isize = -1;
+        for sec in 0..num_sections {
+            if let Some(s) = proto.terrain.section(sec) {
+                let (pal, cnts, _, _) = s.raw_palette_parts();
+                let mut any_solid = false;
+                let mut any_air = false;
+                for (&st, &cnt) in pal.iter().zip(cnts) {
+                    if cnt == 0 {
+                        continue;
+                    }
+                    if block_states.get(st).is_air() {
+                        any_air = true;
+                    } else {
+                        any_solid = true;
+                    }
+                }
+                sec_has_non_air[sec] = any_solid;
+                sec_all_non_air[sec] = any_solid && !any_air;
+                if any_solid {
+                    top_non_air_sec = sec as isize;
+                }
+            }
+        }
+        if dim == 1 && top_non_air_sec >= 0 {
+            let max_scan_y = ((num_sections as i32) * 16 - 1).min(118);
+            for lz in 0..16usize {
+                for lx in 0..16usize {
+                    let col_idx = (lz << 4) | lx;
+                    let mut seen_air = false;
+                    let mut floor_y = 120i32;
+                    for y in (0..=max_scan_y).rev() {
+                        let sec = (y >> 4) as usize;
+                        let ly = (y & 15) as usize;
+                        let is_air = proto
+                            .terrain
+                            .section(sec)
+                            .and_then(|s| s.get((ly << 8) | col_idx).ok())
+                            .map_or(true, |st| block_states.get(st).is_air());
+                        if !seen_air {
+                            if is_air {
+                                seen_air = true;
+                            }
+                        } else if !is_air {
+                            floor_y = y;
+                            break;
+                        }
+                    }
+                    out_surface_heights[col_idx] = floor_y.clamp(0, 255) as u8;
+                    if let Some(sb) = out_surf_biomes.as_deref_mut() {
+                        let bio = proto.biome_id_at(
+                            cx * 16 + lx as i32,
+                            floor_y.min(118),
+                            cz * 16 + lz as i32,
+                        );
+                        sb[col_idx] = self
+                            .bundle
+                            .gen_biome_to_net
+                            .get(bio.0 as usize)
+                            .copied()
+                            .unwrap_or(35)
+                            .min(255) as u8;
+                    }
+                }
+            }
+        } else if top_non_air_sec >= 0 {
+            let start_sec = top_non_air_sec as usize;
+            for lz in 0..16usize {
+                for lx in 0..16usize {
+                    let col_idx = (lz << 4) | lx;
+                    let mut top_y = min_y;
+                    'scan: for sec in (0..=start_sec).rev() {
+                        if !sec_has_non_air[sec] {
+                            continue;
+                        }
+                        if sec_all_non_air[sec] {
+                            top_y = min_y + (sec as i32) * 16 + 15;
+                            break 'scan;
+                        }
+                        if let Some(s) = proto.terrain.section(sec) {
+                            for ly in (0..16usize).rev() {
+                                if let Ok(st) = s.get((ly << 8) | col_idx)
+                                    && !block_states.get(st).is_air()
+                                {
+                                    top_y = min_y + (sec as i32) * 16 + (ly as i32);
+                                    break 'scan;
+                                }
+                            }
+                        }
+                    }
+                    out_surface_heights[col_idx] = (top_y - min_y).clamp(0, 255) as u8;
+                    if let Some(sb) = out_surf_biomes.as_deref_mut() {
+                        let bio =
+                            proto.biome_id_at(cx * 16 + lx as i32, top_y, cz * 16 + lz as i32);
+                        sb[col_idx] = self
+                            .bundle
+                            .gen_biome_to_net
+                            .get(bio.0 as usize)
+                            .copied()
+                            .unwrap_or(0)
+                            .min(255) as u8;
+                    }
+                }
+            }
+        }
+
+        // Gather structure starts overlapping `(cx, cz)` for HardcodedSpawnAreas (`0x39`)
+        let has_structure_start = !proto.own_starts().is_empty() || !proto.structures().is_empty();
+        let all_starts = if self.generate_structures && has_structure_start {
+            let (refs, own_starts) = self.worker_for_dim(dim).references_and_starts(pos);
+            let mut seen: Vec<(String, i32, i32)> = Vec::new();
+            let mut merged = Vec::new();
+            for s in own_starts.iter().chain(refs.iter()) {
+                let key = (s.name.clone(), s.chunk.x, s.chunk.z);
+                if !seen.contains(&key) {
+                    seen.push(key);
+                    merged.push(s.clone());
+                }
+            }
+            merged
+        } else {
+            Vec::new()
+        };
+
+        let cache = self
+            .bedrock_block_cache
+            .get_or_insert_with(bedrock_blocks::BedrockBlockCache::new);
+        let _stats = bedrock::encode_mcpb_v1(
+            &proto,
+            &self.bundle,
+            cache,
+            self.seed,
+            dim,
+            cx,
+            cz,
+            decorated_in_wasm,
+            fnv,
+            &all_starts,
+            mcpb_out,
+        );
+
+        // Cache decorated ProtoChunk for adjacent leaf relaxation & instant Field Book map tiles
+        // (zero lighting computed!)
+        if save_decorated {
+            self.access_clock += 1;
+            self.decorated_caches[dim_idx].insert((cx, cz), (proto, self.access_clock));
+        } else if self.map_proto_caches[dim_idx].len() < 128 {
+            self.access_clock += 1;
+            self.map_proto_caches[dim_idx].insert((cx, cz), (proto, self.access_clock));
+        }
+        fnv
+    }
+
+    /// Generates a complete 280-byte WebSocket upload frame (`MCPB`/`MCBN`/`MCBE`) containing
+    /// a zlib-compressed `MCPB` v1 Bedrock chunk payload.
+    #[allow(clippy::too_many_arguments)]
+    pub fn generate_bedrock_upload_frame_dim(
+        &mut self,
+        cx: i32,
+        cz: i32,
+        include_preview: bool,
+        dim: u8,
+        raw_mcpb_buf: &mut Vec<u8>,
+        frame_out: &mut Vec<u8>,
+        out_tile: Option<&mut [u8; 512]>,
+    ) -> u32 {
+        if dim > 2 {
+            frame_out.clear();
+            return 0;
+        }
+        let mut surface_heights = [0u8; 256];
+        let mut surf_biomes = [0u8; 256];
+        let want_tile = out_tile.is_some();
+        let fnv = self.generate_mcpb_chunk_dim(
+            cx,
+            cz,
+            include_preview,
+            dim,
+            raw_mcpb_buf,
+            &mut surface_heights,
+            if want_tile {
+                Some(&mut surf_biomes)
+            } else {
+                None
+            },
+        );
+        if raw_mcpb_buf.is_empty() {
+            frame_out.clear();
+            return 0;
+        }
+        if let Some(tile) = out_tile {
+            tile[..256].copy_from_slice(&surface_heights);
+            tile[256..].copy_from_slice(&surf_biomes);
+        }
+
+        let uncomp_len = raw_mcpb_buf.len();
+        let magic: &[u8; 4] = match dim {
+            1 => b"MCBN",
+            2 => b"MCBE",
+            _ => b"MCPB",
+        };
+        frame_out.clear();
+        frame_out.reserve(280 + 4096);
+        frame_out.extend_from_slice(&cx.to_be_bytes());
+        frame_out.extend_from_slice(&cz.to_be_bytes());
+        frame_out.extend_from_slice(&0u32.to_be_bytes()); // gen_us filled in-place by worker
+        frame_out.extend_from_slice(magic);
+        frame_out.extend_from_slice(&fnv.to_be_bytes());
+        frame_out.extend_from_slice(&surface_heights);
+        frame_out.extend_from_slice(&(uncomp_len as u32).to_be_bytes());
+
+        let mut enc = ZlibEncoder::new(frame_out, Compression::fast());
+        let _ = enc.write_all(raw_mcpb_buf);
+        let _ = enc.finish();
+        fnv
+    }
 }
 
 // ============================================================================
@@ -1877,6 +2190,48 @@ pub extern "C" fn wasm_generate_mcpz_chunk_dim(
         LAST_LEN = MCPZ_BUF.len();
         LAST_HASH = fnv;
         // Also populate the 2048-byte true-color MAP_TILE_V2 directly from the cached chunk (O(1) hit!)
+        LAST_MAP_TILE_FLAGS =
+            state.render_map_tile_v2(dim as u8, cx, cz, i32::MIN, &mut MAP_TILE_V2_BUF);
+        MCPZ_BUF.as_ptr()
+    }
+}
+
+/// Generates a Bedrock LevelDB-ready `MCPB` v1 chunk wrapped in Mauve's 280-byte WS frame
+/// (`MCPB`/`MCBN`/`MCBE` + zlib payload), skipping Java lighting computation completely.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn wasm_gen_chunk_bedrock(
+    seed_lo: u32,
+    seed_hi: u32,
+    cx: i32,
+    cz: i32,
+    include_preview: u32,
+    dim: u32,
+) -> *const u8 {
+    if dim > 2 {
+        unsafe {
+            MCPZ_BUF.clear();
+            LAST_LEN = 0;
+            LAST_HASH = 0;
+            QUERY_OUT_BUF.clear();
+            QUERY_OUT_BUF.extend_from_slice(b"unsupported dimension index (expected 0..=2)");
+        }
+        return std::ptr::null();
+    }
+    let state = ensure_wasm_seed_state(seed_lo, seed_hi);
+    unsafe {
+        let fnv = state.generate_bedrock_upload_frame_dim(
+            cx,
+            cz,
+            include_preview != 0,
+            dim as u8,
+            &mut RAW_PKT_BUF,
+            &mut MCPZ_BUF,
+            Some(&mut MINIMAP_TILE_BUF),
+        );
+        LAST_LEN = MCPZ_BUF.len();
+        LAST_HASH = fnv;
+        // Populate the 2048-byte true-color MAP_TILE_V2 directly from the cached chunk (O(1) hit!)
         LAST_MAP_TILE_FLAGS =
             state.render_map_tile_v2(dim as u8, cx, cz, i32::MIN, &mut MAP_TILE_V2_BUF);
         MCPZ_BUF.as_ptr()

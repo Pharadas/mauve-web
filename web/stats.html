@@ -3,8 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mauve — World Stats</title>
+  <title>Mauve — World Stats &amp; Live Server Telemetry</title>
+  <meta name="description" content="Real-time server telemetry, chunk generation metrics, TPS, memory usage, and world performance insights for Mauve Minecraft servers." />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#141118" />
+  <link rel="canonical" href="https://mauve.world/stats" />
+  <link rel="manifest" href="/site.webmanifest" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/mauve-logo.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Mauve" />
+  <meta property="og:title" content="Mauve — World Stats &amp; Live Server Telemetry" />
+  <meta property="og:description" content="Inspect live server health, TPS, memory usage, and browser chunk generation throughput on Mauve." />
+  <meta property="og:url" content="https://mauve.world/stats" />
+  <meta property="og:image" content="https://mauve.world/og-card.png" />
   <link rel="stylesheet" href="/mauve.css" />
   <script src="/mauve-common.js"></script>
   <style>
@@ -124,7 +136,7 @@
       <div id="loginCard" class="card auth-box hidden">
         <form id="loginForm">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
-            <canvas id="authCube" width="16" height="16" class="pixelated brand-mark"></canvas>
+            <canvas id="authCube" width="128" height="128" class="brand-mark"></canvas>
             <div>
               <h2 style="margin:0;">Administrator Sign In</h2>
               <div class="muted" style="font-size:12px;">Sign in to inspect live RAM, TPS, players &amp; all worlds</div>
@@ -409,10 +421,17 @@
 
       </div>
 
-      <div class="site-footer">
-        Mauve World Stats &middot; Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. &middot;
-        <a href="/companion">Field Book</a> &middot; <a href="/">Worlds</a> &middot; <a href="/stats">Stats</a> &middot; <a href="/admin">Admin</a>
-      </div>
+      <footer class="site-footer">
+        Mauve World Stats &middot;
+        <a href="/">Worlds</a> &middot;
+        <a href="/companion">Field Book</a> &middot;
+        <a href="/guide">Guide &amp; FAQ</a> &middot;
+        <a href="/about">About</a> &middot;
+        <a href="/privacy">Privacy</a> &middot;
+        <a href="/terms">Terms</a> &middot;
+        <a href="/stats">Stats</a> &middot;
+        Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
+      </footer>
     </div>
   </main>
 

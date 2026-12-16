@@ -763,6 +763,7 @@ fn build_fallback_light_table(data: &GeneratorData) -> Vec<u16> {
 pub struct WasmWorldgenBundle {
     pub data: Arc<GeneratorData>,
     pub gen_biome_to_net: Vec<u16>,
+    pub gen_biome_to_bedrock: Vec<i32>,
     pub net_biome_bits: u8,
     pub direct_block_bits: u8,
     pub net_biome_is_injective: bool,
@@ -839,9 +840,11 @@ impl WasmWorldgenBundle {
         let leaf_table = LeafDistanceTable::build(&data);
         let block_map_colors = crate::map::build_block_map_colors(&data);
         let biome_map_tints = crate::map::build_biome_map_tints(&data);
+        let gen_biome_to_bedrock = crate::bedrock_biomes::build_gen_biome_to_bedrock(&data);
         Arc::new(Self {
             data,
             gen_biome_to_net,
+            gen_biome_to_bedrock,
             net_biome_bits: net_biome_bits.clamp(4, 16),
             direct_block_bits,
             net_biome_is_injective,

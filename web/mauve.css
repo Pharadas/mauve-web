@@ -66,9 +66,9 @@
   --muted-foreground: var(--muted);
   --subtle: #a7999c;
 
-  /* Cream paper details (topbar brand stamp, bookplate kicker, paper preview swatch, address slips) */
-  --brand-mark-bg: #f5ebd7;
-  --brand-mark-border: #d8c6a6;
+  /* Night Paper brand mark & cream stationery details */
+  --brand-mark-bg: #19161d;
+  --brand-mark-border: rgba(210, 148, 190, 0.44);
   --kicker-bg: #efe2c8;
   --kicker-fg: #2b2229;
   --kicker-border: #d7c4a3;
@@ -175,8 +175,8 @@ html.light {
   --muted: #574b54;
   --subtle: #5d5159;
 
-  --brand-mark-bg: var(--bg);
-  --brand-mark-border: var(--border);
+  --brand-mark-bg: #19161d;
+  --brand-mark-border: #3a3142;
   --kicker-bg: var(--accent-soft);
   --kicker-fg: var(--accent-fg);
   --kicker-border: var(--accent-border);
@@ -381,6 +381,24 @@ body:not(.notebook-page) .brand-title .hand-title { font-size: 21px !important; 
   border-color: rgba(155, 199, 236, 0.4) !important;
   background: var(--cyan-soft) !important;
 }
+.st-edition-java {
+  color: var(--cyan) !important;
+  border-color: rgba(155, 199, 236, 0.42) !important;
+  background: var(--cyan-soft) !important;
+}
+.st-edition-bedrock {
+  color: var(--green) !important;
+  border-color: var(--green-border) !important;
+  background: var(--green-soft) !important;
+}
+.st-edition-both {
+  color: var(--accent-fg) !important;
+  border-color: var(--accent-border) !important;
+  background: var(--accent-soft) !important;
+}
+html.light .st-edition-java {
+  border-color: rgba(45, 88, 128, 0.36) !important;
+}
 
 .status-dot, .pulse-dot {
   width: 7px;
@@ -453,12 +471,11 @@ body:not(.notebook-page) .brand-title .hand-title { font-size: 21px !important; 
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  /* Keep the Sprout Cube stamp inked in dark espresso + mauve on its warm cream paper sticker */
-  --fg: #30272e;
-  --accent-fg: #733961;
-  --accent-soft: rgba(196, 138, 179, 0.30);
-  --green: #2b6343;
-  --green-soft: rgba(128, 189, 149, 0.28);
+}
+.brand-mark svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 .brand-title {
   font-size: 15px;
@@ -981,6 +998,7 @@ textarea:focus-visible,
 .cat-tab:focus-visible,
 .seg-btn:focus-visible,
 .ver-pill:focus-visible,
+.edition-card:focus-visible,
 .pin-chip:focus-visible,
 .hb-slot:focus-visible,
 .use-chip:focus-visible,

@@ -3,8 +3,26 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mauve — Field Notebook &amp; Companion</title>
+  <title>Mauve Field Book — Live Minecraft Biome Map, Cave Slicer &amp; Chunk Worker</title>
+  <meta name="description" content="Explore your Minecraft Java, Native Bedrock (MCPB offload), or Cross-Play world live in your phone or desktop browser with Mauve's Field Book: up to 64-chunk 1:1 vanilla biome map, underground cave &amp; aquifer slicer, movable 6-chunk Sim Zone, structure finder, and chest search." />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#141118" />
+  <link rel="canonical" href="https://mauve.world/companion" />
+  <link rel="manifest" href="/site.webmanifest" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/mauve-logo.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Mauve" />
+  <meta property="og:title" content="Mauve Field Book — Live Minecraft Companion Map &amp; Cave Slicer" />
+  <meta property="og:description" content="Live 1:1 vanilla Minecraft map, underground Y-level cave slicer, movable 6-chunk Sim Zone, and browser WASM chunk worker for Java, Native Bedrock (MCPB), and Cross-Play worlds." />
+  <meta property="og:url" content="https://mauve.world/companion" />
+  <meta property="og:image" content="https://mauve.world/og-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Mauve Field Book — Live Minecraft Companion Map" />
+  <meta name="twitter:description" content="Live biome radar, cave slicer, Sim Zone controls, and browser WASM chunk worker for Java, Native Bedrock, and Cross-Play Minecraft worlds." />
+  <meta name="twitter:image" content="https://mauve.world/og-card.png" />
   <link rel="stylesheet" href="/mauve.css" />
   <script src="/mauve-common.js"></script>
   <style>
@@ -939,16 +957,18 @@
         <div style="min-width:0;">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <strong id="joinCardTitle" class="hand-title" style="font-size:15.5px;font-weight:700;">Join Minecraft 26.3 World</strong>
+            <span id="editionBadge" class="pill st-edition-bedrock hidden" title="World edition &amp; terrain engine"></span>
             <code id="serverAddrCode" class="mono addr-code" tabindex="0" role="button" title="Click to copy Minecraft server address">loading...</code>
             <button id="btnCopyIp" type="button" class="btn-sm">Copy IP</button>
+            <a id="btnAddBedrockFieldBook" class="mc-btn-secondary btn-sm hidden" href="#" title="Add directly to Minecraft Bedrock">Add to Bedrock</a>
             <span id="lanChipWrap" style="display:none;align-items:center;gap:6px;">
               <span style="font-size:11.5px;color:var(--muted);">LAN:</span>
               <code id="lanAddrCode" class="mono addr-code" tabindex="0" role="button" style="color:var(--green);" title="Click to copy LAN address"></code>
               <button id="btnCopyLan" type="button" class="btn-sm">Copy LAN</button>
             </span>
           </div>
-          <p style="font-size:12px;color:var(--muted);margin-top:3px;">
-            Keep this sketchbook open while exploring &mdash; click the chat link or run <code class="mono">/mauve qr</code> to sketch your map, recipes, and chests live.
+          <p id="joinCardHelpText" style="font-size:12px;color:var(--muted);margin-top:3px;">
+            Keep this sketchbook open while exploring &mdash; click the chat link or run <code class="mono">/mauve qr</code> to sketch your map and recipe notes live.
           </p>
         </div>
       </div>
@@ -967,9 +987,9 @@
       <div class="phone-qr-grid">
         <div id="phoneQrSlot" class="phone-qr-box" aria-label="Phone QR code"></div>
         <div style="flex:1;min-width:210px;">
-          <div style="font-size:13px;font-weight:600;color:var(--fg);">Second-Screen Phone Sketchbook &amp; Chest Search</div>
+          <div style="font-size:13px;font-weight:600;color:var(--fg);">Second-Screen Phone Field Book &amp; Live Map</div>
           <div style="font-size:12px;color:var(--muted);margin-top:3px;">
-            Scan with your phone camera or open <strong id="phoneShortUrl" style="color:var(--fg);font-family:var(--mono);word-break:break-all;"></strong> to keep your map, chest search, and recipe notes beside gameplay.
+            Scan with your phone camera or open <strong id="phoneShortUrl" style="color:var(--fg);font-family:var(--mono);word-break:break-all;"></strong> to keep your live biome map and recipe notes beside gameplay.
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;">
             <span id="phonePairCodeBadge" class="pill st-info mono" style="display:none;"></span>
@@ -996,6 +1016,7 @@
         <button id="btnSimulateClose" type="button" class="danger btn-sm">Pause</button>
       </div>
     </div>
+    <div id="renderLimitBanner" style="display:none;margin-top:8px;padding:7px 11px;border-radius:8px;font-size:12px;line-height:1.4;background:var(--amber-soft,rgba(244,202,122,0.14));border:1px solid var(--amber-border,rgba(244,202,122,0.38));color:var(--fg);"></div>
   </div>
 
   <!-- PRIMARY COMPANION SPLIT: Hand-Sketched Biome Map + Chest Pantry & Crafting Sketchbook -->
@@ -1075,21 +1096,21 @@
     <div class="card sketch-card" style="margin-bottom:0;">
       <div class="panel-tabs">
         <div class="panel-tab-group">
-          <button id="tabBtnChests" type="button" class="panel-tab active">
+          <button id="tabBtnChests" type="button" class="panel-tab" style="display:none;">
             Chest Search <span id="chestCountBadge" class="tab-count-pill">0</span>
           </button>
-          <button id="tabBtnInspector" type="button" class="panel-tab">
+          <button id="tabBtnInspector" type="button" class="panel-tab active">
             Item Inspector
           </button>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
           <span id="doodleRightPickaxe" aria-hidden="true"></span>
-          <span id="chestJavaBadge" class="pill st-info" title="Highlights matching chests through walls in Minecraft">In-World Glow</span>
+          <span id="chestJavaBadge" class="pill st-info" style="display:none;" title="Highlights matching chests through walls in Minecraft">In-World Glow</span>
         </div>
       </div>
 
-      <!-- TAB 1: Live Chest & Container Search -->
-      <div id="paneChestSearch">
+      <!-- TAB 1: Live Chest & Container Search (hidden when chest_search_enabled=false) -->
+      <div id="paneChestSearch" style="display:none;">
         <div class="chest-search-bar">
           <div class="chest-search-input-wrap">
             <input id="chestSearchInput" type="text" autocomplete="off"
@@ -1154,7 +1175,7 @@
       </div>
 
       <!-- TAB 2: Live Held-Item, Hotbar & 26.3 Recipe Inspector -->
-      <div id="paneItemInspector" style="display:none;">
+      <div id="paneItemInspector" style="display:block;">
         <div class="row" style="margin-bottom:8px;">
           <div style="display:flex;align-items:center;gap:8px;">
             <strong style="font-size:13.5px;font-weight:600;">Held-Item &amp; Recipe Inspector</strong>
@@ -1204,12 +1225,18 @@
     <div id="mauveAdFrame" class="ad-clipping-frame"></div>
   </aside>
 
-  <div class="site-footer">
-    Mauve Field Book &middot; Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. &middot;
-    <a href="/companion">Field Book</a> &middot; <a href="/">Worlds</a> &middot; <a href="/stats">Stats</a> &middot; <a href="/admin">Admin</a> &middot;
+  <footer class="site-footer">
+    Mauve Field Book &middot;
+    <a href="/">Worlds</a> &middot;
+    <a href="/companion">Field Book</a> &middot;
+    <a href="/guide">Guide &amp; FAQ</a> &middot;
+    <a href="/about">About</a> &middot;
     <a href="/privacy">Privacy</a> &middot;
-    <a href="#guide" onclick="event.preventDefault();MauveUI.openOnboarding();">Quick Guide</a>
-  </div>
+    <a href="/terms">Terms</a> &middot;
+    <a href="/stats">Stats</a> &middot;
+    <a href="#guide" onclick="event.preventDefault();MauveUI.openOnboarding();">Quick Tour</a> &middot;
+    Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
+  </footer>
     </div>
     </div>
   </main>
@@ -1463,6 +1490,9 @@
         return "Your pairing link or code expired (for example, if the world restarted or went to sleep). Run /mauve link in Minecraft chat for a fresh link or 12-char Pair Code.";
       }
       if (code === "missing_token" || !code) {
+        if (currentWorldEdition === "bedrock") {
+          return `Join this Bedrock ${currentMcVersion} world first, then enter the 12-char Pair Code (XXXX-XXXX-XXXX) shown on your screen above.`;
+        }
         return `Join Minecraft ${currentMcVersion} first, then click the Mauve link in chat, run /mauve qr to scan on your phone, or enter your 12-char Pair Code (XXXX-XXXX-XXXX) above.`;
       }
       if (code === "worker_quarantined") {
@@ -1486,20 +1516,92 @@
 
     const escapeHtml = MauveUI.escapeHtml;
     let currentMcVersion = "26.3";
+    let currentWorldEdition = "java"; // "java" | "bedrock" | "both"
+    let currentChunkFormat = "mcpz";  // "mcpz" | "mcpb"
+    let currentBedrockUri = "";
+    function applyWorldEditionInfo(info) {
+      if (!info || typeof info !== "object") return;
+      const rawEd = String(info.edition || "").toLowerCase().trim();
+      const rawLoader = String(info.loader || "").toLowerCase().trim();
+      const rawFmt = String(info.chunk_format || info.chunkFormat || "").toLowerCase().trim();
+      if (rawEd === "bedrock" || rawLoader === "bedrock" || rawFmt === "mcpb") {
+        currentWorldEdition = "bedrock";
+        currentChunkFormat = "mcpb";
+      } else if (rawEd === "both") {
+        currentWorldEdition = "both";
+        currentChunkFormat = rawFmt === "mcpb" ? "mcpb" : "mcpz";
+      } else if (rawEd === "java" || rawLoader === "paper") {
+        currentWorldEdition = info.geyser_enabled ? "both" : "java";
+        currentChunkFormat = rawFmt === "mcpb" ? "mcpb" : "mcpz";
+      }
+      if (typeof info.bedrock_uri === "string" && info.bedrock_uri.startsWith("minecraft://")) {
+        currentBedrockUri = info.bedrock_uri;
+      }
+      const edBadge = document.getElementById("editionBadge");
+      if (edBadge) {
+        if (currentWorldEdition === "bedrock") {
+          edBadge.textContent = currentChunkFormat === "mcpb" ? "Bedrock · MCPB Offload" : "Bedrock";
+          edBadge.className = "pill st-edition-bedrock";
+          edBadge.title = "Native Bedrock Dedicated Server powered by Mauve browser WASM (MCPB) terrain offload";
+        } else if (currentWorldEdition === "both") {
+          edBadge.textContent = "Java + Bedrock";
+          edBadge.className = "pill st-edition-both";
+          edBadge.title = "Java Paper + Geyser Bedrock Cross-Play";
+        } else {
+          edBadge.className = "pill st-edition-java hidden";
+        }
+      }
+      const addB = document.getElementById("btnAddBedrockFieldBook");
+      if (addB) {
+        if ((currentWorldEdition === "bedrock" || currentWorldEdition === "both") && currentBedrockUri) {
+          addB.href = currentBedrockUri;
+          addB.classList.remove("hidden");
+        } else {
+          addB.classList.add("hidden");
+        }
+      }
+      const helpEl = document.getElementById("joinCardHelpText");
+      if (helpEl) {
+        if (currentWorldEdition === "bedrock") {
+          helpEl.innerHTML = `Keep this Field Book open to power <strong>Bedrock terrain offload</strong> &amp; the live biome map &mdash; enter the 12-character Pair Code shown on your Bedrock screen.`;
+        } else {
+          helpEl.innerHTML = `Keep this sketchbook open while exploring &mdash; click the chat link or run <code class="mono">/mauve qr</code> to sketch your map and recipe notes live.`;
+        }
+      }
+      updateMcVersionUi(info.mc_version || currentMcVersion, info.protocol_version);
+    }
     function updateMcVersionUi(mcVer, protoVer) {
       const clean = String(mcVer || "").trim();
       if (clean) currentMcVersion = clean;
+      const isBedrock = currentWorldEdition === "bedrock" || currentChunkFormat === "mcpb";
       const sub = document.getElementById("brandSubVersion");
-      if (sub) sub.textContent = `Survival Sketchbook · Minecraft ${currentMcVersion}`;
+      if (sub) {
+        sub.textContent = isBedrock
+          ? `Survival Sketchbook · Bedrock ${currentMcVersion}`
+          : `Survival Sketchbook · Minecraft ${currentMcVersion}`;
+      }
       const jt = document.getElementById("joinCardTitle");
-      if (jt) jt.textContent = `Join Minecraft ${currentMcVersion} World`;
+      if (jt) {
+        jt.textContent = isBedrock
+          ? `Join Bedrock ${currentMcVersion} World`
+          : `Join Minecraft ${currentMcVersion} World`;
+      }
       const logVer = document.getElementById("wasmLogVerBadge");
-      if (logVer) logVer.textContent = protoVer ? `Paper ${currentMcVersion} (Proto ${protoVer})` : `Paper ${currentMcVersion}`;
+      if (logVer) {
+        logVer.textContent = isBedrock
+          ? `Bedrock ${currentMcVersion} (MCPB)`
+          : (protoVer ? `Paper ${currentMcVersion} (Proto ${protoVer})` : `Paper ${currentMcVersion}`);
+      }
       if (!pairAuthPending) {
         const pt = document.getElementById("pairAuthText");
         if (pt && pt.dataset.customError !== "1") {
-          pt.textContent = `Join Minecraft ${currentMcVersion} first, then click the Mauve link in chat, run /mauve qr to scan on your phone, or enter your 12-char Pair Code (XXXX-XXXX-XXXX) above.`;
+          pt.textContent = isBedrock
+            ? `Join this Bedrock ${currentMcVersion} world first, then enter the 12-char Pair Code (XXXX-XXXX-XXXX) shown on your screen above.`
+            : `Join Minecraft ${currentMcVersion} first, then click the Mauve link in chat, run /mauve qr to scan on your phone, or enter your 12-char Pair Code (XXXX-XXXX-XXXX) above.`;
         }
+      }
+      if (typeof renderHeldInspector === "function") {
+        try { renderHeldInspector(false); } catch (_) {}
       }
     }
 
@@ -1580,6 +1682,7 @@
         const res = await fetch(statusUrl);
         if (!res.ok) return;
         const st = await res.json();
+        applyWorldEditionInfo(st);
         if (st.mc_version) updateMcVersionUi(st.mc_version, st.protocol_version);
         const port = st.port || Number(window.location.port) || 25565;
         const host = window.location.hostname || "127.0.0.1";
@@ -4518,7 +4621,7 @@
         btnBack.style.display = "none";
       }
 
-      const renderSig = JSON.stringify([inspectMode, currentRecipeIdx, activeWrap]);
+      const renderSig = JSON.stringify([inspectMode, currentRecipeIdx, activeWrap, currentMcVersion, currentWorldEdition]);
       if (!force && renderSig === lastRenderedItemKey) return;
       lastRenderedItemKey = renderSig;
 
@@ -4539,14 +4642,15 @@
           ...(is121Plus ? [["minecraft:trial_key", "trial_key", "Trial Key"]] : [["minecraft:ender_eye", "ender_eye", "Eye of Ender"]]),
           ["minecraft:crafting_table", "crafting_table", "Crafting Table"],
         ];
+        const edPrefix = (currentWorldEdition === "bedrock" || currentChunkFormat === "mcpb") ? "Bedrock" : "Minecraft";
         body.innerHTML = `
           <div style="padding:14px;background:var(--content);border:1px dashed var(--border-strong);border-radius:6px;text-align:center;margin-bottom:10px;">
-            <div style="font-size:13px;font-weight:600;">${playerPos ? "Main hand empty (Fist — 1.0 HP / 4.0 DPS)" : `Waiting for paired player in Minecraft ${escapeHtml(currentMcVersion)}`}</div>
+            <div style="font-size:13px;font-weight:600;">${playerPos ? "Main hand empty (Fist — 1.0 HP / 4.0 DPS)" : `Waiting for paired player in ${edPrefix} ${escapeHtml(currentMcVersion)}`}</div>
             <div style="font-size:12px;color:var(--muted);margin-top:4px;">
               Select any item on your hotbar in-game to inspect durability, enchantments, Anvil repair cost, DPS, and crafting recipes — or browse items below:
             </div>
           </div>
-          <div style="font-size:11.5px;color:var(--muted);font-weight:500;margin-bottom:6px;">Quick-inspect Vanilla ${escapeHtml(currentMcVersion)} items &amp; recipes:</div>
+          <div style="font-size:11.5px;color:var(--muted);font-weight:500;margin-bottom:6px;">Quick-inspect ${edPrefix === "Bedrock" ? "Bedrock" : "Vanilla"} ${escapeHtml(currentMcVersion)} items &amp; recipes:</div>
           <div class="uses-list" style="max-height:none;">
             ${starterItems.map(([id, slug, label]) => `
               <span class="use-chip" tabindex="0" role="button" data-inspect-id="${id}">
@@ -4794,7 +4898,8 @@
     // =========================================================================
     // Live Chest & Container Search + Java Packet-Only Glowing Outlines
     // =========================================================================
-    let activeRightTab = "chests"; // "chests" | "inspector"
+    let chestSearchEnabled = false;
+    let activeRightTab = "inspector"; // "chests" | "inspector"
     let chestSearchQuery = "";
     let chestSearchCategory = "all";
     let chestSameDimOnly = false;
@@ -4836,7 +4941,21 @@
     const dismissChestErrBtn = document.getElementById("btnChestDismissErr");
     if (dismissChestErrBtn) dismissChestErrBtn.onclick = () => setChestErrorBanner("");
 
+    function setChestSearchEnabledUi(enabled) {
+      chestSearchEnabled = enabled === true;
+      const tabBtn = document.getElementById("tabBtnChests");
+      const badge = document.getElementById("chestJavaBadge");
+      if (tabBtn) tabBtn.style.display = chestSearchEnabled ? "" : "none";
+      if (badge) badge.style.display = chestSearchEnabled ? "" : "none";
+      if (!chestSearchEnabled) {
+        chestSearchResults = [];
+        activeChestHighlights = [];
+        switchRightTab("inspector");
+      }
+    }
+
     function switchRightTab(tab) {
+      if (tab === "chests" && !chestSearchEnabled) tab = "inspector";
       activeRightTab = tab;
       const isChests = tab === "chests";
       document.getElementById("tabBtnChests").classList.toggle("active", isChests);
@@ -4867,6 +4986,7 @@
     setChestGlowColor(chestGlowColor);
 
     function requestChestSearch(immediate = false) {
+      if (!chestSearchEnabled) return;
       if (chestSearchDebounce) {
         clearTimeout(chestSearchDebounce);
         chestSearchDebounce = null;
@@ -5250,6 +5370,7 @@
       requestChestSearch(true);
     };
     window.addEventListener("keydown", (ev) => {
+      if (!chestSearchEnabled) return;
       if (ev.key === "/" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
         const tag = document.activeElement && document.activeElement.tagName;
         if (tag !== "INPUT" && tag !== "TEXTAREA") {
@@ -5483,6 +5604,7 @@
         }
 
         explorerWorldInfo = data;
+        applyWorldEditionInfo(data);
         if (data.mc_version) updateMcVersionUi(data.mc_version);
         if (typeof data.spawn_x === "number" && typeof data.spawn_z === "number") {
           worldSpawnPos = [data.spawn_x, 72, data.spawn_z];
@@ -5515,6 +5637,8 @@
           seedHi: data.seed_hi >>> 0,
           levelType: data.level_type || "normal",
           generateStructures: data.generate_structures !== false,
+          edition: currentWorldEdition,
+          chunkFormat: currentChunkFormat,
           wasmVersion: data.wasm_v || "",
           worldgenVersion: data.worldgen_v || "",
           worldgenUrl: data.worldgen_url || "/mauve-worldgen.bin",
@@ -5604,13 +5728,14 @@
         explorerReady = true;
         const sizeTxt = m.wasmBytes > 0 ? `${(m.wasmBytes / 1024).toFixed(1)} KB` : "ready";
         const kws = document.getElementById("kpiWasmSize");
-        if (kws) kws.textContent = `Vanilla ${currentMcVersion} WASM: ${sizeTxt} · ${m.poolSize} Threads`;
+        const isBedrock = currentWorldEdition === "bedrock" || currentChunkFormat === "mcpb";
+        if (kws) kws.textContent = `${isBedrock ? "Bedrock MCPB" : ("Vanilla " + currentMcVersion)} WASM: ${sizeTxt} · ${m.poolSize} Threads`;
         const ph = document.getElementById("poolHeader");
-        if (ph) ph.textContent = `Parallel Web Worker Pool (${m.poolSize} Threads)`;
+        if (ph) ph.textContent = `Parallel Web Worker Pool (${m.poolSize} Threads${isBedrock ? " · MCPB" : ""})`;
         addLog(
           "#10b981",
           "POOL",
-          `Compiled ${currentMcVersion} Overworld WASM (${sizeTxt}) once & spawned ${m.poolSize} parallel worker threads.`
+          `Compiled ${isBedrock ? ("Bedrock " + currentMcVersion + " MCPB") : (currentMcVersion + " Overworld")} WASM (${sizeTxt}) once & spawned ${m.poolSize} parallel worker threads.`
         );
         updateMapOverlayStatus();
         requestVisibleMapTiles(true);
@@ -5641,6 +5766,7 @@
         const pt = document.getElementById("pairAuthText");
         if (pt) pt.dataset.customError = "0";
         document.getElementById("pairAuthBanner")?.classList.remove("visible");
+        applyWorldEditionInfo(m.data);
         if (m.data.mc_version) updateMcVersionUi(m.data.mc_version, m.data.protocol_version);
         if (typeof m.data.spawn_x === "number" && typeof m.data.spawn_z === "number") {
           worldSpawnPos = [m.data.spawn_x, 72, m.data.spawn_z];
@@ -5680,7 +5806,12 @@
           }
         }
         updateBadge(m.data.mc_online, false, m.poolSize);
-        initViewRangeControl(m.data.sim_distance, m.data.outer_view ?? m.data.default_view_range, m.data.max_outer_view);
+        initViewRangeControl(
+          m.data.sim_distance,
+          m.data.outer_view ?? m.data.default_view_range,
+          m.data.max_outer_view,
+          m.data.client_render_distance
+        );
         addLog(
           "#06b6d4",
           "PAIRED",
@@ -5690,13 +5821,33 @@
           ensureBackgroundAntiThrottle();
           requestScreenWakeLock();
         }
+        setChestSearchEnabledUi(m.data.chest_search_enabled === true);
         renderPinStrip();
         renderHeldInspector(false);
         updateMapOverlayStatus();
         if (explorerReady) requestVisibleMapTiles(true);
         scheduleDrawRadar();
-        // Auto-populate chest index immediately on connect
-        requestChestSearch(true);
+        if (chestSearchEnabled) requestChestSearch(true);
+      } else if (m.type === "VIEW_RANGE_STATE" && m.data) {
+        if (typeof m.data.sim_distance === "number" && m.data.sim_distance >= 2) {
+          knownSimDist = m.data.sim_distance | 0;
+        }
+        if (typeof m.data.max_outer_view === "number" && m.data.max_outer_view >= 4) {
+          knownMaxOuterView = Math.min(64, m.data.max_outer_view | 0);
+        }
+        if (typeof m.data.client_render_distance === "number" && m.data.client_render_distance >= 2) {
+          knownClientRenderDist = m.data.client_render_distance | 0;
+        }
+        if (typeof m.data.outer_view === "number" && m.data.outer_view >= 4) {
+          const curSlider = Number(document.getElementById("viewRangeSlider").value) | 0;
+          if (m.data.outer_view > curSlider) {
+            applyViewRange(m.data.outer_view, false);
+          } else {
+            updateViewRangeLabel(curSlider);
+          }
+        } else {
+          updateViewRangeLabel(Number(document.getElementById("viewRangeSlider").value) | 0);
+        }
       } else if (m.type === "CHUNK_BUILT") {
         localChunkCount++;
         lastChunkBuiltPerfMs = performance.now();
@@ -6131,6 +6282,12 @@
         document.getElementById("pairCodeInput").value = pairCode;
 
         resetWorldClientState();
+        if (prevWorld !== worldId) {
+          currentWorldEdition = "java";
+          currentChunkFormat = "mcpz";
+          currentBedrockUri = "";
+        }
+        applyWorldEditionInfo(data);
         pollPublicStatusForAddresses();
         const phoneBox = document.getElementById("phoneSecondScreenBox");
         if (phoneBox && phoneBox.style.display !== "none") renderPhoneQrSheet();
@@ -6138,7 +6295,15 @@
         tabPaused = false;
         const pauseBtn = document.getElementById("btnSimulateClose");
         if (pauseBtn) pauseBtn.textContent = "Pause";
-        supervisor.postMessage({ type: "RECONNECT", wsUrl, playerName: pairedPlayer, pairCode, threads: selectedThreads });
+        supervisor.postMessage({
+          type: "RECONNECT",
+          wsUrl,
+          playerName: pairedPlayer,
+          pairCode,
+          edition: currentWorldEdition,
+          chunkFormat: currentChunkFormat,
+          threads: selectedThreads,
+        });
         addLog("#10b981", "CODE", `Paired via unique code ${pairCode} -> player="${pairedPlayer}" on world="${worldId}"${prevWorld !== worldId ? " (switched world)" : ""}.`);
       } catch (e) {
         alert("Failed looking up pair code");
@@ -6158,15 +6323,38 @@
     const VIEW_RANGE_STORAGE_KEY = "mauve_view_range";
     let knownSimDist = 6;
     let knownMaxOuterView = 64;
+    let knownClientRenderDist = 0;
     let viewRangeInitialized = false;
+
+    function updateRenderLimitBanner(requestedChunks) {
+      const banner = document.getElementById("renderLimitBanner");
+      if (!banner) return;
+      if (knownClientRenderDist >= 2 && requestedChunks > knownClientRenderDist) {
+        const capHint = requestedChunks > 32
+          ? "max <strong>32 chunks</strong> on Vanilla Java, or up to <strong>64 chunks</strong> on Bedrock/Geyser"
+          : `set it to <strong>${requestedChunks} chunks</strong> to see the full horizon`;
+        banner.innerHTML =
+          `Your Minecraft in-game <strong>Render Distance</strong> is <strong>${knownClientRenderDist} chunks</strong> `
+          + `(requested <strong>${requestedChunks}</strong>). Raise <strong>Options &rarr; Video Settings &rarr; Render Distance</strong> `
+          + `(${capHint}) &mdash; Mauve syncs automatically as soon as you change it!`;
+        banner.style.display = "block";
+      } else {
+        banner.style.display = "none";
+      }
+    }
 
     function updateViewRangeLabel(chunks) {
       const vrv = document.getElementById("viewRangeVal");
-      if (vrv) vrv.textContent = `${chunks} chunks`;
+      if (vrv) {
+        vrv.textContent = (knownClientRenderDist >= 2 && chunks > knownClientRenderDist)
+          ? `${chunks} ch (game: ${knownClientRenderDist})`
+          : `${chunks} chunks`;
+      }
       const fnSum = document.getElementById("footnoteViewSummary");
       if (fnSum) fnSum.textContent = `${chunks}ch`;
       const srn = document.getElementById("simRangeNote");
       if (srn) srn.textContent = `Sim range stays ${knownSimDist} chunks`;
+      updateRenderLimitBanner(chunks);
     }
 
     function applyViewRange(chunks, persistAndSend) {
@@ -6182,9 +6370,10 @@
       }
     }
 
-    function initViewRangeControl(simDist, defaultRange, maxRange) {
+    function initViewRangeControl(simDist, defaultRange, maxRange, clientRd) {
       if (typeof simDist === "number" && simDist >= 2) knownSimDist = simDist;
       if (typeof maxRange === "number" && maxRange >= 4) knownMaxOuterView = Math.min(64, maxRange | 0);
+      if (typeof clientRd === "number" && clientRd >= 2) knownClientRenderDist = clientRd | 0;
       const slider = document.getElementById("viewRangeSlider");
       slider.min = String(Math.max(4, knownSimDist));
       slider.max = String(knownMaxOuterView);
@@ -6549,6 +6738,8 @@
         token: pairToken,
         pairCode,
         workerToken,
+        edition: currentWorldEdition,
+        chunkFormat: currentChunkFormat,
         threads: selectedThreads,
         isMobile: isMobileDevice,
         hidden: Boolean(document.hidden),

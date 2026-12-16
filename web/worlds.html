@@ -3,8 +3,53 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mauve — Worlds</title>
+  <title>Mauve — Free Vanilla Minecraft Server Hosting (Java 1.18.2–26.4+, Native Bedrock &amp; Cross-Play)</title>
+  <meta name="description" content="Create a free Minecraft server in seconds with no signup and no 20-minute queues. Supports Java (1.18.2–26.4+), Native Bedrock with direct MCPB Virtual LevelDB terrain offload, and Java + Bedrock cross-play via Geyser up to MC 26.3." />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#141118" />
+  <link rel="canonical" href="https://mauve.world/" />
+  <link rel="manifest" href="/site.webmanifest" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/mauve-logo.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Mauve" />
+  <meta property="og:title" content="Mauve — Free Vanilla Minecraft Server Hosting" />
+  <meta property="og:description" content="Start a free Minecraft Java (1.18.2–26.4+), Native Bedrock (direct MCPB terrain offload), or Java + Bedrock cross-play (up to 26.3) world in one tap—with live Field Book map and daily backups." />
+  <meta property="og:url" content="https://mauve.world/" />
+  <meta property="og:image" content="https://mauve.world/og-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Mauve — Free Vanilla Minecraft Server Hosting" />
+  <meta name="twitter:description" content="Free Minecraft Java (1.18.2–26.4+), Native Bedrock with direct MCPB terrain offload, and Geyser cross-play (up to 26.3) hosting with live Field Book map and daily backups." />
+  <meta name="twitter:image" content="https://mauve.world/og-card.png" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "name": "Mauve",
+        "url": "https://mauve.world/",
+        "description": "Free Minecraft Java (1.18.2–26.4+), Native Bedrock with direct MCPB Virtual LevelDB terrain offload, and Java + Bedrock cross-play (1.18.2–26.3) hosting with WebAssembly chunk generation and a live Field Book companion."
+      },
+      {
+        "@type": "SoftwareApplication",
+        "name": "Mauve Worlds & Field Book",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Web, iOS, Android, Windows, macOS, Linux",
+        "url": "https://mauve.world/",
+        "image": "https://mauve.world/og-card.png",
+        "description": "Instant-start free vanilla Minecraft server hosting with no signup, browser-assisted 64-chunk terrain generation, live cave map, movable 6-chunk simulation zone, owner console, and automatic daily backups.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    ]
+  }
+  </script>
   <link rel="stylesheet" href="/mauve.css" />
   <script src="/mauve-common.js"></script>
   <style>
@@ -33,6 +78,46 @@
     .hero-brief { padding: 20px 22px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
     .hero-spec-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 12px; }
 
+    /* 3-Way Edition Selector (Java / Bedrock / Both) */
+    .edition-picker { padding: 4px 0 14px; display: flex; flex-direction: column; gap: 9px; }
+    .edition-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .edition-card {
+      position: relative; text-align: left; cursor: pointer;
+      display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; gap: 6px;
+      width: 100%; min-width: 0; white-space: normal; box-shadow: none;
+      padding: 12px 13px; border-radius: 9px;
+      border: 1.5px solid var(--border-strong); background: var(--content); color: var(--fg);
+      transition: border-color 0.14s ease, background 0.14s ease, transform 0.12s ease, box-shadow 0.14s ease;
+    }
+    .edition-card > div { width: 100%; min-width: 0; }
+    .edition-card:hover:not(:disabled) {
+      border-color: var(--accent); background: var(--sub); transform: translateY(-1px);
+    }
+    .edition-card.active {
+      border-color: var(--accent); background: var(--accent-soft);
+      box-shadow: 0 0 0 1px var(--accent-border), var(--paper-shadow-sm);
+    }
+    .edition-card[data-edition="java"].active {
+      border-color: var(--cyan); background: var(--cyan-soft);
+      box-shadow: 0 0 0 1px rgba(155, 199, 236, 0.35), var(--paper-shadow-sm);
+    }
+    .edition-card[data-edition="bedrock"].active {
+      border-color: var(--green); background: var(--green-soft);
+      box-shadow: 0 0 0 1px var(--green-border), var(--paper-shadow-sm);
+    }
+    .edition-card:disabled {
+      opacity: 0.48; cursor: not-allowed;
+    }
+    .edition-card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; width: 100%; }
+    .edition-card-title { font-size: 13.5px; font-weight: 700; color: var(--heading-fg); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .edition-card-tag {
+      font-family: var(--mono); font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 5px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted); white-space: nowrap;
+    }
+    .edition-card.active .edition-card-tag { border-color: currentColor; color: var(--fg); }
+    .edition-card-desc { font-size: 11.5px; color: var(--muted); line-height: 1.45; white-space: normal; overflow-wrap: break-word; }
+    .edition-card-meta { font-family: var(--mono); font-size: 10.5px; color: var(--subtle); padding-top: 5px; border-top: 1px dashed var(--border); white-space: normal; width: 100%; }
+
     /* Minecraft Version Picker */
     .ver-picker { padding: 12px 0 14px; display: flex; flex-direction: column; gap: 10px; }
     .ver-pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -43,9 +128,17 @@
       font-family: var(--mono); font-size: 12px; font-weight: 600; cursor: pointer;
       transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
     }
-    .ver-pill:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .ver-pill:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
     .ver-pill.active { border-color: var(--accent); background: var(--accent); color: var(--primary-foreground); }
     .ver-pill.active .ver-dot { background: var(--primary-foreground); border-color: currentColor; }
+    .ver-pill.is-capped, .ver-pill:disabled {
+      opacity: 0.45; cursor: not-allowed; background: var(--content); color: var(--muted);
+      border-style: dashed;
+    }
+    .ver-pill-cap-tag {
+      font-size: 9.5px; font-weight: 600; padding: 1px 4px; border-radius: 4px;
+      background: var(--sub); color: var(--subtle); border: 1px solid var(--border);
+    }
     .ver-dot {
       width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0;
       border: 1px solid var(--border-strong); background: transparent;
@@ -56,6 +149,28 @@
     .ver-note-banner {
       padding: 8px 11px; border-radius: 7px; font-size: 11.5px; line-height: 1.45;
       border: 1px solid var(--border-strong); background: var(--content); color: var(--muted);
+    }
+    .ver-note-banner.geyser-cap-banner {
+      border-color: var(--amber-border); background: var(--amber-soft); color: var(--amber);
+    }
+    .ver-note-banner.bedrock-info-banner {
+      border-color: var(--green-border); background: var(--green-soft); color: var(--green);
+    }
+    .ctrl-row.is-disabled { opacity: 0.62; cursor: not-allowed; }
+    .ctrl-row.is-disabled .mc-switch { opacity: 0.55; }
+
+    /* Bedrock Add-On (.mcpack / .mcaddon) Pack Manager */
+    .pack-section { padding: 12px 0; display: flex; flex-direction: column; gap: 9px; }
+    .pack-dropzone {
+      border: 1.5px dashed var(--green-border); border-radius: 8px;
+      background: var(--content); padding: 12px 14px; text-align: center; cursor: pointer;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .pack-dropzone:hover, .pack-dropzone.drag { border-color: var(--green); background: var(--green-soft); }
+    .pack-list { display: flex; flex-direction: column; gap: 7px; }
+    .pack-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 8px 11px; border-radius: 7px; background: var(--content); border: 1px solid var(--border);
     }
 
     .cat-tabs-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -346,6 +461,7 @@
       .col-8, .col-6, .col-4 { grid-column: span 1; }
       .sticky-col { position: static; }
     }
+    @media (max-width: 720px) { .edition-grid { grid-template-columns: 1fr; } }
     @media (max-width: 600px) { .launch-rules-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   </style>
 </head>
@@ -404,7 +520,7 @@
                 <div style="min-width:0;">
                   <div class="hand-title" style="font-size:15px;font-weight:700;">Pair an active Minecraft session</div>
                   <div class="muted" style="font-size:12px;margin-top:2px;">
-                    Run <span class="mono">/mauve link</span> in game and enter your 12-character code to open the Field Book map, recipe sketchbook, and chest search.
+                    Run <span class="mono">/mauve link</span> in Java or enter your Bedrock on-screen 12-character Pair Code to open the Field Book live map &amp; terrain worker.
                   </div>
                 </div>
               </div>
@@ -420,7 +536,7 @@
           <div class="wt-panel panel-pad sketch-card">
             <div class="row-between" style="gap:16px;">
               <div class="row-gap" style="gap:14px;flex-wrap:nowrap;">
-                <canvas id="hubWorkbenchIcon" width="16" height="16" class="pixelated" style="width:38px;height:38px;border-radius:8px;border:1.5px solid var(--brand-mark-border);background:var(--brand-mark-bg);box-shadow:var(--paper-shadow-sm);flex-shrink:0;"></canvas>
+                <canvas id="hubWorkbenchIcon" width="128" height="128" style="width:38px;height:38px;border-radius:8px;border:1.5px solid var(--brand-mark-border);background:var(--brand-mark-bg);box-shadow:var(--paper-shadow-sm);flex-shrink:0;"></canvas>
                 <div>
                   <h1 class="hand-title" style="font-size:18px;font-weight:700;">My Worlds</h1>
                   <p class="muted" style="font-size:12.5px;margin-top:3px;max-width:640px;">
@@ -600,10 +716,10 @@
                 </div>
                 <div class="row-between wt-inset" style="margin-top:10px;padding:8px 12px;">
                   <div style="min-width:0;">
-                    <div class="subtle" style="font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Minecraft Address</div>
+                    <div id="slugAddrLabel" class="subtle" style="font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Minecraft Address</div>
                     <code id="slugDisplay" class="mono wt-accent" style="font-size:13px;font-weight:600;">—</code>
                   </div>
-                  <button type="button" class="mc-btn-secondary btn-sm" onclick="rerollSlug()">
+                  <button type="button" id="rerollSlugBtn" class="mc-btn-secondary btn-sm" onclick="rerollSlug()">
                     <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
                     Reroll
                   </button>
@@ -660,6 +776,7 @@
                 <div>
                   <div class="row-gap">
                     <h2 id="launchName" style="font-size:15.5px;font-weight:600;margin:0;">Select a World</h2>
+                    <span id="launchEditionBadge" class="badge st-edition-java">Java</span>
                     <span id="launchVersionBadge" class="badge mono">MC 26.3</span>
                     <span id="launchStatusBadge" class="badge st-info">Sleeping</span>
                     <span id="launchPrivacyBadge" class="badge st-warn">Private</span>
@@ -679,23 +796,27 @@
             <div class="col-6 wt-panel panel-pad stack-sm">
               <div id="launchJoinTitle" class="panel-title">Join in Minecraft Java 26.3</div>
               <div class="wt-inset" style="padding:12px 14px;">
-                <div class="subtle" style="font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Server Address</div>
+                <div id="launchAddrLabel" class="subtle" style="font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Server Address</div>
                 <div class="row-between" style="margin-top:6px;">
                   <code id="javaAddrCode" class="mono" style="font-size:15px;font-weight:700;color:var(--accent-fg);">—</code>
                   <button type="button" class="mc-btn btn-sm" onclick="copyLaunchAddr()">Copy Address</button>
+                </div>
+                <div id="bedrockSplitRow" class="hidden" style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11.5px;">
+                  <span class="muted">Host: <code id="bedrockHostCode" class="mono" style="color:var(--fg);cursor:pointer;" onclick="copyBedrockHost()">—</code> &middot; UDP/TCP Port: <code id="bedrockPortCode" class="mono" style="color:var(--green);font-weight:700;cursor:pointer;" onclick="copyBedrockPort()">19132</code></span>
+                  <span id="launchBedrockOffloadBadge" class="badge st-live">Terrain Offload</span>
                 </div>
                 <div id="javaDirectRow" class="muted" style="font-size:11.5px;margin-top:6px;">
                   Alternate address: <code id="javaDirectCode" class="mono" style="cursor:pointer;color:var(--fg);" onclick="copyDirectAddr()">—</code>
                 </div>
               </div>
               <div id="geyserAddrBox" class="wt-inset hidden" style="padding:10px 14px;">
-                <div class="subtle" style="font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Bedrock Cross-Play</div>
+                <div class="subtle" style="font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Bedrock Cross-Play (Geyser &middot; UDP)</div>
                 <div class="row-between" style="margin-top:5px;">
                   <code id="geyserAddrCode" class="mono" style="font-size:13.5px;font-weight:700;color:var(--accent-fg);">—</code>
                   <button type="button" class="mc-btn-secondary btn-sm" onclick="copyGeyserAddr()">Copy Bedrock</button>
                 </div>
                 <div class="muted" style="font-size:11px;margin-top:4px;">
-                  Join on Phone, Console, or Windows Bedrock using this address &amp; port (no Java account required).
+                  Join on Phone, Console, or Windows Bedrock using this address &amp; UDP port (no Java account required).
                 </div>
               </div>
               <div class="mc-server-slot">
@@ -742,13 +863,51 @@
         <div id="mauveAdFrame" class="ad-clipping-frame"></div>
       </aside>
 
-      <div class="site-footer">
+      <section class="wt-panel panel-pad" style="margin-top:24px;" aria-labelledby="mauveOverviewTitle">
+        <div class="row-between" style="gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+          <div>
+            <h2 id="mauveOverviewTitle" class="panel-title" style="margin:0;font-size:17px;">Free Minecraft Hosting for Java, Native Bedrock &amp; Cross-Play</h2>
+            <p class="muted" style="font-size:13px;margin:4px 0 0;max-width:780px;line-height:1.55;">
+              Mauve lets you spin up private or public worlds in seconds with no account and no wait queues: choose vanilla <strong>Java</strong> (1.18.2–26.4+), <strong>Native Bedrock</strong> with direct <code>MCPB</code> Virtual LevelDB terrain offload and <code>.mcpack</code>/<code>.mcaddon</code> add-ons (zero Geyser), or <strong>Java + Bedrock Cross-Play</strong> via per-version Geyser &amp; Floodgate (1.18.2–26.3).
+            </p>
+          </div>
+          <div class="row-gap">
+            <a class="mc-btn-secondary btn-sm" href="/guide" style="text-decoration:none;">Read Guide &amp; FAQ</a>
+            <a class="mc-btn-secondary btn-sm" href="/about" style="text-decoration:none;">About Mauve</a>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:12px;">
+          <div class="wt-inset" style="padding:12px 14px;">
+            <strong style="font-size:13px;display:block;margin-bottom:4px;">Up to 64-Chunk 1:1 Terrain</strong>
+            <p class="muted" style="font-size:12.5px;margin:0;line-height:1.5;">Your phone or laptop browser runs a sandboxed WebAssembly worldgen worker so you get real 1:1 vanilla chunks—never fake LOD meshes or tiny 6-chunk fog walls.</p>
+          </div>
+          <div class="wt-inset" style="padding:12px 14px;">
+            <strong style="font-size:13px;display:block;margin-bottom:4px;">Live Phone Field Book &amp; Cave Slicer</strong>
+            <p class="muted" style="font-size:12.5px;margin:0;line-height:1.5;">Scan the in-game QR code map to view biomes, detected structures, live mobs, underground caves and aquifers, or relocate the 6-chunk live simulation zone right from your phone.</p>
+          </div>
+          <div class="wt-inset" style="padding:12px 14px;">
+            <strong style="font-size:13px;display:block;margin-bottom:4px;">Instant Wake &amp; Mobile Console</strong>
+            <p class="muted" style="font-size:12.5px;margin:0;line-height:1.5;">Idle worlds sleep at 0 MB RAM and wake automatically when a friend joins. Run survival and moderation commands straight from your phone browser.</p>
+          </div>
+          <div class="wt-inset" style="padding:12px 14px;">
+            <strong style="font-size:13px;display:block;margin-bottom:4px;">Automatic Daily Backups</strong>
+            <p class="muted" style="font-size:12.5px;margin:0;line-height:1.5;">Every world includes automatic daily snapshots, labeled manual checkpoints, one-click restore, and full standard <code>.zip</code> exports whenever you want to take your world elsewhere.</p>
+          </div>
+        </div>
+      </section>
+
+      <footer class="site-footer">
         Mauve Worlds &middot;
-        <a href="/companion">Field Book</a> &middot; <a href="/">Worlds</a> &middot; <a href="/stats">Stats</a> &middot; <a href="/admin">Admin</a> &middot;
+        <a href="/">Worlds</a> &middot;
+        <a href="/companion">Field Book</a> &middot;
+        <a href="/guide">Guide &amp; FAQ</a> &middot;
+        <a href="/about">About</a> &middot;
         <a href="/privacy">Privacy</a> &middot;
-        <a href="#guide" onclick="event.preventDefault();MauveUI.openOnboarding({ host: app.wildcardDomain || app.publicHost, maxWorlds: app.maxWorldsPerUser });">Quick Guide</a> &middot;
+        <a href="/terms">Terms</a> &middot;
+        <a href="/stats">Stats</a> &middot;
+        <a href="#guide" onclick="event.preventDefault();MauveUI.openOnboarding({ host: app.wildcardDomain || app.publicHost, maxWorlds: app.maxWorldsPerUser });">Quick Tour</a> &middot;
         Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
-      </div>
+      </footer>
     </div>
   </main>
 
@@ -819,27 +978,29 @@
       "26.4", "26.3", "26.1.2", "1.21.11", "1.21.5", "1.21.1", "1.20.6", "1.20.4", "1.19.4", "1.18.2"
     ]);
     const DEFAULT_VERSION_CATALOG = [
-      { id: "26.4",    label: "26.4 · Latest Release",     era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false },
-      { id: "26.3",    label: "26.3 · Native Fast-Path",   era: "native",    recommended: true,  quick_pick: true,  installed: true,  bundle_ready: true,  ready: true },
-      { id: "26.2",    label: "26.2 · Universal",          era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false },
-      { id: "26.1.2",  label: "26.1 Drop · Universal",     era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false },
-      { id: "1.21.11", label: "1.21.11 · Universal",       era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false },
-      { id: "1.21.8",  label: "1.21.8 · Universal",        era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false },
-      { id: "1.21.5",  label: "Spring to Life",            era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false },
-      { id: "1.21.4",  label: "The Garden Awakens",        era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false },
-      { id: "1.21.1",  label: "Tricky Trials · Popular",   era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false },
-      { id: "1.20.6",  label: "Armored Paws",              era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false },
-      { id: "1.20.4",  label: "Trails & Tales · Popular",  era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false },
-      { id: "1.20.1",  label: "Trails & Tales · Classic",  era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false },
-      { id: "1.19.4",  label: "The Wild Update",           era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false },
-      { id: "1.18.2",  label: "Caves & Cliffs II",         era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false }
+      { id: "26.4",    label: "26.4 · Latest Release",     era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: false, geyser_cached: false },
+      { id: "26.3",    label: "26.3 · Native Fast-Path",   era: "native",    recommended: true,  quick_pick: true,  installed: true,  bundle_ready: true,  ready: true,  geyser_supported: true,  geyser_cached: true  },
+      { id: "26.2",    label: "26.2 · Universal",          era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "26.1.2",  label: "26.1 Drop · Universal",     era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.21.11", label: "1.21.11 · Universal",       era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.21.8",  label: "1.21.8 · Universal",        era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.21.5",  label: "Spring to Life",            era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.21.4",  label: "The Garden Awakens",        era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.21.1",  label: "Tricky Trials · Popular",   era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.20.6",  label: "Armored Paws",              era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.20.4",  label: "Trails & Tales · Popular",  era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.20.1",  label: "Trails & Tales · Classic",  era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.19.4",  label: "The Wild Update",           era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.18.2",  label: "Caves & Cliffs II",         era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false }
     ];
 
     const VANILLA_DEFAULTS = {
       name: "My Survival World",
+      edition: "java",
       loader: "paper",
       mcVersion: "26.3",
       customVersionMode: false,
+      _lastJavaVersion: "26.3",
       gamemode: "survival",
       difficulty: "normal",
       levelType: "normal",
@@ -882,7 +1043,7 @@
     };
 
     const CONFIG_CATEGORIES = [
-      { id: "core", title: "1. Core World", sub: "Game version, gamemode, difficulty, generator & seed", meta: "CORE" },
+      { id: "core", title: "1. Core World", sub: "Edition, game version, gamemode, difficulty & seed", meta: "CORE" },
       { id: "gameplay", title: "2. Combat & Rules", sub: "PvP, Keep Inventory, Sleep %, Border", meta: "RULES" },
       { id: "world", title: "3. Mobs & Sky", sub: "Mob spawning, griefing, daylight, TNT", meta: "WORLD" },
       { id: "access", title: "4. Privacy & MOTD", sub: "Private vs public portal listing", meta: "ACCESS" }
@@ -959,6 +1120,8 @@
       worldPacksBusy: false,
       worldPacksError: "",
       bedrockCatalog: {
+        enabled: true,
+        offload_enabled: true,
         host_supported: true,
         host_reason: "",
         stable_version: "",
@@ -971,7 +1134,10 @@
         cached_versions: [],
         error: ""
       },
+      bedrockEnabled: true,
       geyserAvailable: true,
+      geyserMaxVersion: "26.3",
+      editionSwitchHint: "",
       consoleLogs: {},
       consoleHistory: [],
       consoleHistIdx: -1,
@@ -1023,6 +1189,66 @@
       const s = String(raw || "").trim().toLowerCase();
       return s === "stable" || s === "preview" || s === "latest"
         || /^[0-9]{1,3}(?:\.[0-9]{1,3}){2,3}$/.test(s);
+    }
+    function parseMcVersionTuple(raw) {
+      const s = String(raw || "").trim();
+      const m = /^([0-9]{1,3})\.([0-9]{1,3})(?:\.([0-9]{1,3}))?$/.exec(s);
+      if (!m) return null;
+      return [parseInt(m[1], 10), parseInt(m[2], 10), m[3] != null ? parseInt(m[3], 10) : 0, m[3] != null];
+    }
+    function isGeyserVersionSupported(ver) {
+      const clean = String(ver || "").trim();
+      if (!clean) return false;
+      const catalogEntry = (app.versions || []).find((v) => v.id === clean);
+      if (catalogEntry && typeof catalogEntry.geyser_supported === "boolean") {
+        return catalogEntry.geyser_supported;
+      }
+      const tup = parseMcVersionTuple(clean);
+      if (!tup) return false;
+      const [maj, min, pat] = tup;
+      if (!(maj >= 26 || (maj === 1 && min >= 18))) return false;
+      const maxTup = parseMcVersionTuple(app.geyserMaxVersion || "26.3") || [26, 3, 0, false];
+      if (maj !== maxTup[0]) return maj < maxTup[0];
+      if (min !== maxTup[1]) return min < maxTup[1];
+      return maxTup[3] ? pat <= maxTup[2] : true;
+    }
+    function normalizeEdition(val, fallbackLoader, fallbackGeyser) {
+      const s = String(val || "").toLowerCase().trim();
+      if (s === "bedrock") return "bedrock";
+      if (s === "both" || s === "crossplay" || s === "java+bedrock") return "both";
+      if (s === "java") return "java";
+      if (normalizedLoader(fallbackLoader) === "bedrock") return "bedrock";
+      return fallbackGeyser ? "both" : "java";
+    }
+    function resolveWorldEdition(w) {
+      if (!w) return "java";
+      return normalizeEdition(w.edition, w.loader, w.geyser_enabled);
+    }
+    function editionMeta(ed) {
+      const e = normalizeEdition(ed);
+      if (e === "bedrock") {
+        return { id: "bedrock", label: "Bedrock", shortLabel: "Bedrock", badgeCls: "st-edition-bedrock", title: "Native Bedrock Dedicated Server (Mauve terrain offload, no Geyser)" };
+      }
+      if (e === "both") {
+        return { id: "both", label: "Java + Bedrock", shortLabel: "Java + Bedrock", badgeCls: "st-edition-both", title: "Java Paper + Bedrock cross-play via Geyser & Floodgate" };
+      }
+      return { id: "java", label: "Java", shortLabel: "Java", badgeCls: "st-edition-java", title: "Vanilla Minecraft Java Edition (Paper)" };
+    }
+    function formatBedrockVerLabel(ver) {
+      const s = String(ver || "stable").trim();
+      const low = s.toLowerCase();
+      if (low === "stable" || low === "latest") {
+        const sv = app.bedrockCatalog && app.bedrockCatalog.stable_version;
+        return sv ? `Stable (${sv})` : "Stable (Latest)";
+      }
+      if (low === "preview") {
+        const pv = app.bedrockCatalog && app.bedrockCatalog.preview_version;
+        return pv ? `Preview (${pv})` : "Preview";
+      }
+      return `BDS ${s}`;
+    }
+    function capWords(s) {
+      return String(s || "").replace(/_/g, " ").replace(/\b[a-z]/g, (c) => c.toUpperCase());
     }
     function formatModSize(bytes) {
       const b = Number(bytes) || 0;
@@ -1414,6 +1640,11 @@
       app.worldMods = [];
       app.worldModsWorldId = "";
       app.worldModsError = "";
+      app.pendingPackFiles = [];
+      app.worldPacks = [];
+      app.worldPacksWorldId = "";
+      app.worldPacksError = "";
+      app.editionSwitchHint = "";
       Object.assign(draft, VANILLA_DEFAULTS);
       draft.privacy = priv === "public" ? "public" : "private";
       draft.slug = makeSlug();
@@ -1428,12 +1659,18 @@
         app.worldMods = [];
         app.worldModsWorldId = "";
         app.worldModsError = "";
+        app.pendingPackFiles = [];
+        app.worldPacks = [];
+        app.worldPacksWorldId = "";
+        app.worldPacksError = "";
+        app.editionSwitchHint = "";
         Object.assign(draft, VANILLA_DEFAULTS);
         draft.slug = makeSlug();
         if (app.configCat === "console") app.configCat = "core";
       }
       if (p !== "create") {
         app.editingWorldId = "";
+        app.editionSwitchHint = "";
         if (app.configCat === "console") app.configCat = "core";
       }
       app.page = p;
@@ -1460,21 +1697,30 @@
       app.worldMods = [];
       app.worldModsWorldId = "";
       app.worldModsError = "";
+      app.worldPacks = [];
+      app.worldPacksWorldId = "";
+      app.worldPacksError = "";
+      app.editionSwitchHint = "";
       if (app.configCat === "console") app.configCat = "core";
       goPage("hub");
     }
 
-    async function openEditWorld(id, initialCat = "core") {
+    async function openEditWorld(id, initialCat = "core", scrollToId = "") {
       try {
         const res = await fetch(`/api/worlds/config?id=${encodeURIComponent(id)}`, { credentials: "same-origin" });
         const d = await safeJson(res);
         if (!res.ok || !d.ok) throw new Error(d.error || "Could not load world settings");
         const c = d.config || {};
         const r = c.rules || {};
+        if (c.geyser_max_version) app.geyserMaxVersion = c.geyser_max_version;
+        if (typeof c.geyser_available === "boolean") app.geyserAvailable = c.geyser_available;
+        const resolvedEd = normalizeEdition(c.edition, c.loader, c.geyser_enabled);
         Object.assign(draft, VANILLA_DEFAULTS, {
           name: c.display_name || c.id || "My World",
-          loader: normalizedLoader(c.loader),
-          mcVersion: c.mc_version || "26.3",
+          edition: resolvedEd,
+          loader: resolvedEd === "bedrock" ? "bedrock" : normalizedLoader(c.loader),
+          mcVersion: c.mc_version || (resolvedEd === "bedrock" ? "stable" : "26.3"),
+          _lastJavaVersion: resolvedEd === "bedrock" ? "26.3" : (c.mc_version || "26.3"),
           customVersionMode: false,
           slug: c.slug || makeSlug(),
           gamemode: c.gamemode || "survival",
@@ -1483,7 +1729,7 @@
           hardcore: !!c.hardcore,
           generateStructures: c.generate_structures !== false,
           allowNether: !!c.allow_nether,
-          geyserEnabled: !!c.geyser_enabled,
+          geyserEnabled: resolvedEd === "both" || (resolvedEd !== "bedrock" && !!c.geyser_enabled),
           renderDistance: Number(c.render_distance) || 12,
           maxPlayers: Number(c.max_players) || 20,
           accessMode: c.access_mode || "open",
@@ -1516,16 +1762,23 @@
           reducedDebugInfo: !!r.reducedDebugInfo
         });
         app.editingWorldId = id;
+        app.editionSwitchHint = "";
         app.configCat = initialCat || "core";
         app.worldMods = [];
         app.worldModsWorldId = id;
         app.worldModsError = "";
+        app.pendingPackFiles = [];
         app.worldPacks = [];
         app.worldPacksWorldId = id;
         app.worldPacksError = "";
         goPage("create", true);
+        if (resolvedEd === "bedrock") {
+          loadWorldPacks(id);
+        }
         if (app.configCat === "console") {
           setTimeout(() => document.getElementById("worldConsoleInput")?.focus(), 40);
+        } else if (scrollToId) {
+          setTimeout(() => document.getElementById(scrollToId)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
         }
       } catch (e) { showToast(e.message); }
     }
@@ -1572,10 +1825,13 @@
 
     function renderWorldCardHtml(w, opts = {}) {
       const inPublic = Boolean(opts.inPublic);
-      const mcVer = w.mc_version || "26.3";
-      const modBadge = w.geyser_enabled
-        ? `<span class="badge st-info" title="Minecraft Bedrock players can also join this world">+ Bedrock</span>`
-        : "";
+      const edition = resolveWorldEdition(w);
+      const edMeta = editionMeta(edition);
+      const isBedrock = edition === "bedrock";
+      const isBoth = edition === "both";
+      const mcVer = w.mc_version || (isBedrock ? "stable" : "26.3");
+      const verBadgeText = isBedrock ? `BDS ${mcVer}` : `MC ${mcVer}`;
+      const editionBadge = `<span class="badge ${edMeta.badgeCls}" title="${esc(edMeta.title)}">${esc(edMeta.label)}</span>`;
       const isQueued = Boolean(w.queued && w.status === "sleeping");
       const statusCls = w.status === "live" ? "st-live" : ((w.status === "starting" || isQueued) ? "st-warn" : "st-info");
       const statusLbl = w.status === "live"
@@ -1596,6 +1852,19 @@
       const blurbHtml = descText
         ? `<div class="world-desc-line">${esc(descText)}</div>`
         : (motdText ? `<div class="world-motd-line" title="${esc(motdText)}">${esc(motdText)}</div>` : "");
+      const fieldBookHref = (typeof w.field_book_url === "string" && w.field_book_url.startsWith("/"))
+        ? w.field_book_url
+        : `/companion?world=${encodeURIComponent(w.id)}`;
+      const extraMetaParts = [];
+      if (isBedrock) {
+        if (w.bedrock_offload_enabled !== false) extraMetaParts.push("Terrain Offload");
+        const pc = Number(w.pack_count || 0);
+        if (pc > 0) extraMetaParts.push(`${pc} add-on${pc === 1 ? "" : "s"}`);
+      } else if (isBoth && (w.bedrock_port || w.geyser_port)) {
+        extraMetaParts.push(`Bedrock UDP :${w.bedrock_port || w.geyser_port}`);
+      }
+      const extraMetaHtml = extraMetaParts.length ? ` &middot; ${esc(extraMetaParts.join(" · "))}` : "";
+      const addrChipLabel = isBedrock ? `${w.join_ip} (UDP)` : w.join_ip;
 
       return `
         <div class="world-card">
@@ -1605,8 +1874,8 @@
               <div style="min-width:0;">
                 <div class="row-gap" style="gap:6px;">
                   <strong class="hand-title" style="font-size:15.5px;font-weight:700;">${esc(w.display_name || w.id)}</strong>
-                  <span class="badge mono">MC ${esc(mcVer)}</span>
-                  ${modBadge}
+                  ${editionBadge}
+                  <span class="badge mono">${esc(verBadgeText)}</span>
                   <span class="badge ${statusCls}">${statusLbl}</span>
                   ${prepTag}
                   ${archTag}
@@ -1614,7 +1883,7 @@
                   ${privTag}
                 </div>
                 <div class="muted" style="font-size:12px;margin-top:3px;text-transform:capitalize;">
-                  ${esc(w.hardcore ? "Hardcore" : w.gamemode)} &middot; ${esc(w.difficulty)} &middot; ${esc((w.level_type || "normal").replace("_", " "))} &middot; ${w.render_distance || 12} chunks
+                  ${esc(w.hardcore ? "Hardcore" : w.gamemode)} &middot; ${esc(w.difficulty)} &middot; ${esc((w.level_type || "normal").replace("_", " "))} &middot; ${w.render_distance || 12} chunks${extraMetaHtml}
                 </div>
                 ${blurbHtml}
               </div>
@@ -1622,9 +1891,9 @@
 
             <div class="row-gap">
               <span aria-hidden="true">${moodDoodle}</span>
-              <button type="button" class="ip-chip" data-action="copy-ip" data-ip="${esc(w.join_ip)}">
+              <button type="button" class="ip-chip" data-action="copy-ip" data-ip="${esc(w.join_ip)}" title="Click to copy server address">
                 ${MauveUI.iconSvg("copy", "ico-sm")}
-                <span>${esc(w.join_ip)}</span>
+                <span>${esc(addrChipLabel)}</span>
               </button>
             </div>
           </div>
@@ -1637,11 +1906,13 @@
                   ? `<button type="button" class="mc-btn ok btn-sm" data-action="wake" data-id="${esc(w.id)}">${MauveUI.iconSvg("play", "ico-sm")} Start</button>`
                   : (w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="stop" data-id="${esc(w.id)}">${MauveUI.iconSvg("stop", "ico-sm")} Sleep</button>` : ""))}
               <button type="button" class="mc-btn-secondary btn-sm" data-action="launch" data-id="${esc(w.id)}">Connect &amp; Share</button>
-              <a class="mc-btn btn-sm" href="/companion?world=${encodeURIComponent(w.id)}" title="Open this world's interactive map &amp; Field Book">Field Book &amp; Map</a>
+              <a class="mc-btn btn-sm" href="${esc(fieldBookHref)}" title="${isBedrock ? "Open Field Book live map &amp; Bedrock terrain offload worker" : "Open this world's interactive map &amp; Field Book"}">${isBedrock ? "Field Book &amp; Worker" : "Field Book &amp; Map"}</a>
+              ${(isBedrock && w.bedrock_uri) ? `<a class="mc-btn-secondary btn-sm" href="${esc(w.bedrock_uri)}" title="Add directly to Minecraft Bedrock">${MauveUI.iconSvg("phone", "ico-sm")} Add to Bedrock</a>` : ""}
             </div>
             <div class="row-gap">
               ${app.isAdminOwner ? `<a class="mc-btn-secondary btn-sm" href="/stats?world=${encodeURIComponent(w.id)}">Stats</a>` : ""}
               ${app.isAdminOwner ? `<a class="mc-btn-secondary btn-sm" href="/admin?world=${encodeURIComponent(w.id)}">Admin</a>` : ""}
+              ${(w.owned && isBedrock) ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="edit-packs" data-id="${esc(w.id)}" title="Upload &amp; manage Bedrock .mcpack / .mcaddon add-ons">${MauveUI.iconSvg("package", "ico-sm")} Add-Ons${Number(w.pack_count || 0) > 0 ? ` (${Number(w.pack_count)})` : ""}</button>` : ""}
               ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="edit-console" data-id="${esc(w.id)}">${MauveUI.iconSvg("terminal", "ico-sm")} Console</button>` : ""}
               ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="edit-core" data-id="${esc(w.id)}">${MauveUI.iconSvg("settings", "ico-sm")} Settings</button>` : ""}
               ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="recovery-key" data-id="${esc(w.id)}" title="Copy secret Recovery Key to restore ownership if cookies are cleared or on another device">${MauveUI.iconSvg("link", "ico-sm")} Key</button>` : ""}
@@ -1678,7 +1949,7 @@
             <div class="muted" style="font-size:12.5px;max-width:460px;margin:0 auto 16px;">
               ${isFiltered
                 ? "Switch the filter above to view your other worlds, or create a new one."
-                : `Create up to ${app.maxWorldsPerUser || 12} private or public Minecraft 1.18+ through 26.3 worlds, or explore ${app.publicTotalCount || 0} public community world${app.publicTotalCount === 1 ? "" : "s"}.`}
+                : `Create up to ${app.maxWorldsPerUser || 12} private or public Java (1.18.2–26.4), Native Bedrock, or Cross-Play (up to 26.3) worlds, or explore ${app.publicTotalCount || 0} public community world${app.publicTotalCount === 1 ? "" : "s"}.`}
             </div>
             <div class="row-gap" style="justify-content:center;">
               <button type="button" class="mc-btn" style="padding:8px 18px;" onclick="openCreateWithPrivacy('${app.myPrivacyFilter === "public" ? "public" : "private"}')">${MauveUI.iconSvg("plus")} New World</button>
@@ -1882,7 +2153,7 @@
         else if (act === "stop") stopWorld(btn.dataset.id);
         else if (act === "launch") openLaunchFor(btn.dataset.id);
         else if (act === "edit-mods") openEditWorld(btn.dataset.id, "core");
-        else if (act === "edit-packs") openEditWorld(btn.dataset.id, "core");
+        else if (act === "edit-packs") openEditWorld(btn.dataset.id, "core", "bedrockPacksSection");
         else if (act === "edit-console") openEditWorld(btn.dataset.id, "console");
         else if (act === "edit-core") openEditWorld(btn.dataset.id, "core");
         else if (act === "recovery-key") copyRecoveryKey(btn.dataset.id);
@@ -1988,29 +2259,88 @@
       renderCreatePage();
       if (c === "console") setTimeout(() => document.getElementById("worldConsoleInput")?.focus(), 20);
     }
-    function setDraft(k, v) {
-      if (k === "loader") {
-        const prev = normalizedLoader(draft.loader);
-        const next = normalizedLoader(v);
-        draft.loader = next;
-        if (next === "bedrock" && prev !== "bedrock") {
-          draft.mcVersion = "stable";
-          draft.customVersionMode = false;
-          draft.hardcore = false;
-          if (draft.gamemode === "spectator") draft.gamemode = "survival";
-          if (draft.levelType !== "normal" && draft.levelType !== "flat") draft.levelType = "normal";
-          draft.renderDistance = Math.min(32, Math.max(12, Number(draft.renderDistance) || 16));
-        } else if (next !== "bedrock" && prev === "bedrock") {
-          if (!isValidMc118Version(draft.mcVersion)) draft.mcVersion = "26.3";
-          draft.customVersionMode = false;
+    function currentDraftEdition() {
+      return normalizeEdition(draft.edition, draft.loader, draft.geyserEnabled);
+    }
+    function selectEdition(nextRaw) {
+      if (app.editingWorldId) return;
+      const prev = currentDraftEdition();
+      const next = normalizeEdition(nextRaw);
+      if (next === "bedrock" && (!app.bedrockEnabled || (app.bedrockCatalog && app.bedrockCatalog.host_supported === false))) {
+        showToast((app.bedrockCatalog && app.bedrockCatalog.host_reason) || "Native Bedrock Dedicated Server is unavailable on this host.");
+        return;
+      }
+      if (next === "both" && !app.geyserAvailable) {
+        showToast("Geyser Bedrock cross-play is disabled on this server.");
+        return;
+      }
+      draft.edition = next;
+      if (next === "bedrock") {
+        if (prev !== "bedrock" && isValidMc118Version(draft.mcVersion)) {
+          draft._lastJavaVersion = draft.mcVersion;
         }
-        renderCreatePage();
+        draft.loader = "bedrock";
+        draft.geyserEnabled = false;
+        if (!isValidBedrockVersion(draft.mcVersion) || prev !== "bedrock") {
+          draft.mcVersion = "stable";
+        }
+        draft.customVersionMode = false;
+        draft.hardcore = false;
+        if (draft.gamemode === "spectator") draft.gamemode = "survival";
+        if (draft.levelType !== "normal" && draft.levelType !== "flat") draft.levelType = "normal";
+        draft.renderDistance = Math.min(32, Math.max(8, Number(draft.renderDistance) || 12));
+        app.editionSwitchHint = "";
+      } else if (next === "both") {
+        draft.loader = "paper";
+        draft.geyserEnabled = true;
+        if (prev === "bedrock") {
+          draft.mcVersion = isValidMc118Version(draft._lastJavaVersion) ? draft._lastJavaVersion : (app.geyserMaxVersion || "26.3");
+        }
+        draft.customVersionMode = false;
+        if (!isGeyserVersionSupported(draft.mcVersion)) {
+          const prevVer = draft.mcVersion;
+          const capVer = app.geyserMaxVersion || "26.3";
+          draft.mcVersion = capVer;
+          app.editionSwitchHint = `Switched from MC ${prevVer} to MC ${capVer} — Geyser cross-play is supported up to MC ${capVer}.`;
+          showToast(`Switched to MC ${capVer} for Java + Bedrock cross-play`);
+        } else {
+          app.editionSwitchHint = "";
+        }
+      } else {
+        draft.loader = "paper";
+        draft.geyserEnabled = false;
+        if (prev === "bedrock") {
+          draft.mcVersion = isValidMc118Version(draft._lastJavaVersion) ? draft._lastJavaVersion : "26.3";
+        }
+        draft.customVersionMode = false;
+        app.editionSwitchHint = "";
+      }
+      renderCreatePage();
+    }
+    function setDraft(k, v) {
+      if (k === "edition") {
+        selectEdition(v);
+        return;
+      }
+      if (k === "loader") {
+        selectEdition(normalizedLoader(v) === "bedrock" ? "bedrock" : (draft.geyserEnabled ? "both" : "java"));
         return;
       }
       draft[k] = v;
       renderCreatePage();
     }
     function toggleDraft(k) {
+      if (k === "geyserEnabled") {
+        if (currentDraftEdition() === "bedrock") return;
+        if (!draft.geyserEnabled && !isGeyserVersionSupported(draft.mcVersion)) {
+          showToast(`Cross-play requires MC ${app.geyserMaxVersion || "26.3"} or earlier.`);
+          return;
+        }
+        draft.geyserEnabled = !draft.geyserEnabled;
+        draft.edition = draft.geyserEnabled ? "both" : "java";
+        renderCreatePage();
+        return;
+      }
       draft[k] = !draft[k];
       if (k === "hardcore" && draft.hardcore) { draft.gamemode = "survival"; draft.difficulty = "hard"; }
       renderCreatePage();
@@ -2020,6 +2350,9 @@
         const keep = {
           name: draft.name,
           slug: draft.slug,
+          edition: draft.edition,
+          loader: draft.loader,
+          geyserEnabled: draft.geyserEnabled,
           levelType: draft.levelType,
           mcVersion: draft.mcVersion,
           motd: draft.motd,
@@ -2029,9 +2362,11 @@
         Object.assign(draft, VANILLA_DEFAULTS, keep);
       } else {
         const keepSlug = draft.slug || makeSlug();
+        app.editionSwitchHint = "";
+        app.pendingPackFiles = [];
         Object.assign(draft, VANILLA_DEFAULTS, { slug: keepSlug });
       }
-      showToast(`Reset to Vanilla ${draft.mcVersion} defaults.`);
+      showToast(`Reset to ${draft.edition === "bedrock" ? "Bedrock" : ("Vanilla " + draft.mcVersion)} defaults.`);
       renderCreatePage();
     }
     function isValidMc118Version(raw) {
@@ -2044,68 +2379,381 @@
       return (app.versions || DEFAULT_VERSION_CATALOG).find((v) => v.id === id) || null;
     }
     function selectVersionPreset(ver) {
+      const ed = currentDraftEdition();
+      if (ed === "both" && !isGeyserVersionSupported(ver)) {
+        showToast(`Geyser cross-play is supported up to MC ${app.geyserMaxVersion || "26.3"}.`);
+        return;
+      }
       draft.mcVersion = ver;
+      if (ed !== "bedrock") draft._lastJavaVersion = ver;
       draft.customVersionMode = false;
+      app.editionSwitchHint = "";
       renderCreatePage();
     }
-    function onVersionDropdownChange(val) {
-      if (val === "__custom__") {
-        draft.customVersionMode = true;
-        renderCreatePage();
-        setTimeout(() => document.getElementById("customMcVersionInput")?.focus(), 20);
-      } else {
-        draft.mcVersion = val;
-        draft.customVersionMode = false;
-        renderCreatePage();
-      }
-    }
-    function onCustomVersionInput(val) {
-      draft.mcVersion = val.trim();
+    function onBedrockCustomVersionInput(val) {
+      draft.mcVersion = String(val || "").trim();
       renderSummary();
-      const hint = document.getElementById("customVerHint");
-      const lTxt = loaderLabel(draft.loader);
+      const hint = document.getElementById("bedrockCustomVerHint");
       if (hint) {
         if (!draft.mcVersion) {
-          hint.textContent = `Enter any ${lTxt} 1.18+ release (e.g. 1.21.4, 1.21.1, 1.20.4).`;
+          hint.textContent = "Enter an explicit Bedrock Dedicated Server version (e.g. 1.21.82.1) or select Stable / Preview above.";
           hint.style.color = "var(--muted)";
-        } else if (isValidMc118Version(draft.mcVersion)) {
-          hint.textContent = normalizedLoader(draft.loader) === "fabric"
-            ? `Fabric ${draft.mcVersion} selected — upload matching .jar mods above.`
-            : `Paper ${draft.mcVersion} is eligible for automatic 1.18+ WASM offloading.`;
-          hint.style.color = "var(--muted)";
+        } else if (isValidBedrockVersion(draft.mcVersion)) {
+          hint.textContent = `Bedrock Dedicated Server ${draft.mcVersion} selected.`;
+          hint.style.color = "var(--green)";
         } else {
-          hint.textContent = "Version must be Minecraft 1.18 or newer (e.g. 1.18.2 through 26.3).";
+          hint.textContent = "Expected stable, preview, or a 3–4 part version like 1.21.82.1.";
           hint.style.color = "var(--red)";
         }
       }
     }
+    function renderEditionSelector(isEdit) {
+      const ed = currentDraftEdition();
+      const edMeta = editionMeta(ed);
+      const maxGeyser = app.geyserMaxVersion || "26.3";
+      if (isEdit) {
+        const subNote = ed === "bedrock"
+          ? "Direct Native Bedrock Dedicated Server with Mauve WASM terrain offload & add-ons (no Geyser)."
+          : (ed === "both"
+            ? `Java Paper with Geyser + Floodgate Bedrock cross-play enabled (supported up to MC ${maxGeyser}).`
+            : (isGeyserVersionSupported(draft.mcVersion)
+              ? "Vanilla Java Paper world — toggle Bedrock Cross-Play below to switch to Java + Bedrock anytime."
+              : `Vanilla Java Paper ${draft.mcVersion} world (Geyser cross-play requires MC ${maxGeyser} or earlier).`));
+        return `<div class="ctrl-row">
+          <div>
+            <div style="font-size:12.5px;font-weight:700;">Minecraft Edition</div>
+            <div class="muted" style="font-size:12px;margin-top:2px;">${esc(subNote)}</div>
+          </div>
+          <span class="badge ${edMeta.badgeCls}">${esc(edMeta.label)}</span>
+        </div>`;
+      }
+      const bdsDisabled = !app.bedrockEnabled || (app.bedrockCatalog && app.bedrockCatalog.host_supported === false);
+      const bdsReason = (app.bedrockCatalog && app.bedrockCatalog.host_reason) || "Native Bedrock Dedicated Server is currently disabled on this host.";
+      const geyserDisabled = !app.geyserAvailable;
+      const bdsSubMeta = (app.bedrockCatalog && app.bedrockCatalog.offload_enabled === false)
+        ? "Direct BDS · .mcpack / .mcaddon"
+        : "WASM Terrain Offload · .mcpack / .mcaddon";
+      return `
+        <div class="edition-picker">
+          <div>
+            <div style="font-size:12.5px;font-weight:700;">Choose Edition</div>
+            <div class="muted" style="font-size:12px;margin-top:2px;">Pick who can join — pure Java, direct Native Bedrock with Mauve terrain offload, or Java + Bedrock cross-play.</div>
+          </div>
+          <div class="edition-grid" role="radiogroup" aria-label="Minecraft edition">
+            <button type="button" class="edition-card ${ed === "java" ? "active" : ""}" role="radio" aria-checked="${ed === "java"}" data-action="pick-edition" data-edition="java">
+              <div>
+                <div class="edition-card-head">
+                  <span class="edition-card-title">${MauveUI.iconSvg("monitor", "ico-sm")} Java</span>
+                  <span class="edition-card-tag">1.18.2–26.4+</span>
+                </div>
+                <div class="edition-card-desc" style="margin-top:5px;">Vanilla Paper server for PC/Mac/Linux Java players with up to 64-chunk browser terrain.</div>
+              </div>
+              <div class="edition-card-meta">Paper · No Geyser</div>
+            </button>
+
+            <button type="button" class="edition-card ${ed === "bedrock" ? "active" : ""}" role="radio" aria-checked="${ed === "bedrock"}" data-action="pick-edition" data-edition="bedrock" ${bdsDisabled ? `disabled title="${esc(bdsReason)}"` : ""}>
+              <div>
+                <div class="edition-card-head">
+                  <span class="edition-card-title">${MauveUI.iconSvg("phone", "ico-sm")} Bedrock</span>
+                  <span class="edition-card-tag">Native BDS</span>
+                </div>
+                <div class="edition-card-desc" style="margin-top:5px;">${bdsDisabled ? esc(bdsReason) : "Direct Mojang Bedrock server with Mauve terrain offload &amp; Field Book — no Geyser proxy!"}</div>
+              </div>
+              <div class="edition-card-meta">${esc(bdsSubMeta)}</div>
+            </button>
+
+            <button type="button" class="edition-card ${ed === "both" ? "active" : ""}" role="radio" aria-checked="${ed === "both"}" data-action="pick-edition" data-edition="both" ${geyserDisabled ? 'disabled title="Geyser cross-play is disabled on this server"' : ""}>
+              <div>
+                <div class="edition-card-head">
+                  <span class="edition-card-title">${MauveUI.iconSvg("users", "ico-sm")} Both</span>
+                  <span class="edition-card-tag">Up to MC ${esc(maxGeyser)}</span>
+                </div>
+                <div class="edition-card-desc" style="margin-top:5px;">Java + Bedrock cross-play via Geyser &amp; Floodgate so PC, Phone &amp; Console play together.</div>
+              </div>
+              <div class="edition-card-meta">Paper + Geyser (1.18.2–${esc(maxGeyser)})</div>
+            </button>
+          </div>
+        </div>`;
+    }
     function renderVersionPicker(isEdit) {
-      const curVer = (draft.mcVersion || "26.3").trim() || "26.3";
+      const ed = currentDraftEdition();
+      const isBedrock = ed === "bedrock";
+      const isBoth = ed === "both";
+      const maxGeyser = app.geyserMaxVersion || "26.3";
+      const curVer = (draft.mcVersion || (isBedrock ? "stable" : "26.3")).trim() || (isBedrock ? "stable" : "26.3");
       if (isEdit) {
         return `<div class="ctrl-row">
           <div>
-            <div style="font-size:12.5px;font-weight:700;">Minecraft Version</div>
+            <div style="font-size:12.5px;font-weight:700;">${isBedrock ? "Bedrock Server Version" : "Minecraft Version"}</div>
             <div class="muted" style="font-size:12px;margin-top:2px;">World terrain is tied to its Minecraft version.</div>
           </div>
-          <span class="badge mono">MC ${esc(curVer)}</span>
+          <span class="badge mono">${isBedrock ? esc(formatBedrockVerLabel(curVer)) : `MC ${esc(curVer)}`}</span>
         </div>`;
+      }
+      if (isBedrock) {
+        const bc = app.bedrockCatalog || {};
+        const channels = [
+          { id: "stable", label: bc.stable_version ? `Stable · ${bc.stable_version}` : "Stable (Latest)", ready: Boolean(bc.stable_ready) },
+          { id: "preview", label: bc.preview_version ? `Preview · ${bc.preview_version}` : "Preview", ready: Boolean(bc.preview_ready) },
+        ];
+        const cachedExtra = (Array.isArray(bc.cached_versions) ? bc.cached_versions : [])
+          .filter((v) => v && v !== bc.stable_version && v !== bc.preview_version)
+          .slice(0, 4);
+        const isCustom = draft.customVersionMode || (curVer !== "stable" && curVer !== "preview" && !cachedExtra.includes(curVer));
+        return `
+          <div class="ver-picker">
+            <div>
+              <div style="font-size:12.5px;font-weight:700;">Bedrock Dedicated Server Version</div>
+              <div class="muted" style="font-size:12px;margin-top:2px;">Choose official Mojang Stable, Preview, or enter an explicit BDS version.</div>
+            </div>
+            <div class="ver-pill-row" role="radiogroup" aria-label="Bedrock server version">
+              ${channels.map((ch) => {
+                const active = !draft.customVersionMode && curVer.toLowerCase() === ch.id;
+                return `<button type="button" class="ver-pill ${active ? "active" : ""}" role="radio" aria-checked="${active}" data-action="pick-ver" data-ver="${esc(ch.id)}">
+                  <span class="ver-dot ${ch.ready ? "ready" : ""}"></span>
+                  <span>${esc(ch.label)}</span>
+                </button>`;
+              }).join("")}
+              ${cachedExtra.map((cv) => {
+                const active = !draft.customVersionMode && curVer === cv;
+                return `<button type="button" class="ver-pill ${active ? "active" : ""}" role="radio" aria-checked="${active}" data-action="pick-ver" data-ver="${esc(cv)}">
+                  <span class="ver-dot ready"></span>
+                  <span>${esc(cv)}</span>
+                </button>`;
+              }).join("")}
+              <button type="button" class="ver-pill ${isCustom ? "active" : ""}" data-action="toggle-bedrock-custom">
+                <span>Custom Version</span>
+              </button>
+            </div>
+            ${isCustom ? `
+              <div>
+                <input id="bedrockCustomVersionInput" type="text" class="wt-inset mc-input mono" style="max-width:260px;"
+                  placeholder="e.g. 1.21.82.1" value="${esc((curVer === "stable" || curVer === "preview") ? "" : curVer)}"
+                  oninput="onBedrockCustomVersionInput(this.value)" />
+                <div id="bedrockCustomVerHint" class="muted" style="font-size:11.5px;margin-top:4px;">Enter a 3–4 part Mojang BDS version (e.g. 1.21.82.1).</div>
+              </div>` : ""}
+            <div class="ver-note-banner bedrock-info-banner">
+              <strong>Native Bedrock + Direct MCPB Terrain Offload:</strong> Runs official Mojang Bedrock Dedicated Server with browser WASM Virtual LevelDB chunk generation (<code class="mono">MCPB</code> &mdash; fallen logs, snow-logged flora, swamp huge mushrooms, End City Elytra frames), live Field Book HUD, and native <code class="mono">.mcpack</code>/<code class="mono">.mcaddon</code> support &mdash; zero Geyser translation layer.
+            </div>
+          </div>`;
       }
       const catalog = (app.versions && app.versions.length) ? app.versions : DEFAULT_VERSION_CATALOG;
       const quickPicks = catalog.filter((v) => v.quick_pick || CURATED_QUICK_PICKS.has(v.id));
+      const curMeta = findVersionMeta(curVer);
+      let bannerHtml = "";
+      if (isBoth) {
+        const viaNote = curMeta && curMeta.geyser_requires_viaversion
+          ? ` (MC ${curVer} automatically bundles Geyser + Floodgate + ViaVersion.)`
+          : "";
+        if (app.editionSwitchHint) {
+          bannerHtml = `<div class="ver-note-banner geyser-cap-banner">${esc(app.editionSwitchHint)}${esc(viaNote)}</div>`;
+        } else {
+          bannerHtml = `<div class="ver-note-banner geyser-cap-banner"><strong>Geyser cross-play is supported up to MC ${esc(maxGeyser)}.</strong> Versions 1.18.2–${esc(maxGeyser)} include automatic per-version Geyser + Floodgate support; MC 26.4+ is Java-only.${esc(viaNote)}</div>`;
+        }
+      } else if (!isGeyserVersionSupported(curVer)) {
+        bannerHtml = `<div class="ver-note-banner">MC ${esc(curVer)} runs pure Java Paper. Need Bedrock players too? Pick <strong>Both</strong> (up to MC ${esc(maxGeyser)}) or <strong>Bedrock</strong> (native BDS).</div>`;
+      }
       return `
         <div class="ver-picker">
           <div>
             <div style="font-size:12.5px;font-weight:700;">Minecraft Version</div>
-            <div class="muted" style="font-size:12px;margin-top:2px;">Pick which Minecraft Java version you want to play on.</div>
+            <div class="muted" style="font-size:12px;margin-top:2px;">${isBoth ? `Pick any cross-play supported version (1.18.2 through ${esc(maxGeyser)}).` : "Pick which Minecraft Java version you want to play on (1.18.2 through 26.4+)."}</div>
           </div>
           <div class="ver-pill-row" role="radiogroup" aria-label="Minecraft version">
             ${quickPicks.map((v) => {
-              const active = curVer === v.id;
-              return `<button type="button" class="ver-pill ${active ? "active" : ""}" role="radio" aria-checked="${active}" data-action="pick-ver" data-ver="${esc(v.id)}">
+              const geyserOk = isGeyserVersionSupported(v.id);
+              const capped = isBoth && !geyserOk;
+              const active = !capped && curVer === v.id;
+              const dotCls = isBoth ? (v.geyser_cached ? "ready" : "") : (v.ready ? "ready" : "");
+              return `<button type="button" class="ver-pill ${active ? "active" : ""} ${capped ? "is-capped" : ""}" role="radio" aria-checked="${active}" ${capped ? `disabled title="Geyser cross-play is supported up to MC ${esc(maxGeyser)}"` : ""} data-action="pick-ver" data-ver="${esc(v.id)}">
+                ${dotCls ? `<span class="ver-dot ${dotCls}"></span>` : ""}
                 <span>${esc(v.id)}</span>
+                ${capped ? `<span class="ver-pill-cap-tag">Java only</span>` : ""}
               </button>`;
             }).join("")}
           </div>
+          ${bannerHtml}
+        </div>`;
+    }
+
+    // =========================================================================
+    // BEDROCK ADD-ON (.mcpack / .mcaddon) PACK MANAGER
+    // =========================================================================
+    async function loadWorldPacks(worldId) {
+      if (!worldId) return;
+      app.worldPacksLoading = true;
+      app.worldPacksWorldId = worldId;
+      app.worldPacksError = "";
+      if (app.page === "create" && app.configCat === "core" && app.editingWorldId === worldId) {
+        renderCreatePage();
+      }
+      try {
+        const res = await fetch(`/api/worlds/packs?id=${encodeURIComponent(worldId)}`, { credentials: "same-origin" });
+        const d = await safeJson(res);
+        if (app.worldPacksWorldId !== worldId) return;
+        if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`);
+        app.worldPacks = Array.isArray(d.packs) ? d.packs : [];
+      } catch (e) {
+        if (app.worldPacksWorldId === worldId) app.worldPacksError = e.message || "Could not load Bedrock add-ons";
+      } finally {
+        if (app.worldPacksWorldId === worldId) {
+          app.worldPacksLoading = false;
+          if (app.page === "create" && app.configCat === "core" && app.editingWorldId === worldId) {
+            renderCreatePage();
+          }
+        }
+      }
+    }
+    async function uploadWorldPackFile(worldId, file) {
+      const headers = await mutationHeaders("application/octet-stream");
+      headers["X-File-Name"] = file.name;
+      const res = await fetch(`/api/worlds/packs/upload?id=${encodeURIComponent(worldId)}&name=${encodeURIComponent(file.name)}`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers,
+        body: file,
+      });
+      const d = await safeJson(res);
+      if (!res.ok || !d.ok) throw new Error(d.error || `Upload failed for ${file.name}`);
+      return d;
+    }
+    async function handleBedrockPackFiles(fileList) {
+      const files = [...(fileList || [])].filter((f) => /\.(mcpack|mcaddon|zip)$/i.test(f.name));
+      if (!files.length) {
+        showToast("Choose .mcpack, .mcaddon, or .zip Bedrock add-on files.");
+        return;
+      }
+      if (!app.editingWorldId) {
+        for (const f of files) {
+          if (f.size > 32 * 1024 * 1024) { showToast(`Skipped ${f.name} (exceeds 32 MB limit)`); continue; }
+          if (!app.pendingPackFiles.some((x) => x.name === f.name && x.size === f.size)) {
+            app.pendingPackFiles.push(f);
+          }
+        }
+        renderCreatePage();
+        showToast(`Queued ${files.length} Bedrock add-on${files.length === 1 ? "" : "s"} for upload on create.`);
+        return;
+      }
+      app.worldPacksBusy = true;
+      app.worldPacksError = "";
+      renderCreatePage();
+      try {
+        let lastData = null;
+        for (const f of files) {
+          lastData = await uploadWorldPackFile(app.editingWorldId, f);
+        }
+        if (lastData && Array.isArray(lastData.packs)) {
+          app.worldPacks = lastData.packs;
+        } else {
+          await loadWorldPacks(app.editingWorldId);
+        }
+        showToast(`Installed ${files.length} Bedrock add-on${files.length === 1 ? "" : "s"}! Restart/Sleep-Wake world to apply.`);
+      } catch (e) {
+        app.worldPacksError = e.message || "Failed to upload Bedrock add-on";
+        showToast(app.worldPacksError);
+      } finally {
+        app.worldPacksBusy = false;
+        renderCreatePage();
+      }
+    }
+    async function toggleWorldPack(packId) {
+      if (!app.editingWorldId || !packId || app.worldPacksBusy) return;
+      app.worldPacksBusy = true;
+      renderCreatePage();
+      try {
+        const res = await fetch("/api/worlds/packs/toggle", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ id: app.editingWorldId, packId }),
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Failed to toggle pack");
+        app.worldPacks = Array.isArray(d.packs) ? d.packs : [];
+        showToast("Updated add-on status (Sleep/Wake world to reload packs).");
+      } catch (e) {
+        showToast(e.message || "Failed to toggle add-on");
+      } finally {
+        app.worldPacksBusy = false;
+        renderCreatePage();
+      }
+    }
+    async function deleteWorldPack(packId, packName) {
+      if (!app.editingWorldId || !packId || app.worldPacksBusy) return;
+      if (!confirm(`Remove Bedrock add-on '${packName || packId}' from this world?`)) return;
+      app.worldPacksBusy = true;
+      renderCreatePage();
+      try {
+        const res = await fetch("/api/worlds/packs/delete", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ id: app.editingWorldId, packId }),
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Failed to delete pack");
+        app.worldPacks = Array.isArray(d.packs) ? d.packs : [];
+        showToast(`Removed '${packName || packId}'.`);
+      } catch (e) {
+        showToast(e.message || "Failed to remove add-on");
+      } finally {
+        app.worldPacksBusy = false;
+        renderCreatePage();
+      }
+    }
+    function renderBedrockPacksSection(isEdit) {
+      const packs = isEdit ? (app.worldPacks || []) : [];
+      const pending = !isEdit ? (app.pendingPackFiles || []) : [];
+      let listHtml = "";
+      if (isEdit) {
+        if (app.worldPacksLoading) {
+          listHtml = `<div class="muted" style="font-size:12px;">Loading installed Bedrock add-ons...</div>`;
+        } else if (app.worldPacksError) {
+          listHtml = `<div class="badge st-danger" style="white-space:normal;">${esc(app.worldPacksError)}</div>`;
+        } else if (!packs.length) {
+          listHtml = `<div class="muted" style="font-size:12px;">No custom add-ons installed yet. Upload a <code class="mono">.mcpack</code> or <code class="mono">.mcaddon</code> above.</div>`;
+        } else {
+          listHtml = `<div class="pack-list">${packs.map((pk) => `
+            <div class="pack-row">
+              <div style="min-width:0;flex:1;">
+                <div class="row-gap" style="gap:6px;">
+                  <strong style="font-size:12.5px;">${esc(pk.name || pk.packId)}</strong>
+                  <span class="badge mono">${esc(pk.type === "resource" ? "Resource" : "Behavior")}</span>
+                  <span class="badge ${pk.enabled ? "st-live" : "st-warn"}">${pk.enabled ? "Enabled" : "Disabled"}</span>
+                </div>
+                <div class="muted mono" style="font-size:11px;margin-top:2px;">v${esc(pk.version || "1.0.0")} &middot; ${formatModSize(pk.sizeBytes || 0)}${pk.description ? ` &middot; ${esc(pk.description)}` : ""}</div>
+              </div>
+              <div class="row-gap" style="gap:5px;">
+                <button type="button" class="mc-btn-secondary btn-sm" ${app.worldPacksBusy ? "disabled" : ""} data-action="toggle-pack" data-pack-id="${esc(pk.packId)}">${pk.enabled ? "Disable" : "Enable"}</button>
+                <button type="button" class="mc-btn danger btn-sm" ${app.worldPacksBusy ? "disabled" : ""} data-action="delete-pack" data-pack-id="${esc(pk.packId)}" data-pack-name="${esc(pk.name || pk.packId)}">Remove</button>
+              </div>
+            </div>`).join("")}</div>`;
+        }
+      } else if (pending.length) {
+        listHtml = `<div class="pack-list">${pending.map((f, idx) => `
+          <div class="pack-row">
+            <div style="min-width:0;flex:1;">
+              <strong style="font-size:12.5px;">${esc(f.name)}</strong>
+              <span class="muted mono" style="font-size:11px;margin-left:6px;">${formatModSize(f.size)} &middot; Queued</span>
+            </div>
+            <button type="button" class="mc-btn-secondary btn-sm" data-action="remove-pending-pack" data-idx="${idx}">Remove</button>
+          </div>`).join("")}</div>`;
+      }
+      return `
+        <div id="bedrockPacksSection" class="pack-section">
+          <div class="row-between">
+            <div>
+              <div style="font-size:12.5px;font-weight:700;">Bedrock Add-Ons (<code class="mono">.mcpack</code> / <code class="mono">.mcaddon</code>)</div>
+              <div class="muted" style="font-size:12px;margin-top:2px;">Install custom behavior &amp; resource packs directly into your native Bedrock world (up to 32 MB each).</div>
+            </div>
+            <span class="badge st-edition-bedrock">${isEdit ? `${packs.length} installed` : `${pending.length} queued`}</span>
+          </div>
+          <label id="bedrockPackDropzone" class="pack-dropzone" for="bedrockPackFileInput">
+            <input id="bedrockPackFileInput" type="file" accept=".mcpack,.mcaddon,.zip" multiple class="hidden" onchange="handleBedrockPackFiles(this.files); this.value='';" />
+            <div style="font-size:12.5px;font-weight:600;color:var(--fg);">${MauveUI.iconSvg("upload", "ico-sm")} ${app.worldPacksBusy ? "Uploading add-on..." : "Click to choose .mcpack / .mcaddon files"}</div>
+            <div class="muted" style="font-size:11px;margin-top:3px;">Auto-extracts behavior &amp; resource packs and registers them in world JSON.</div>
+          </label>
+          ${listHtml}
         </div>`;
     }
     function onNameChange() { draft.name = document.getElementById("worldNameInput").value; renderSummary(); }
@@ -2146,13 +2794,22 @@
       if (!isEdit && app.configCat === "console") app.configCat = "core";
       const isConsole = isEdit && app.configCat === "console";
 
-      const mcVer = (draft.mcVersion || "26.3").trim() || "26.3";
-      if (!isEdit) draft.loader = "paper";
+      const ed = currentDraftEdition();
+      const edMeta = editionMeta(ed);
+      const isBedrock = ed === "bedrock";
+      const isBoth = ed === "both";
+      const maxGeyser = app.geyserMaxVersion || "26.3";
+      draft.edition = ed;
+      draft.loader = isBedrock ? "bedrock" : "paper";
+      draft.geyserEnabled = isBoth;
+
+      const mcVer = (draft.mcVersion || (isBedrock ? "stable" : "26.3")).trim() || (isBedrock ? "stable" : "26.3");
+      const verSummary = isBedrock ? formatBedrockVerLabel(mcVer) : `MC ${mcVer}`;
       document.getElementById("workbenchModeChip").textContent = isEdit ? "EDIT SETTINGS" : "NEW WORLD";
       document.getElementById("workbenchHeading").textContent = isEdit ? `Edit Settings: ${draft.name || app.editingWorldId}` : "Configure Your New World";
       document.getElementById("workbenchSubtext").textContent = isEdit
         ? "Changes apply right away if your world is online and are saved automatically."
-        : "Pick your rules and jump right in — your world starts automatically as soon as you create it.";
+        : "Choose Java, Native Bedrock, or Java + Bedrock cross-play — your world starts automatically as soon as you create it.";
       document.getElementById("cancelEditBtn").classList.toggle("hidden", !isEdit);
       const atUserLimit = !isEdit && !app.isAdminOwner && (app.myWorldCount || 0) >= (app.maxWorldsPerUser || 12);
       const subBtn = document.getElementById("btnCreateSubmit");
@@ -2167,13 +2824,13 @@
           : `Your worlds: ${app.myWorldCount || 0} / ${app.maxWorldsPerUser || 12} · Saved to this browser.`);
 
       document.getElementById("dioramaCaption").textContent =
-        `Minecraft ${mcVer} · ${(draft.levelType || "normal").replace("_", " ")} · ${draft.hardcore ? "Hardcore" : draft.gamemode} · ${draft.difficulty}`;
+        `${edMeta.label} · ${verSummary} · ${(draft.levelType || "normal").replace("_", " ")} · ${draft.hardcore ? "Hardcore" : draft.gamemode}`;
       document.getElementById("heroSpecStrip").innerHTML = [
-        ["Version", `MC ${mcVer}`],
-        ["Mode", `${draft.hardcore ? "Hardcore" : draft.gamemode} · ${draft.difficulty}`],
-        ["Terrain", `${(draft.levelType || "normal").replace("_", " ")} · ${draft.renderDistance}ch`],
+        ["Edition", edMeta.label],
+        ["Version", verSummary],
+        ["Mode", `${draft.hardcore ? "Hardcore" : capWords(draft.gamemode)} · ${capWords(draft.difficulty)}`],
         ["Privacy", draft.privacy === "public" ? "Public" : "Private"]
-      ].map(([k, v]) => `<div><div class="muted" style="font-size:11px;">${k}</div><div style="font-weight:700;margin-top:2px;text-transform:capitalize;">${esc(v)}</div></div>`).join("");
+      ].map(([k, v]) => `<div><div class="muted" style="font-size:11px;">${k}</div><div style="font-weight:700;margin-top:2px;">${esc(v)}</div></div>`).join("");
 
       const tabsEl = document.getElementById("configCatTabs");
       tabsEl.className = isEdit ? "cat-tabs-5" : "cat-tabs-4";
@@ -2201,20 +2858,50 @@
 
       const box = document.getElementById("workbenchControls");
       if (app.configCat === "core") {
-        const gmOpts = [{ v: "survival", l: "Survival" }, { v: "creative", l: "Creative" }, { v: "adventure", l: "Adventure" }, { v: "spectator", l: "Spectator" }];
-        const genOpts = [{ v: "normal", l: "Normal" }, { v: "flat", l: "Superflat" }, { v: "large_biomes", l: "Large Biomes" }, { v: "amplified", l: "Amplified" }];
+        const gmOpts = isBedrock
+          ? [{ v: "survival", l: "Survival" }, { v: "creative", l: "Creative" }, { v: "adventure", l: "Adventure" }]
+          : [{ v: "survival", l: "Survival" }, { v: "creative", l: "Creative" }, { v: "adventure", l: "Adventure" }, { v: "spectator", l: "Spectator" }];
+        const genOpts = isBedrock
+          ? [{ v: "normal", l: "Normal" }, { v: "flat", l: "Superflat" }]
+          : [{ v: "normal", l: "Normal" }, { v: "flat", l: "Superflat" }, { v: "large_biomes", l: "Large Biomes" }, { v: "amplified", l: "Amplified" }];
         const renderMin = 8;
-        const renderMax = 64;
+        const renderMax = isBedrock ? 32 : 64;
         const curRender = Math.max(renderMin, Math.min(renderMax, Number(draft.renderDistance) || 12));
+        let editGeyserRowHtml = "";
+        if (isEdit && !isBedrock && app.geyserAvailable) {
+          const canGeyser = isGeyserVersionSupported(mcVer);
+          if (canGeyser) {
+            const on = !!draft.geyserEnabled;
+            editGeyserRowHtml = `
+              <div id="geyserToggleRow" class="ctrl-row clickable" role="switch" tabindex="0" aria-checked="${on}" data-action="toggle-draft" data-key="geyserEnabled">
+                <div style="min-width:0;">
+                  <div style="font-size:12.5px;font-weight:700;">Bedrock Cross-Play (Geyser)</div>
+                  <div class="muted" style="font-size:12px;margin-top:2px;">Toggle between <strong>Java</strong> and <strong>Java + Bedrock</strong> so Phone, Console &amp; Windows Bedrock friends can join (supported up to MC ${esc(maxGeyser)}).</div>
+                </div>
+                <div class="mc-switch" data-on="${on}" aria-hidden="true"></div>
+              </div>`;
+          } else {
+            editGeyserRowHtml = `
+              <div id="geyserToggleRow" class="ctrl-row is-disabled" role="switch" aria-checked="false" aria-disabled="true">
+                <div style="min-width:0;">
+                  <div style="font-size:12.5px;font-weight:700;">Bedrock Cross-Play (Geyser) <span class="badge st-warn" style="margin-left:6px;">MC ${esc(maxGeyser)} or earlier</span></div>
+                  <div class="muted" style="font-size:12px;margin-top:2px;">Cross-play requires MC ${esc(maxGeyser)} or earlier. This world runs MC ${esc(mcVer)} (Java-only).</div>
+                </div>
+                <div class="mc-switch" data-on="false" aria-hidden="true"></div>
+              </div>`;
+          }
+        }
         box.innerHTML = `<div class="divide-rows">
+          ${renderEditionSelector(isEdit)}
           ${renderVersionPicker(isEdit)}
+          ${editGeyserRowHtml}
           ${segRow("Default Gamemode", "gamemode", gmOpts)}
           ${segRow("Difficulty", "difficulty", [{ v: "peaceful", l: "Peaceful" }, { v: "easy", l: "Easy" }, { v: "normal", l: "Normal" }, { v: "hard", l: "Hard" }])}
           ${isEdit ? `<div class="ctrl-row"><span style="font-size:12.5px;font-weight:700;">World Terrain &amp; Seed</span><span class="muted mono" style="font-size:12px;">${esc((draft.levelType || "normal").replace("_", " "))}</span></div>` : segRow("World Terrain", "levelType", genOpts)}
-          ${switchRow("hardcore", "Hardcore Mode", "Locks difficulty to Hard with 1-life survival stakes.")}
+          ${isBedrock ? "" : switchRow("hardcore", "Hardcore Mode", "Locks difficulty to Hard with 1-life survival stakes.")}
           ${isEdit ? "" : switchRow("generateStructures", "Generate Structures", "Villages, Trial Chambers, Ancient Cities & Temples.")}
-          ${switchRow("allowNether", "Allow Nether Portals", "Enable traveling to The Nether via obsidian portals.")}
-          ${app.geyserAvailable ? switchRow("geyserEnabled", "Bedrock Cross-Play (Geyser)", "Let friends on Minecraft Bedrock (Phone, Console, or Windows) join this world too.") : ""}
+          ${isBedrock ? "" : switchRow("allowNether", "Allow Nether Portals", "Enable traveling to The Nether via obsidian portals.")}
+          ${isBedrock ? renderBedrockPacksSection(isEdit) : ""}
           <div style="padding:12px 0;">
             <div class="row-between" style="font-size:12.5px;margin-bottom:6px;">
               <span style="font-weight:700;">Max Players</span>
@@ -2368,13 +3055,48 @@
     });
     document.getElementById("workbenchControls").addEventListener("click", (ev) => {
       const el = ev.target.closest("[data-action]");
-      if (!el) return;
+      if (!el || el.disabled) return;
       const act = el.dataset.action;
-      if (act === "pick-ver") selectVersionPreset(el.dataset.ver);
+      if (act === "pick-edition") selectEdition(el.dataset.edition);
+      else if (act === "pick-ver") selectVersionPreset(el.dataset.ver);
+      else if (act === "toggle-bedrock-custom") {
+        draft.customVersionMode = true;
+        if (draft.mcVersion === "stable" || draft.mcVersion === "preview") draft.mcVersion = "";
+        renderCreatePage();
+        setTimeout(() => document.getElementById("bedrockCustomVersionInput")?.focus(), 20);
+      }
       else if (act === "toggle-draft") toggleDraft(el.dataset.key);
       else if (act === "set-draft") setDraft(el.dataset.key, el.dataset.val);
       else if (act === "pick-seed") pickSeed(el.dataset.seed || "", el.dataset.label || "Seed");
       else if (act === "set-privacy") { draft.privacy = el.dataset.privacy; renderCreatePage(); }
+      else if (act === "toggle-pack") toggleWorldPack(el.dataset.packId);
+      else if (act === "delete-pack") deleteWorldPack(el.dataset.packId, el.dataset.packName);
+      else if (act === "remove-pending-pack") {
+        const idx = parseInt(el.dataset.idx, 10);
+        if (Number.isFinite(idx) && idx >= 0 && idx < app.pendingPackFiles.length) {
+          app.pendingPackFiles.splice(idx, 1);
+          renderCreatePage();
+        }
+      }
+    });
+    document.getElementById("workbenchControls").addEventListener("dragover", (ev) => {
+      const dz = ev.target.closest("#bedrockPackDropzone");
+      if (!dz) return;
+      ev.preventDefault();
+      dz.classList.add("drag");
+    });
+    document.getElementById("workbenchControls").addEventListener("dragleave", (ev) => {
+      const dz = ev.target.closest("#bedrockPackDropzone");
+      if (dz) dz.classList.remove("drag");
+    });
+    document.getElementById("workbenchControls").addEventListener("drop", (ev) => {
+      const dz = ev.target.closest("#bedrockPackDropzone");
+      if (!dz) return;
+      ev.preventDefault();
+      dz.classList.remove("drag");
+      if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) {
+        handleBedrockPackFiles(ev.dataTransfer.files);
+      }
     });
     document.getElementById("workbenchControls").addEventListener("keydown", (ev) => {
       const sw = ev.target.closest("[data-action='toggle-draft']");
@@ -2592,23 +3314,28 @@
     }
 
     function buildPayload() {
+      const ed = currentDraftEdition();
+      const isBedrock = ed === "bedrock";
+      const isBoth = ed === "both";
       const borderInt = (!draft.worldBorder || draft.worldBorder === "unlimited") ? 0 : parseIntOr(draft.worldBorder, 0);
       const allowlist = String(draft.allowlistText || "").split(/[\s,;]+/).map((s) => s.trim()).filter((s) => /^[A-Za-z0-9_]{1,16}$/.test(s));
+      const mcVer = (draft.mcVersion || (isBedrock ? "stable" : "26.3")).trim() || (isBedrock ? "stable" : "26.3");
       return {
         name: (draft.name || "").trim() || "My Survival World",
-        loader: "paper",
-        mc_version: (draft.mcVersion || "26.3").trim() || "26.3",
+        edition: ed,
+        loader: isBedrock ? "bedrock" : "paper",
+        mc_version: mcVer,
         slug: draft.slug || makeSlug(),
-        gamemode: draft.hardcore ? "survival" : draft.gamemode,
-        difficulty: draft.hardcore ? "hard" : draft.difficulty,
-        level_type: draft.levelType,
+        gamemode: (!isBedrock && draft.hardcore) ? "survival" : (isBedrock && draft.gamemode === "spectator" ? "survival" : draft.gamemode),
+        difficulty: (!isBedrock && draft.hardcore) ? "hard" : draft.difficulty,
+        level_type: isBedrock && draft.levelType !== "flat" ? "normal" : draft.levelType,
         seed: (draft.seed || "").trim(),
         public_listed: draft.privacy === "public",
         auto_wake: true,
-        hardcore: !!draft.hardcore,
+        hardcore: isBedrock ? false : !!draft.hardcore,
         generate_structures: !!draft.generateStructures,
-        allow_nether: !!draft.allowNether,
-        geyser_enabled: !!draft.geyserEnabled,
+        allow_nether: isBedrock ? true : !!draft.allowNether,
+        geyser_enabled: isBoth,
         render_distance: Number(draft.renderDistance) || 12,
         max_players: Number(draft.maxPlayers) || 20,
         access_mode: draft.accessMode === "allowlist" ? "allowlist" : "open",
@@ -2643,27 +3370,40 @@
 
     function renderSummary() {
       const p = buildPayload();
+      const edMeta = editionMeta(p.edition);
+      const isBedrock = p.edition === "bedrock";
       drawPixelIcon(document.getElementById("summaryIconCanvas"), p.hardcore ? "hardcore" : (p.gamemode === "creative" ? "creative" : "custom"));
       document.getElementById("sumTitle").textContent = p.name;
       const previewAddr = formatDraftJoinPreview();
       document.getElementById("sumHost").textContent = previewAddr;
       const sd = document.getElementById("slugDisplay");
       if (sd) sd.textContent = previewAddr;
+      const sal = document.getElementById("slugAddrLabel");
+      if (sal) sal.textContent = isBedrock ? "Bedrock Address (UDP / TCP)" : (p.edition === "both" ? "Minecraft Java Address (+ Bedrock UDP port)" : "Minecraft Address");
+      const rrb = document.getElementById("rerollSlugBtn");
+      if (rrb) rrb.classList.toggle("hidden", isBedrock);
       const rows = [
-        ["Version", `Minecraft ${p.mc_version}`],
-        ["Gamemode", p.hardcore ? "Hardcore" : p.gamemode],
-        ["Difficulty", p.difficulty],
-        ["Terrain", p.level_type.replace("_", " ")],
+        ["Edition", edMeta.label],
+        ["Version", isBedrock ? formatBedrockVerLabel(p.mc_version) : `Minecraft ${p.mc_version}`],
+        ["Gamemode", p.hardcore ? "Hardcore" : capWords(p.gamemode)],
+        ["Difficulty", capWords(p.difficulty)],
+        ["Terrain", capWords(p.level_type)],
         ["Seed", p.seed || "Random"],
         ["World Border", p.world_border > 0 ? `${p.world_border}m` : "Unlimited"],
         ["View Distance", `${p.render_distance} chunks`],
         ["Visibility", p.public_listed ? "Public" : "Private"]
       ];
       document.getElementById("sumLedger").innerHTML = rows.map(([k, v]) => `
-        <div class="ledger-row"><span class="muted">${esc(k)}</span><span style="font-weight:700;text-transform:capitalize;">${esc(v)}</span></div>`).join("");
+        <div class="ledger-row"><span class="muted">${esc(k)}</span><span style="font-weight:700;">${esc(v)}</span></div>`).join("");
 
       const mods = [];
-      if (p.geyser_enabled) mods.push("Bedrock Cross-Play");
+      if (isBedrock) {
+        mods.push("Native Bedrock Offload");
+        const pc = app.editingWorldId ? (app.worldPacks || []).length : (app.pendingPackFiles || []).length;
+        if (pc > 0) mods.push(`${pc} Add-On${pc === 1 ? "" : "s"}`);
+      } else if (p.geyser_enabled) {
+        mods.push("Geyser Cross-Play");
+      }
       if (p.hardcore) mods.push("Hardcore");
       if (p.keep_inventory) mods.push("Keep Inventory");
       if (!p.pvp) mods.push("No PvP");
@@ -2698,7 +3438,7 @@
         app.editingWorldId = "";
         await loadWorlds();
         showToast(data.applied_live
-          ? (data.restart_recommended ? "Saved & applied live! (Sleep/Wake for Nether/Hardcore changes.)" : "Saved & applied live to running world!")
+          ? (data.restart_recommended ? "Saved & applied live! (Sleep/Wake for Cross-Play, Nether, or Hardcore changes.)" : "Saved & applied live to running world!")
           : "World settings saved!");
         goPage("hub");
       } catch (e) {
@@ -2722,11 +3462,25 @@
         }
         payload.cf_turnstile_token = app.turnstileToken;
       }
-      if (!isValidMc118Version(payload.mc_version)) {
-        errBox.textContent = `Minecraft version '${payload.mc_version}' is not supported. Choose a Minecraft 1.18+ version.`;
-        errBox.classList.remove("hidden");
-        return;
+      if (payload.edition === "bedrock") {
+        if (!isValidBedrockVersion(payload.mc_version)) {
+          errBox.textContent = `Bedrock version '${payload.mc_version}' is not valid. Pick Stable, Preview, or a 3–4 part BDS version like 1.21.82.1.`;
+          errBox.classList.remove("hidden");
+          return;
+        }
+      } else {
+        if (!isValidMc118Version(payload.mc_version)) {
+          errBox.textContent = `Minecraft version '${payload.mc_version}' is not supported. Choose a Minecraft 1.18+ version.`;
+          errBox.classList.remove("hidden");
+          return;
+        }
+        if (payload.edition === "both" && !isGeyserVersionSupported(payload.mc_version)) {
+          errBox.textContent = `Geyser cross-play is supported up to MC ${app.geyserMaxVersion || "26.3"}. Choose MC ${app.geyserMaxVersion || "26.3"} or earlier, or switch to Java-only.`;
+          errBox.classList.remove("hidden");
+          return;
+        }
       }
+      const queuedPacks = payload.edition === "bedrock" ? [...(app.pendingPackFiles || [])] : [];
       btn.disabled = true; btn.textContent = "Creating & Starting World...";
       try {
         const res = await fetch("/api/worlds/create", {
@@ -2737,9 +3491,24 @@
         const data = await safeJson(res);
         if (!res.ok || !data.ok) throw new Error(data.error || "Could not create world");
         const w = data.world;
+        if (queuedPacks.length > 0 && w && w.id) {
+          btn.textContent = `Uploading ${queuedPacks.length} Add-On${queuedPacks.length === 1 ? "" : "s"}...`;
+          let uploadedOk = 0;
+          for (const pf of queuedPacks) {
+            try {
+              await uploadWorldPackFile(w.id, pf);
+              uploadedOk++;
+            } catch (packErr) {
+              showToast(`Add-on '${pf.name}' failed: ${packErr.message || packErr}`);
+            }
+          }
+          app.pendingPackFiles = [];
+          if (uploadedOk > 0) showToast(`Installed ${uploadedOk} Bedrock add-on${uploadedOk === 1 ? "" : "s"}!`);
+        }
         app.launchWorldId = w.id;
         draft.slug = makeSlug();
         draft.seed = "";
+        app.editionSwitchHint = "";
         await loadWorlds();
         loadVersions();
         showToast(`Created '${w.display_name}' — starting your world now!`);
@@ -2781,30 +3550,56 @@
     function copyLaunchAddr() { const w = getLaunchWorld(); if (w) copyText(w.join_ip, `Copied: ${w.join_ip}`); }
     function copyDirectAddr() { const w = getLaunchWorld(); if (w) copyText(w.direct_ip || w.join_ip, `Copied fallback: ${w.direct_ip || w.join_ip}`); }
     function buildDiscordText(w) {
-      const mcVer = w.mc_version || "26.3";
+      const edition = resolveWorldEdition(w);
+      const isBedrock = edition === "bedrock";
+      const isBoth = edition === "both";
+      const mcVer = w.mc_version || (isBedrock ? "stable" : "26.3");
+      const edTitle = isBedrock ? `Minecraft Bedrock (${mcVer})` : (isBoth ? `Minecraft ${mcVer} (Java + Bedrock)` : `Minecraft Java ${mcVer}`);
       const lines = [
-        `**${w.display_name || w.id}** — Minecraft ${mcVer} (${w.hardcore ? "Hardcore" : (w.gamemode || "Survival")})`,
+        `**${w.display_name || w.id}** — ${edTitle} (${w.hardcore ? "Hardcore" : (w.gamemode || "Survival")})`,
       ];
       if (w.description && w.description.trim()) {
         lines.push(`> ${w.description.trim().replace(/\n+/g, "\n> ")}`);
       }
-      lines.push(`• **Minecraft Java ${mcVer}:** \`${w.join_ip}\``);
-      if (w.geyser_enabled && w.bedrock_port) {
-        const gHost = w.bedrock_host || app.publicHost;
-        lines.push(`• **Minecraft Bedrock:** Server Address \`${gHost}\` · Port \`${w.bedrock_port}\``);
+      const fieldBookUrl = `${window.location.origin}${(typeof w.field_book_url === "string" && w.field_book_url.startsWith("/")) ? w.field_book_url : ("/companion?world=" + encodeURIComponent(w.id))}`;
+      if (isBedrock) {
+        const bHost = w.bedrock_host || app.publicHost;
+        const bPort = w.bedrock_port || w.port || 19132;
+        lines.push(`• **Minecraft Bedrock (UDP/TCP):** Server Address \`${bHost}\` · Port \`${bPort}\``);
+        lines.push(`• **Field Book & Terrain Worker:** ${fieldBookUrl}`);
+        lines.push(`Join in Minecraft Bedrock and enter the 12-char Pair Code shown on screen to unlock the world & live map.`);
+      } else {
+        lines.push(`• **Minecraft Java ${mcVer}:** \`${w.join_ip}\``);
+        if (isBoth && (w.bedrock_port || w.geyser_port)) {
+          const gHost = w.bedrock_host || app.publicHost;
+          lines.push(`• **Minecraft Bedrock (Geyser UDP):** Server Address \`${gHost}\` · Port \`${w.bedrock_port || w.geyser_port}\``);
+        }
+        lines.push(
+          `• **Field Book & Live Map:** ${fieldBookUrl}`,
+          `Join in Minecraft ${mcVer} and click the link in chat or run \`/mauve link\` to pair.`
+        );
       }
-      lines.push(
-        `• **Field Book & Live Map:** ${window.location.origin}/?world=${encodeURIComponent(w.id)}`,
-        `Join in Minecraft ${mcVer} and click the link in chat or run \`/mauve link\` to pair.`
-      );
       return lines.join("\n");
     }
     function copyDiscordSnippet() { const w = getLaunchWorld(); if (w) copyText(buildDiscordText(w), "Discord invite copied!"); }
     function copyGeyserAddr() {
       const w = getLaunchWorld();
-      if (!w || !w.geyser_enabled || !w.bedrock_port) return;
+      const port = w && (w.bedrock_port || w.geyser_port);
+      if (!w || !w.geyser_enabled || !port) return;
       const gHost = w.bedrock_host || app.publicHost;
-      copyText(`${gHost}:${w.bedrock_port}`, `Copied Bedrock address ${gHost}:${w.bedrock_port}`);
+      copyText(`${gHost}:${port}`, `Copied Bedrock address ${gHost}:${port}`);
+    }
+    function copyBedrockHost() {
+      const w = getLaunchWorld();
+      if (!w) return;
+      const bHost = w.bedrock_host || app.publicHost;
+      copyText(bHost, `Copied Bedrock host: ${bHost}`);
+    }
+    function copyBedrockPort() {
+      const w = getLaunchWorld();
+      if (!w) return;
+      const bPort = String(w.bedrock_port || w.port || 19132);
+      copyText(bPort, `Copied Bedrock port: ${bPort}`);
     }
     async function wakeSelectedLaunchWorld() {
       const w = getLaunchWorld(); if (!w) return;
@@ -2828,9 +3623,13 @@
       const cm = document.getElementById("launchClientModLink");
       const ba = document.getElementById("launchBedrockAddLink");
       const comp = document.getElementById("launchCompanionLink");
+      const edB = document.getElementById("launchEditionBadge");
+      const bSplit = document.getElementById("bedrockSplitRow");
+      const addrLbl = document.getElementById("launchAddrLabel");
       sel.innerHTML = list.map((x) => `<option value="${esc(x.id)}" ${w && x.id === w.id ? "selected" : ""}>${esc(x.display_name || x.id)}</option>`).join("");
       if (!w) {
         document.getElementById("launchName").textContent = "Create a world first";
+        if (edB) { edB.textContent = "—"; edB.className = "badge"; }
         const verB = document.getElementById("launchVersionBadge");
         if (verB) verB.textContent = "—";
         const stB = document.getElementById("launchStatusBadge");
@@ -2842,13 +3641,14 @@
         if (dlEmpty) { dlEmpty.textContent = ""; dlEmpty.classList.add("hidden"); }
         document.getElementById("javaAddrCode").textContent = "—";
         document.getElementById("javaDirectCode").textContent = "—";
+        if (bSplit) bSplit.classList.add("hidden");
         document.getElementById("mcSlotTitle").textContent = "No World Selected";
         document.getElementById("mcSlotPlayers").textContent = "0/0";
         document.getElementById("mcSlotMotd1").textContent = "—";
         document.getElementById("mcSlotMotd2").textContent = "—";
         document.getElementById("discordPreview").textContent = "";
         document.getElementById("launchRulesGrid").innerHTML = "";
-        if (comp) { comp.href = "/"; comp.classList.remove("hidden"); }
+        if (comp) { comp.href = "/companion"; comp.textContent = "Open Field Book"; comp.classList.remove("hidden"); }
         if (ba) ba.classList.add("hidden");
         if (wakeBtn) { wakeBtn.classList.add("hidden"); wakeBtn.disabled = true; }
         if (bk) bk.classList.add("hidden");
@@ -2861,12 +3661,28 @@
       drawPixelIcon(document.getElementById("launchIconCanvas"), iconKind);
       drawPixelIcon(document.getElementById("mcSlotIconCanvas"), iconKind);
 
-      const mcVer = w.mc_version || "26.3";
+      const edition = resolveWorldEdition(w);
+      const edMeta = editionMeta(edition);
+      const isBedrock = edition === "bedrock";
+      const isBoth = edition === "both";
+      const mcVer = w.mc_version || (isBedrock ? "stable" : "26.3");
       document.getElementById("launchName").textContent = w.display_name || w.id;
+      if (edB) {
+        edB.textContent = edMeta.label;
+        edB.className = `badge ${edMeta.badgeCls}`;
+        edB.title = edMeta.title;
+      }
       const verB = document.getElementById("launchVersionBadge");
-      if (verB) verB.textContent = `MC ${mcVer}`;
+      if (verB) verB.textContent = isBedrock ? `BDS ${mcVer}` : `MC ${mcVer}`;
       const jt = document.getElementById("launchJoinTitle");
-      if (jt) jt.textContent = `Join in Minecraft Java ${mcVer}`;
+      if (jt) {
+        jt.textContent = isBedrock
+          ? `Join in Minecraft Bedrock (${mcVer})`
+          : (isBoth ? `Join in Minecraft Java ${mcVer} + Bedrock` : `Join in Minecraft Java ${mcVer}`);
+      }
+      if (addrLbl) {
+        addrLbl.textContent = isBedrock ? "Bedrock Server Address (UDP / TCP)" : "Server Address";
+      }
       const stB = document.getElementById("launchStatusBadge");
       stB.textContent = w.status === "live" ? "Online" : (w.status === "starting" ? "Starting..." : "Sleeping");
       stB.className = "badge " + (w.status === "live" ? "st-live" : (w.status === "starting" ? "st-warn" : "st-info"));
@@ -2881,7 +3697,7 @@
       }
 
       document.getElementById("launchMetaLine").textContent =
-        `Minecraft ${mcVer} · ${w.hardcore ? "Hardcore" : w.gamemode} · ${w.difficulty} · ${(w.level_type || "normal").replace("_", " ")} · ${w.render_distance || 12} chunks`;
+        `${edMeta.label} · ${isBedrock ? "BDS " + mcVer : "MC " + mcVer} · ${w.hardcore ? "Hardcore" : w.gamemode} · ${w.difficulty} · ${(w.level_type || "normal").replace("_", " ")} · ${w.render_distance || 12} chunks`;
       const dlEl = document.getElementById("launchDescLine");
       if (dlEl) {
         const dTxt = (w.description || "").trim();
@@ -2892,10 +3708,28 @@
       const directIp = w.direct_ip || "";
       document.getElementById("javaDirectCode").textContent = directIp || w.join_ip;
       const directRow = document.getElementById("javaDirectRow");
-      if (directRow) directRow.classList.toggle("hidden", !directIp || directIp === w.join_ip);
+      if (directRow) directRow.classList.toggle("hidden", isBedrock || !directIp || directIp === w.join_ip);
+
+      if (bSplit) {
+        if (isBedrock) {
+          const bHost = w.bedrock_host || app.publicHost;
+          const bPort = w.bedrock_port || w.port || 19132;
+          document.getElementById("bedrockHostCode").textContent = bHost;
+          document.getElementById("bedrockPortCode").textContent = String(bPort);
+          const offB = document.getElementById("launchBedrockOffloadBadge");
+          if (offB) {
+            offB.textContent = w.bedrock_offload_enabled === false ? "Direct BDS" : "Terrain Offload";
+            offB.className = w.bedrock_offload_enabled === false ? "badge st-info" : "badge st-live";
+          }
+          bSplit.classList.remove("hidden");
+        } else {
+          bSplit.classList.add("hidden");
+        }
+      }
+
       const gBox = document.getElementById("geyserAddrBox");
       const gCode = document.getElementById("geyserAddrCode");
-      const hasGeyser = Boolean(w.geyser_enabled) && Number(w.bedrock_port || w.geyser_port || 0) > 0;
+      const hasGeyser = !isBedrock && Boolean(w.geyser_enabled) && Number(w.bedrock_port || w.geyser_port || 0) > 0;
       if (gBox && gCode) {
         if (hasGeyser) {
           const gHost = w.bedrock_host || app.publicHost;
@@ -2908,22 +3742,26 @@
       }
       document.getElementById("mcSlotTitle").textContent = w.display_name || w.id;
       document.getElementById("mcSlotPlayers").textContent = `${w.online_players ?? 0}/${w.max_players || 20}`;
-      document.getElementById("mcSlotMotd1").textContent = w.motd || `Mauve · Minecraft ${mcVer} ${w.hardcore ? "Hardcore" : w.gamemode}`;
+      document.getElementById("mcSlotMotd1").textContent = w.motd || `Mauve · ${edMeta.label} ${mcVer} ${w.hardcore ? "Hardcore" : w.gamemode}`;
       document.getElementById("mcSlotMotd2").textContent = w.status === "live"
         ? "Online & ready to play!"
         : (w.status === "starting"
           ? "Starting up — ready in a few seconds..."
           : (w.version_preparing
-            ? (w.version_stage || `Preparing Minecraft ${mcVer}...`)
+            ? (w.version_stage || `Preparing ${edMeta.label} ${mcVer}...`)
             : "Sleeping — wakes automatically when you join!"));
       document.getElementById("discordPreview").textContent = buildDiscordText(w);
       if (comp) {
-        comp.href = `/companion?world=${encodeURIComponent(w.id)}`;
+        comp.href = (typeof w.field_book_url === "string" && w.field_book_url.startsWith("/"))
+          ? w.field_book_url
+          : `/companion?world=${encodeURIComponent(w.id)}`;
+        comp.textContent = isBedrock ? "Open Field Book & Terrain Worker" : "Open Field Book";
         comp.classList.remove("hidden");
       }
       if (ba) {
-        if (hasGeyser && w.bedrock_uri) {
-          ba.href = w.bedrock_uri;
+        const bUri = w.bedrock_uri || (isBedrock ? `minecraft://?addExternalServer=${encodeURIComponent(w.display_name || w.id)}|${w.bedrock_host || app.publicHost}:${w.bedrock_port || w.port || 19132}` : "");
+        if ((isBedrock || hasGeyser) && bUri) {
+          ba.href = bUri;
           ba.classList.remove("hidden");
         } else {
           ba.classList.add("hidden");
@@ -2933,7 +3771,7 @@
       if (w.owned) {
         bk.classList.remove("hidden");
         ed.classList.remove("hidden");
-        ed.textContent = "Edit Settings";
+        ed.textContent = isBedrock ? "Edit Settings & Add-Ons" : "Edit Settings";
         cn.classList.remove("hidden");
       } else {
         bk.classList.add("hidden");
@@ -2942,18 +3780,19 @@
       }
 
       const rules = [
-        ["Version", `MC ${mcVer}${hasGeyser ? " + Bedrock" : ""}`],
+        ["Edition", edMeta.label],
+        ["Version", isBedrock ? `BDS ${mcVer}` : `MC ${mcVer}`],
+        ...(isBedrock ? [["UDP/TCP Port", String(w.bedrock_port || w.port || 19132)]] : []),
         ...(hasGeyser ? [["Bedrock Port", String(w.bedrock_port || w.geyser_port)]] : []),
-        ["Mode", w.hardcore ? "Hardcore" : w.gamemode],
-        ["Difficulty", w.difficulty],
-        ["Terrain", (w.level_type || "normal").replace("_", " ")],
-        ["PvP", w.pvp ? "Enabled" : "Off"],
+        ["Mode", w.hardcore ? "Hardcore" : capWords(w.gamemode)],
+        ["Difficulty", capWords(w.difficulty)],
+        ["Terrain", capWords(w.level_type || "normal")],
         ["View Distance", `${w.render_distance || 12} chunks`]
       ];
       document.getElementById("launchRulesGrid").innerHTML = rules.map(([k, v]) => `
         <div class="wt-inset" style="padding:8px 10px;">
           <div class="muted" style="font-size:11px;">${k}</div>
-          <div style="font-size:12.5px;font-weight:700;margin-top:2px;text-transform:capitalize;">${esc(v)}</div>
+          <div style="font-size:12.5px;font-weight:700;margin-top:2px;">${esc(v)}</div>
         </div>`).join("");
     }
 
@@ -2972,6 +3811,8 @@
       app.routingMode = d.routing_mode || "hybrid";
       app.wildcardDomain = d.wildcard_domain || "";
       if (typeof d.geyser_available === "boolean") app.geyserAvailable = d.geyser_available;
+      if (typeof d.geyser_max_version === "string" && d.geyser_max_version) app.geyserMaxVersion = d.geyser_max_version;
+      if (typeof d.bedrock_enabled === "boolean") app.bedrockEnabled = d.bedrock_enabled;
       MauveUI.updateOnboardingMeta({ host: app.wildcardDomain || app.publicHost, maxWorlds: app.maxWorldsPerUser });
       app.wakeQueueSize = Number(d.wake_queue_size || 0);
       const nextSiteKey = d.turnstile_site_key || "";
@@ -3103,12 +3944,15 @@
           }));
           app.versionsApiAvailable = true;
           app.allowVersionDownload = d.allow_download !== false;
+          if (typeof d.bedrock_enabled === "boolean") app.bedrockEnabled = d.bedrock_enabled;
+          if (typeof d.geyser_enabled === "boolean") app.geyserAvailable = d.geyser_enabled;
+          if (typeof d.geyser_max_version === "string" && d.geyser_max_version) app.geyserMaxVersion = d.geyser_max_version;
           if (d.bedrock && typeof d.bedrock === "object") {
             app.bedrockCatalog = { ...app.bedrockCatalog, ...d.bedrock };
           }
           if (app.page === "create" && app.configCat === "core" && !app.editingWorldId) {
             const focused = document.activeElement && document.activeElement.id;
-            if (focused !== "customMcVersionInput" && focused !== "worldNameInput" && focused !== "seedInput") {
+            if (focused !== "customMcVersionInput" && focused !== "bedrockCustomVersionInput" && focused !== "worldNameInput" && focused !== "seedInput") {
               renderCreatePage();
             }
           }
@@ -3195,8 +4039,8 @@
     }
 
     function openSelectedLaunchBackups() {
-      if (!app.selectedWorldId) return;
-      openWorldBackupsModal(app.selectedWorldId);
+      const w = getLaunchWorld();
+      if (w && w.owned) openWorldBackupsModal(w.id);
     }
 
     function downloadCurrentModalWorldZip() {

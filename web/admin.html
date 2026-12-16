@@ -4,7 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mauve — Admin</title>
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <meta name="theme-color" content="#141118" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/mauve-logo.png" />
   <link rel="stylesheet" href="/mauve.css" />
   <script src="/mauve-common.js"></script>
   <style>
@@ -172,7 +175,7 @@
               <span class="hand-title" style="font-size:17px;">Mauve</span>
               <span class="brand-kicker">ADMIN WORKBENCH</span>
             </div>
-            <div id="adminBrandSub" class="brand-sub">Mauve Access Control &middot; Paper 1.18.2–26.3+</div>
+            <div id="adminBrandSub" class="brand-sub">Mauve Access Control &middot; Paper 1.18.2–26.4+ &amp; Native Bedrock</div>
           </div>
         </a>
       </div>
@@ -198,7 +201,7 @@
         <button type="button" class="nav-tab" data-tab="options" data-need-any="options,rules">Options &amp; Rules</button>
         <button type="button" class="nav-tab" data-tab="players" data-need-any="players">Players</button>
         <button type="button" class="nav-tab" data-tab="worlds" data-need-any="worlds">Worlds</button>
-        <button type="button" class="nav-tab" data-tab="plugins" data-need-any="plugins">Plugins</button>
+        <button type="button" class="nav-tab" data-tab="plugins" data-need-any="plugins" id="navTabPlugins">Cross-Play</button>
         <button type="button" class="nav-tab" data-tab="files" data-need-any="files">Files</button>
         <button type="button" class="nav-tab" data-tab="backups" data-need-any="backups">Backups</button>
         <button type="button" class="nav-tab" data-tab="tasks" data-need-any="power">Tasks</button>
@@ -220,7 +223,7 @@
       <div id="setupCard" class="card auth-box hidden">
         <form id="setupForm">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
-            <canvas id="authCube1" width="16" height="16" class="pixelated brand-mark"></canvas>
+            <canvas id="authCube1" width="128" height="128" class="brand-mark"></canvas>
             <div>
               <h2 style="margin:0;">First-Run Owner Setup</h2>
               <div class="muted" style="font-size:12px;">Create your local administrator account</div>
@@ -249,7 +252,7 @@
       <div id="loginCard" class="card auth-box hidden">
         <form id="loginForm">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
-            <canvas id="authCube2" width="16" height="16" class="pixelated brand-mark"></canvas>
+            <canvas id="authCube2" width="128" height="128" class="brand-mark"></canvas>
             <div>
               <h2 style="margin:0;">Sign In</h2>
               <div class="muted" style="font-size:12px;">Sign in with your administrator account</div>
@@ -290,8 +293,11 @@
           <div class="card" id="connectBanner">
             <div class="row" style="margin-bottom:12px;">
               <div>
-                <h2 style="margin:0;">Connect to World</h2>
-                <div class="muted" style="font-size:12px;">Minecraft Java Edition <strong id="connectMcVerLabel">26.3</strong> &rarr; Multiplayer &rarr; Direct Connection or Add Server</div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <h2 style="margin:0;">Connect to World</h2>
+                  <span id="adminEditionBadge" class="pill st-edition-java">Java</span>
+                </div>
+                <div id="connectEditionHint" class="muted" style="font-size:12px;">Minecraft Java Edition <strong id="connectMcVerLabel">26.3</strong> &rarr; Multiplayer &rarr; Direct Connection or Add Server</div>
               </div>
               <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
                 <span id="serverStatusBadge" class="pill st-warn">STANDBY</span>
@@ -308,7 +314,7 @@
                 <div class="mc-server-preview">
                   <div class="srv-icon-frame">
                     <img id="srvListImg" class="hidden" alt="Server Icon" />
-                    <canvas id="srvListIcon" width="16" height="16" class="pixelated"></canvas>
+                    <canvas id="srvListIcon" width="128" height="128"></canvas>
                   </div>
                   <div style="flex:1;min-width:0;">
                     <div class="row" style="gap:6px;">
@@ -353,7 +359,7 @@
                 </div>
 
                 <div id="bedrockRow" class="hidden" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:12px;">
-                  <span class="pill st-live">BEDROCK CROSS-PLAY</span>
+                  <span id="bedrockRowPill" class="pill st-live">BEDROCK CROSS-PLAY</span>
                   <code id="mcBedrockAddr" class="mono" style="padding:2px 8px;border-radius:5px;border:1px solid var(--border);background:var(--content);font-weight:700;"></code>
                   <a id="bedrockDeepLink" class="mc-btn-secondary btn-sm" href="#">Open in Bedrock</a>
                 </div>
@@ -570,7 +576,7 @@
                   <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
                     <div class="srv-icon-frame" style="width:64px;height:64px;">
                       <img id="optIconPreview" class="hidden" style="width:64px;height:64px;" alt="Server Icon" />
-                      <canvas id="optIconFallback" width="16" height="16" class="pixelated" style="width:64px;height:64px;"></canvas>
+                      <canvas id="optIconFallback" width="128" height="128" style="width:64px;height:64px;"></canvas>
                     </div>
                     <div style="flex:1;min-width:180px;">
                       <input id="iconFileInput" type="file" accept="image/png,image/jpeg,image/gif" style="font-size:12px;" />
@@ -897,22 +903,24 @@
         <!-- TAB 6: PLUGINS MANAGER (MODRINTH, HANGAR, UPLOAD, BEDROCK)      -->
         <!-- =============================================================== -->
         <section class="wb-panel hidden" id="panel-plugins">
-          <!-- Bedrock Cross-Play 1-Click Installer -->
+          <!-- Bedrock Cross-Play 1-Click Installer & Native Bedrock Offload Status -->
           <div class="card bedrock-card">
-            <div class="row">
-              <div>
-                <h2 style="margin:0;">Bedrock Edition Cross-Play (Geyser + Floodgate)</h2>
-                <div class="muted" style="font-size:12px;margin-top:2px;">Let mobile, Windows Bedrock, Switch, Xbox &amp; PlayStation friends join your Java <span id="bedrockMcVerLabel">26.3</span> world on UDP port <span class="mono" id="bedrockPortLabel">19132</span>.</div>
+            <div class="row" style="gap:12px;flex-wrap:wrap;">
+              <div style="min-width:0;flex:1;">
+                <h2 id="bedrockCardTitle" style="margin:0;">Bedrock Edition Cross-Play (Geyser + Floodgate)</h2>
+                <div id="bedrockCardSub" class="muted" style="font-size:12px;margin-top:2px;">Let mobile, Windows Bedrock, Switch, Xbox &amp; PlayStation friends join your Java <span id="bedrockMcVerLabel">26.3</span> world on UDP port <span class="mono" id="bedrockPortLabel">19132</span> (supported up to MC <span id="geyserMaxVerLabel">26.3</span>).</div>
               </div>
-              <div style="display:flex;gap:8px;align-items:center;">
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                 <span id="bedrockInstallBadge" class="pill st-warn">NOT INSTALLED</span>
                 <button type="button" id="installBedrockBtn" class="ok">Install Geyser + Floodgate</button>
               </div>
             </div>
+            <div id="geyserStatusPills" style="display:flex;gap:7px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border);"></div>
+            <div id="geyserCapNote" class="alert hidden" style="margin:10px 0 0;font-size:12px;line-height:1.45;"></div>
           </div>
 
-          <!-- Installed Plugins + Upload JAR -->
-          <div class="card">
+          <!-- Installed Plugins + Upload JAR (hidden in vanilla mode when pluginsEnabled=false) -->
+          <div class="card hidden" id="customPluginsCard">
             <div class="row" style="margin-bottom:10px;">
               <div>
                 <h2 style="margin:0;">Installed Plugins (<code class="mono">plugins/</code>)</h2>
@@ -926,8 +934,8 @@
             <div id="installedPluginsWrap"></div>
           </div>
 
-          <!-- Modrinth & Hangar 1-Click Search & Install -->
-          <div class="card">
+          <!-- Modrinth & Hangar 1-Click Search & Install (hidden in vanilla mode when pluginsEnabled=false) -->
+          <div class="card hidden" id="browsePluginsCard">
             <h2>Browse &amp; Install Paper Plugins</h2>
             <form id="pluginSearchForm" class="row-end">
               <div class="grow">
@@ -1201,6 +1209,10 @@
     let fleetPollTimer = null;
     let activeWorld = "world";
     let currentMcVersion = "26.3";
+    let currentAdminEdition = "java"; // "java" | "bedrock" | "both"
+    let currentAdminLoader = "paper"; // "paper" | "bedrock"
+    let currentGeyserMaxVer = "26.3";
+    let currentBedrockOffload = false;
     let currentMcAddr = "";
     let currentLanAddr = "";
     let currentWanAddr = "";
@@ -1221,16 +1233,59 @@
     const cmdHistory = [];
     let cmdHistIdx = -1;
 
-    function updateAdminMcVersionUi(ver) {
+    function isAdminGeyserVersionSupported(ver, maxVer = currentGeyserMaxVer || "26.3") {
+      const m = /^([0-9]{1,3})\.([0-9]{1,3})(?:\.([0-9]{1,3}))?$/.exec(String(ver || "").trim());
+      if (!m) return false;
+      const maj = parseInt(m[1], 10), min = parseInt(m[2], 10), pat = m[3] != null ? parseInt(m[3], 10) : 0;
+      if (!(maj >= 26 || (maj === 1 && min >= 18))) return false;
+      const mm = /^([0-9]{1,3})\.([0-9]{1,3})(?:\.([0-9]{1,3}))?$/.exec(String(maxVer || "26.3").trim());
+      const maxMaj = mm ? parseInt(mm[1], 10) : 26;
+      const maxMin = mm ? parseInt(mm[2], 10) : 3;
+      const hasMaxPat = Boolean(mm && mm[3] != null);
+      const maxPat = hasMaxPat ? parseInt(mm[3], 10) : 0;
+      if (maj !== maxMaj) return maj < maxMaj;
+      if (min !== maxMin) return min < maxMin;
+      return hasMaxPat ? pat <= maxPat : true;
+    }
+
+    function updateAdminMcVersionUi(ver, edition, loader) {
       const clean = String(ver || "").trim();
-      if (!clean) return;
-      currentMcVersion = clean;
+      if (clean) currentMcVersion = clean;
+      if (loader) currentAdminLoader = String(loader).toLowerCase().trim() === "bedrock" ? "bedrock" : "paper";
+      if (edition) {
+        const e = String(edition).toLowerCase().trim();
+        currentAdminEdition = (e === "bedrock" || e === "both" || e === "java") ? e : (currentAdminLoader === "bedrock" ? "bedrock" : "java");
+      } else if (currentAdminLoader === "bedrock") {
+        currentAdminEdition = "bedrock";
+      }
+      const isBedrock = currentAdminEdition === "bedrock" || currentAdminLoader === "bedrock";
+      const isBoth = currentAdminEdition === "both";
       const setTxt = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
-      setTxt("adminBrandSub", `Mauve Access Control · Paper ${currentMcVersion}`);
-      setTxt("connectMcVerLabel", currentMcVersion);
-      setTxt("serverAddrVerLabel", `Minecraft ${currentMcVersion} Server Address`);
-      setTxt("consoleVerTitle", `Live Paper ${currentMcVersion} Console`);
-      setTxt("rulesVerTitle", `Live Paper ${currentMcVersion} World Rules`);
+      setTxt("adminBrandSub", isBedrock
+        ? `Mauve Access Control · Native Bedrock ${currentMcVersion}`
+        : `Mauve Access Control · Paper ${currentMcVersion}${isBoth ? " + Geyser" : ""}`);
+      const edB = document.getElementById("adminEditionBadge");
+      if (edB) {
+        edB.textContent = isBedrock ? "Bedrock (Native)" : (isBoth ? "Java + Bedrock" : "Java");
+        edB.className = "pill " + (isBedrock ? "st-edition-bedrock" : (isBoth ? "st-edition-both" : "st-edition-java"));
+      }
+      const hintEl = document.getElementById("connectEditionHint");
+      if (hintEl) {
+        hintEl.innerHTML = isBedrock
+          ? `Minecraft Bedrock Edition <strong id="connectMcVerLabel">${esc(currentMcVersion)}</strong> &rarr; Play &rarr; Servers &rarr; Add Server (UDP/TCP)`
+          : `Minecraft Java Edition <strong id="connectMcVerLabel">${esc(currentMcVersion)}</strong> &rarr; Multiplayer &rarr; Direct Connection or Add Server`;
+      } else {
+        setTxt("connectMcVerLabel", currentMcVersion);
+      }
+      setTxt("serverAddrVerLabel", isBedrock
+        ? `Bedrock ${currentMcVersion} Server Address (UDP)`
+        : `Minecraft ${currentMcVersion} Server Address`);
+      setTxt("consoleVerTitle", isBedrock
+        ? `Live Bedrock ${currentMcVersion} Console`
+        : `Live Paper ${currentMcVersion} Console`);
+      setTxt("rulesVerTitle", isBedrock
+        ? `Live Bedrock ${currentMcVersion} World Rules`
+        : `Live Paper ${currentMcVersion} World Rules`);
       setTxt("bedrockMcVerLabel", currentMcVersion);
     }
 
@@ -1892,7 +1947,15 @@
       if (dlZip) dlZip.href = withWorldParam("/api/admin/backup");
       const ovZip = document.getElementById("backupZipBtn");
       if (ovZip) ovZip.href = withWorldParam("/api/admin/backup");
-      updateAdminMcVersionUi(t.mc_version || t.world?.mc_version || "26.3");
+      if (typeof t.geyser_max_version === "string" && t.geyser_max_version) {
+        currentGeyserMaxVer = t.geyser_max_version;
+      }
+      if (typeof t.bedrock_offload_enabled === "boolean") {
+        currentBedrockOffload = t.bedrock_offload_enabled;
+      }
+      const telLoader = t.loader || t.world?.loader || (t.edition === "bedrock" ? "bedrock" : "paper");
+      const telEdition = t.edition || t.world?.edition || (telLoader === "bedrock" ? "bedrock" : (net.bedrock_installed ? "both" : "java"));
+      updateAdminMcVersionUi(t.mc_version || t.world?.mc_version || "26.3", telEdition, telLoader);
 
       const isLocal = host === "127.0.0.1" || host === "localhost" || host === "::1";
       const lanRow = document.getElementById("lanRow");
@@ -1918,9 +1981,17 @@
       upnpBadge.className = "pill " + (net.upnp_ok ? "st-live" : (net.upnp_enabled ? "st-warn" : ""));
 
       const bRow = document.getElementById("bedrockRow");
-      if (net.bedrock_installed) {
+      const bRowPill = document.getElementById("bedrockRowPill");
+      const isNativeBedrock = currentAdminEdition === "bedrock" || currentAdminLoader === "bedrock";
+      if (isNativeBedrock || net.bedrock_installed) {
         const bHost = net.wan_ip || (isLocal && net.lan_ip && net.lan_ip !== "127.0.0.1" ? net.lan_ip : host);
-        const bPort = net.bedrock_port || 19132;
+        const bPort = isNativeBedrock ? (port || net.bedrock_port || 19132) : (net.bedrock_port || 19132);
+        if (bRowPill) {
+          bRowPill.textContent = isNativeBedrock
+            ? (currentBedrockOffload ? "NATIVE BEDROCK · MCPB OFFLOAD" : "NATIVE BEDROCK")
+            : "BEDROCK CROSS-PLAY";
+          bRowPill.className = "pill " + (isNativeBedrock ? "st-edition-bedrock" : "st-live");
+        }
         document.getElementById("mcBedrockAddr").textContent = `${bHost}:${bPort}`;
         document.getElementById("bedrockDeepLink").href = `minecraft://?addExternalServer=${encodeURIComponent(t.world?.name || activeWorld)}|${bHost}:${bPort}`;
         bRow.classList.remove("hidden");
@@ -2293,10 +2364,108 @@
     // Plugins Manager + Modrinth/Hangar + Bedrock
     // =========================================================================
     function renderPlugins(d) {
+      const mcVer = String(d.mcVersion || d.mc_version || currentMcVersion || "26.3").trim();
+      const maxGeyser = String(d.geyserMaxVersion || d.geyser_max_version || currentGeyserMaxVer || "26.3").trim();
+      currentGeyserMaxVer = maxGeyser;
+      const isNativeBedrock = String(d.edition || currentAdminEdition || "").toLowerCase() === "bedrock"
+        || String(d.loader || currentAdminLoader || "").toLowerCase() === "bedrock";
+      const offloadActive = typeof d.bedrockOffloadEnabled === "boolean"
+        ? d.bedrockOffloadEnabled
+        : (typeof d.bedrock_offload_enabled === "boolean" ? d.bedrock_offload_enabled : currentBedrockOffload);
+      const geyserSupported = isNativeBedrock
+        ? false
+        : (typeof d.geyserSupported === "boolean" ? d.geyserSupported : isAdminGeyserVersionSupported(mcVer, maxGeyser));
+      const geyserCached = Boolean(d.geyserCached);
+      const needsVia = Boolean(d.geyserRequiresViaVersion);
+      const bPort = d.bedrockPort || 19132;
+
+      const titleEl = document.getElementById("bedrockCardTitle");
+      const subEl = document.getElementById("bedrockCardSub");
       const badge = document.getElementById("bedrockInstallBadge");
-      badge.textContent = d.bedrockInstalled ? "INSTALLED (RESTART IF NEW)" : "NOT INSTALLED";
-      badge.className = "pill " + (d.bedrockInstalled ? "st-live" : "st-warn");
-      document.getElementById("bedrockPortLabel").textContent = String(d.bedrockPort || 19132);
+      const installBtn = document.getElementById("installBedrockBtn");
+      const pillsEl = document.getElementById("geyserStatusPills");
+      const capNote = document.getElementById("geyserCapNote");
+
+      if (isNativeBedrock) {
+        if (titleEl) titleEl.textContent = "Native Bedrock Dedicated Server (Direct BDS)";
+        if (subEl) {
+          subEl.innerHTML = `This world runs Mojang's native Bedrock Dedicated Server <span class="mono">${esc(mcVer)}</span> directly on UDP/TCP port <span class="mono" id="bedrockPortLabel">${esc(String(bPort))}</span> &mdash; no Geyser proxy required.`;
+        }
+        badge.textContent = offloadActive ? "OFFLOAD ACTIVE (MCPB)" : "NATIVE BEDROCK";
+        badge.className = "pill st-edition-bedrock";
+        if (installBtn) {
+          installBtn.classList.add("hidden");
+          installBtn.disabled = true;
+        }
+        if (pillsEl) {
+          pillsEl.innerHTML = [
+            `<span class="pill st-edition-bedrock">Edition: Native Bedrock</span>`,
+            `<span class="pill ${offloadActive ? "st-live" : "st-info"}">WASM Terrain Offload: ${offloadActive ? "Active (MCPB)" : "Standard BDS"}</span>`,
+            `<span class="pill mono">UDP/TCP :${esc(String(bPort))}</span>`,
+          ].join("");
+        }
+        if (capNote) {
+          capNote.className = "alert ok";
+          capNote.textContent = offloadActive
+            ? "Mauve Virtual LevelDB terrain offload is active — browser Field Book workers generate 1:1 MCPB chunks directly for stock Bedrock Dedicated Server."
+            : "Running stock Mojang Bedrock Dedicated Server without Geyser translation.";
+        }
+      } else {
+        if (titleEl) titleEl.textContent = "Bedrock Edition Cross-Play (Geyser + Floodgate)";
+        if (subEl) {
+          subEl.innerHTML = `Let mobile, Windows Bedrock, Switch, Xbox &amp; PlayStation friends join your Java <span id="bedrockMcVerLabel">${esc(mcVer)}</span> world on UDP port <span class="mono" id="bedrockPortLabel">${esc(String(bPort))}</span> (supported up to MC <span id="geyserMaxVerLabel">${esc(maxGeyser)}</span>).`;
+        }
+        if (installBtn) {
+          installBtn.classList.remove("hidden");
+          installBtn.disabled = !geyserSupported;
+          installBtn.textContent = d.bedrockInstalled ? "Reinstall / Update Geyser" : "Install Geyser + Floodgate";
+          installBtn.title = geyserSupported
+            ? `Install per-version Geyser + Floodgate${needsVia ? " + ViaVersion" : ""} for Paper ${mcVer}`
+            : `Geyser cross-play is only supported up to Minecraft ${maxGeyser} (running Paper ${mcVer})`;
+        }
+        if (!geyserSupported) {
+          badge.textContent = `UNSUPPORTED ON MC ${mcVer}`;
+          badge.className = "pill st-danger";
+        } else {
+          badge.textContent = d.bedrockInstalled ? "INSTALLED (RESTART IF NEW)" : "NOT INSTALLED";
+          badge.className = "pill " + (d.bedrockInstalled ? "st-live" : "st-warn");
+        }
+        if (pillsEl) {
+          const pills = [
+            `<span class="pill mono">Paper ${esc(mcVer)}</span>`,
+            `<span class="pill ${geyserSupported ? "st-live" : "st-danger"}">Geyser Support: ${geyserSupported ? ("1.18.2–" + esc(maxGeyser)) : ("Max MC " + esc(maxGeyser))}</span>`,
+          ];
+          if (geyserSupported) {
+            pills.push(`<span class="pill ${geyserCached ? "st-live" : "st-info"}">Per-Version Bundle: ${geyserCached ? "Cached" : "Auto-Download"}</span>`);
+            if (needsVia) {
+              pills.push(`<span class="pill st-info">Includes ViaVersion Bridge</span>`);
+            }
+          }
+          pills.push(`<span class="pill ${offloadActive ? "st-edition-bedrock" : ""}">Native BDS Offload: ${offloadActive ? "Available" : "Standard"}</span>`);
+          pillsEl.innerHTML = pills.join("");
+        }
+        if (capNote) {
+          if (!geyserSupported) {
+            capNote.className = "alert err";
+            capNote.textContent = `Geyser cross-play is supported up to Minecraft ${maxGeyser}. This server is running Paper ${mcVer}, so Geyser installation is disabled — use Paper ${maxGeyser} or earlier for Java + Bedrock cross-play, or create a Native Bedrock world.`;
+          } else if (needsVia) {
+            capNote.className = "alert";
+            capNote.textContent = `Paper ${mcVer} automatically installs the per-version Geyser-Spigot + Floodgate + ViaVersion bundle so modern Bedrock clients connect cleanly.`;
+          } else {
+            capNote.className = "alert hidden";
+            capNote.textContent = "";
+          }
+        }
+      }
+
+      const pluginsEnabled = d.pluginsEnabled === true;
+      const customCard = document.getElementById("customPluginsCard");
+      const browseCard = document.getElementById("browsePluginsCard");
+      const navTab = document.getElementById("navTabPlugins");
+      if (customCard) customCard.classList.toggle("hidden", !pluginsEnabled);
+      if (browseCard) browseCard.classList.toggle("hidden", !pluginsEnabled);
+      if (navTab) navTab.textContent = pluginsEnabled ? "Plugins" : "Cross-Play";
+      if (!pluginsEnabled) return;
 
       const wrap = document.getElementById("installedPluginsWrap");
       const list = d.plugins || [];
@@ -2847,7 +3016,7 @@
       const wLabel = (lastTelemetry && lastTelemetry.world && lastTelemetry.world.display_name) || activeWorld;
       const invite = `**Join my Mauve Minecraft ${currentMcVersion} World (${wLabel})**\n`
         + `• **Java ${currentMcVersion} Address:** \`${addr}\`\n`
-        + `• **Field Book (Minimap, Chest Search & Chunk Worker):** ${compUrl}\n`
+        + `• **Field Book (Live Map, Recipes & Chunk Worker):** ${compUrl}\n`
         + `Join in Minecraft ${currentMcVersion} and click the link in chat (or run \`/mauve link\`) to pair.`;
       copyText(invite, ev.currentTarget);
     };
@@ -2990,13 +3159,22 @@
       } catch (e) { showMsg(e.message); }
     };
     document.getElementById("installBedrockBtn").onclick = async (ev) => {
-      ev.currentTarget.disabled = true; ev.currentTarget.textContent = "Downloading Geyser + Floodgate...";
+      const btn = ev.currentTarget;
+      if (btn.disabled) return;
+      if (!isAdminGeyserVersionSupported(currentMcVersion, currentGeyserMaxVer)) {
+        showMsg(`Geyser cross-play is only supported up to Minecraft ${currentGeyserMaxVer} (running Paper ${currentMcVersion}).`, false);
+        return;
+      }
+      btn.disabled = true; btn.textContent = "Downloading Geyser + Floodgate...";
       try {
         const res = await api("POST", "/api/admin/bedrock/install", {});
         renderPlugins(res); pollTelemetry();
         showMsg("Installed Geyser-Spigot & Floodgate! Restart server to enable Bedrock Cross-Play.", true);
-      } catch (e) { showMsg(e.message); }
-      finally { ev.currentTarget.disabled = false; ev.currentTarget.textContent = "Install Geyser + Floodgate"; }
+      } catch (e) {
+        showMsg(e.message);
+        btn.disabled = !isAdminGeyserVersionSupported(currentMcVersion, currentGeyserMaxVer);
+        btn.textContent = "Install Geyser + Floodgate";
+      }
     };
     document.getElementById("pluginSearchForm").addEventListener("submit", async (ev) => {
       ev.preventDefault();

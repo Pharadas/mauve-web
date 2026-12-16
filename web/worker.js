@@ -102,9 +102,28 @@ function readWasmLastError(wasm) {
   return "";
 }
 
-/** Matches MauveChunkCodec.computeCanonicalChunkSha256 (excludes MCPL light trailer; keeps MCPE & MCPS). */
+/**
+ * Matches MauveChunkCodec.computeCanonicalChunkSha256 (Java 0x2E: excludes MCPL light trailer;
+ * keeps MCPE & MCPS) and MauveBedrockCodec (Bedrock MCPB v1: hashes payload before MCBA trailer).
+ */
 async function computeCanonicalChunkSha256FromFrame(uploadU8) {
   const raw = await inflateZlib(uploadU8.subarray(280));
+  if (raw.length >= 18 + 61 && raw[0] === 0x4d && raw[1] === 0x43 && raw[2] === 0x50 && raw[3] === 0x42) {
+    const tStart = raw.length - 61;
+    if (
+      raw[tStart] === 0x4d &&
+      raw[tStart + 1] === 0x43 &&
+      raw[tStart + 2] === 0x42 &&
+      raw[tStart + 3] === 0x41 &&
+      raw[tStart + 4] === 1
+    ) {
+      const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+      if (dv.getUint32(raw.length - 4, true) === 61) {
+        return sha256Hex(raw.subarray(0, tStart));
+      }
+    }
+    return sha256Hex(raw);
+  }
   const findTrailer = (endLimit, b0, b1, b2, b3) => {
     for (let p = endLimit - 8; p >= 9; p--) {
       if (raw[p] === b0 && raw[p + 1] === b1 && raw[p + 2] === b2 && raw[p + 3] === b3) {
@@ -175,6 +194,13 @@ function levelTypeToCode(lt) {
   if (s === "large_biomes" || s === "largebiomes") return 2;
   if (s === "amplified") return 3;
   return 0;
+}
+
+function isBedrockChunkMode(edition, chunkFormat) {
+  const cf = String(chunkFormat || "").trim().toLowerCase();
+  if (cf === "mcpb" || cf === "bedrock") return true;
+  const ed = String(edition || "").trim().toLowerCase();
+  return ed === "bedrock";
 }
 
 const params = new URL(self.location.href).searchParams;
@@ -330,7 +356,16 @@ if (isComputeThread) {
         const sHi = m.seedHi >>> 0;
         ensureWasmConfig(sLo, sHi, m.levelTypeCode | 0, m.generateStructures !== false);
         const t0 = performance.now();
-        const ptr = wasm.wasm_generate_mcpz_chunk_dim(sLo, sHi, m.cx | 0, m.cz | 0, 1, m.dim | 0) >>> 0;
+        const useBedrock = m.bedrockMode === true || m.chunkFormat === "mcpb";
+        let ptr;
+        if (useBedrock) {
+          if (typeof wasm.wasm_gen_chunk_bedrock !== "function") {
+            throw new Error("wasm_gen_chunk_bedrock unavailable in loaded WASM module");
+          }
+          ptr = wasm.wasm_gen_chunk_bedrock(sLo, sHi, m.cx | 0, m.cz | 0, 1, m.dim | 0) >>> 0;
+        } else {
+          ptr = wasm.wasm_generate_mcpz_chunk_dim(sLo, sHi, m.cx | 0, m.cz | 0, 1, m.dim | 0) >>> 0;
+        }
         const len = wasm.wasm_last_len() >>> 0;
         const genUs = Math.max(1, Math.round((performance.now() - t0) * 1000));
         const upload = new Uint8Array(wasm.memory.buffer, ptr, len).slice();
@@ -512,6 +547,7 @@ if (isComputeThread) {
   let levelTypeCode = 0;
   let generateStructures = true;
   let pendingVanillaSpawn = false;
+  let bedrockMode = false;
 
   let seq = 1;
   const urgentQueue = [];
@@ -1585,7 +1621,15 @@ if (isComputeThread) {
             return;
           }
           const t0 = performance.now();
-          const ptr = inlineWasm.wasm_generate_mcpz_chunk_dim(seedLo, seedHi, job.cx, job.cz, 1, job.dim) >>> 0;
+          let ptr;
+          if (bedrockMode) {
+            if (typeof inlineWasm.wasm_gen_chunk_bedrock !== "function") {
+              throw new Error("wasm_gen_chunk_bedrock unavailable in loaded WASM module");
+            }
+            ptr = inlineWasm.wasm_gen_chunk_bedrock(seedLo, seedHi, job.cx, job.cz, 1, job.dim) >>> 0;
+          } else {
+            ptr = inlineWasm.wasm_generate_mcpz_chunk_dim(seedLo, seedHi, job.cx, job.cz, 1, job.dim) >>> 0;
+          }
           const len = inlineWasm.wasm_last_len() >>> 0;
           const genMsInline = Math.max(0.001, performance.now() - t0);
           const genUs = Math.max(1, Math.round(genMsInline * 1000));
@@ -1740,6 +1784,8 @@ if (isComputeThread) {
         seedHi,
         levelTypeCode,
         generateStructures,
+        bedrockMode,
+        chunkFormat: bedrockMode ? "mcpb" : "mcpz",
         cx: job.cx,
         cz: job.cz,
         dim: job.dim,
@@ -1752,6 +1798,8 @@ if (isComputeThread) {
         seedHi,
         levelTypeCode,
         generateStructures,
+        bedrockMode,
+        chunkFormat: bedrockMode ? "mcpb" : "mcpz",
         cx: job.cx,
         cz: job.cz,
         dim: job.dim,
@@ -1885,6 +1933,7 @@ if (isComputeThread) {
         levelTypeCode = levelTypeToCode(msg.level_type);
         generateStructures = msg.generate_structures !== false;
         pendingVanillaSpawn = msg.needs_spawn === true;
+        bedrockMode = isBedrockChunkMode(msg.edition, msg.chunk_format || msg.chunkFormat);
         seedReady = true;
         // Bump sessionEpoch and clear any stale queues/caches from prior disconnected session/world;
         // in-flight compute jobs from the old epoch will be discarded upon completion.
@@ -1900,6 +1949,8 @@ if (isComputeThread) {
           type: "WELCOME",
           playerName: msg.player_name,
           world: msg.world_id,
+          edition: bedrockMode ? "bedrock" : (msg.edition || "java"),
+          chunkFormat: bedrockMode ? "mcpb" : "mcpz",
           simDistance: msg.sim_distance,
           outerView: msg.outer_view,
           maxOuterView: msg.max_outer_view,
@@ -1919,6 +1970,8 @@ if (isComputeThread) {
         handleLocateRequest(msg);
       } else if (msg.type === "PLAYER_FOCUS") {
         applyPlayerFocus(msg);
+      } else if (msg.type === "VIEW_RANGE_STATE") {
+        self.postMessage({ type: "VIEW_RANGE_STATE", data: msg });
       } else if (msg.type === "AUDIT_CHUNK") {
         enqueueAudit(msg.audit_id, msg.cx, msg.cz, msg.dim || 0, msg.mode || "hash");
       } else if (msg.type === "GEN_CHUNKS" && Array.isArray(msg.chunks)) {
@@ -1972,6 +2025,9 @@ if (isComputeThread) {
       reconnectDelayMs = 250;
       if (typeof m.isMobile === "boolean") isMobile = m.isMobile;
       if (typeof m.hidden === "boolean") pageHidden = m.hidden;
+      if (m.edition != null || m.chunkFormat != null || m.chunk_format != null) {
+        bedrockMode = isBedrockChunkMode(m.edition, m.chunkFormat || m.chunk_format);
+      }
       if (m.wsUrl) {
         config = {
           wsUrl: m.wsUrl,
@@ -2060,6 +2116,9 @@ if (isComputeThread) {
         seedHi = m.seedHi >>> 0;
         levelTypeCode = levelTypeToCode(m.levelType);
         generateStructures = m.generateStructures !== false;
+        if (m.edition != null || m.chunkFormat != null || m.chunk_format != null) {
+          bedrockMode = isBedrockChunkMode(m.edition, m.chunkFormat || m.chunk_format);
+        }
         seedReady = true;
         clearMapTileQueues();
       }
