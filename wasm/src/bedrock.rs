@@ -1578,7 +1578,8 @@ mod tests {
             map_java_loot_table_to_bedrock("minecraft:archaeology/desert_pyramid"),
             "loot_tables/entities/desert_pyramid_brushable_block.json"
         );
-        assert_eq!(map_java_entity_id_to_bedrock("minecraft:vindicator"), "minecraft:vindication_illager");
+        assert_eq!(map_java_entity_id_to_bedrock("minecraft:vindicator"), "minecraft:vindicator");
+        assert_eq!(map_java_entity_id_to_bedrock("minecraft:snow_golem"), "minecraft:snow_golem");
         assert_eq!(map_java_entity_id_to_bedrock("minecraft:villager"), "minecraft:villager_v2");
         assert_eq!(map_java_entity_id_to_bedrock("minecraft:zombified_piglin"), "minecraft:zombie_pigman");
     }
@@ -1774,16 +1775,16 @@ mod tests {
         assert_eq!(be_cnt, 3);
         assert_eq!(loot_cnt, 2);
         assert!(be_out.windows(b"loot_tables/chests/buriedtreasure.json".len()).any(|w| w == b"loot_tables/chests/buriedtreasure.json"));
-        assert!(be_out.windows(b"minecraft:vindication_illager".len()).any(|w| w == b"minecraft:vindication_illager"));
+        assert!(be_out.windows(b"minecraft:vindicator".len()).any(|w| w == b"minecraft:vindicator"));
         assert!(be_out.windows(b"loot_tables/entities/desert_pyramid_brushable_block.json".len()).any(|w| w == b"loot_tables/entities/desert_pyramid_brushable_block.json"));
 
         let ents = encode_bedrock_entities_from_slice(&[vind, cat], 42, 0, 0, 0);
         assert_eq!(ents.len(), 2);
         assert_ne!(ents[0].0, ents[1].0, "actor_uids must be distinct");
         assert!(ents[0].0 > 0 && ents[1].0 > 0, "actor_uids must be positive");
-        // Sorted by identifier: cat comes before vindication_illager
+        // Sorted by identifier: cat comes before vindicator
         assert!(ents[0].1.windows(b"minecraft:cat".len()).any(|w| w == b"minecraft:cat"));
-        assert!(ents[1].1.windows(b"minecraft:vindication_illager".len()).any(|w| w == b"minecraft:vindication_illager"));
+        assert!(ents[1].1.windows(b"minecraft:vindicator".len()).any(|w| w == b"minecraft:vindicator"));
         assert!(ents[1].1.windows(b"minecraft:iron_axe".len()).any(|w| w == b"minecraft:iron_axe"));
     }
 
