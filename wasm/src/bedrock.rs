@@ -1270,6 +1270,23 @@ mod tests {
         );
         assert!(has_str(&pdoor.nbt, "minecraft:poplar_door"));
         assert!(has_str(&pdoor.nbt, "minecraft:cardinal_direction"));
+        // Java facing=south (closed slab on NORTH edge) -> Bedrock cardinal_direction="west" (verified live BDS 1.26.71.1)
+        assert!(has_str(&pdoor.nbt, "west"));
+        let sdoor_e = map_java_state_to_bedrock(
+            "minecraft:spruce_door",
+            &[("facing".into(), "east".into()), ("half".into(), "lower".into())],
+        );
+        assert!(has_str(&sdoor_e.nbt, "south"));
+        let sdoor_n = map_java_state_to_bedrock(
+            "minecraft:spruce_door",
+            &[("facing".into(), "north".into()), ("half".into(), "lower".into())],
+        );
+        assert!(has_str(&sdoor_n.nbt, "east"));
+        let sdoor_w = map_java_state_to_bedrock(
+            "minecraft:spruce_door",
+            &[("facing".into(), "west".into()), ("half".into(), "lower".into())],
+        );
+        assert!(has_str(&sdoor_w.nbt, "north"));
 
         let obs = map_java_state_to_bedrock("minecraft:observer", &[("facing".into(), "up".into())]);
         assert!(has_str(&obs.nbt, "minecraft:facing_direction"));

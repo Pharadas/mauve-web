@@ -376,6 +376,26 @@ fn stairs_weirdo_dir(v: Option<&str>) -> i32 {
     }
 }
 
+/// Bedrock 1.21.60+ `minecraft:cardinal_direction` for doors (`*_door`).
+/// Verified live via 3D hitbox raycast on BDS 1.26.71.1: Bedrock flattened legacy door `direction`
+/// (`0=east, 1=south, 2=west, 3=north`) through SWNE (`0=south, 1=west, 2=north, 3=east`), so
+/// closed door wall edges are rotated 90° CW relative to Java `facing`:
+/// - Java `facing=east`  (slab on WEST  edge) -> Bedrock `"south"` (legacy `direction=0`)
+/// - Java `facing=south` (slab on NORTH edge) -> Bedrock `"west"`  (legacy `direction=1`)
+/// - Java `facing=west`  (slab on EAST  edge) -> Bedrock `"north"` (legacy `direction=2`)
+/// - Java `facing=north` (slab on SOUTH edge) -> Bedrock `"east"`  (legacy `direction=3`)
+#[inline]
+fn door_cardinal_str(v: Option<&str>) -> String {
+    match v {
+        Some("east") => "south",
+        Some("south") => "west",
+        Some("west") => "north",
+        Some("north") => "east",
+        _ => "south",
+    }
+    .to_owned()
+}
+
 /// Bedrock `coral_direction` for wall fans: `west=0, east=1, north=2, south=3`.
 #[inline]
 fn coral_wall_dir(v: Option<&str>) -> i32 {
@@ -1512,7 +1532,7 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
         _ if short.ends_with("_door") => {
             states.push((
                 "minecraft:cardinal_direction",
-                BedrockStateVal::Str(cardinal_str(get_prop(props, "facing"))),
+                BedrockStateVal::Str(door_cardinal_str(get_prop(props, "facing"))),
             ));
             let hinge = if get_prop(props, "hinge") == Some("right") { 1 } else { 0 };
             states.push(("door_hinge_bit", BedrockStateVal::Byte(hinge)));
