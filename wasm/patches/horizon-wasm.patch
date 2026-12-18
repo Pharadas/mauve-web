@@ -726,6 +726,124 @@ index fd0cdf2..a94fe69 100644
  
      let mut files = Vec::new();
      for dir in [manifest.join("src"), core.join("src")] {
+diff --git a/horizon-world/src/block_placement.rs b/horizon-world/src/block_placement.rs
+index cb18e55..6c50c16 100644
+--- a/horizon-world/src/block_placement.rs
++++ b/horizon-world/src/block_placement.rs
+@@ -79,8 +79,8 @@ pub struct BlockPlacement {
+     air: [BlockStateId; 3],
+     defaults: Vec<BlockStateId>,
+     moss: Vec<Option<Moss>>,
+-    moss_ids: [BlockStateId; 162],
+-    moss_default: BlockStateId,
++    moss_ids: Option<[BlockStateId; 162]>,
++    moss_default: Option<BlockStateId>,
+ }
+ impl<'r> BlockPlacementBindings<'r> {
+     pub fn new(
+@@ -107,6 +107,7 @@ impl<'r> BlockPlacementBindings<'r> {
+         let mut defaults = Vec::new();
+         let mut moss = Vec::new();
+         let mut moss_ids = [None; 162];
++        let mut has_pale_moss = false;
+         for index in 0..registry.len() {
+             let id = BlockStateId(index as u32);
+             let state = registry.state(id).unwrap();
+@@ -145,6 +146,7 @@ impl<'r> BlockPlacementBindings<'r> {
+             };
+             kinds.push(kind);
+             let value = if state.name == "minecraft:pale_moss_carpet" {
++                has_pale_moss = true;
+                 let bottom = match state.properties.get("bottom").map(String::as_str) {
+                     Some("true") => true,
+                     Some("false") => false,
+@@ -169,12 +171,17 @@ impl<'r> BlockPlacementBindings<'r> {
+             };
+             moss.push(value);
+         }
+-        let moss_ids = moss_ids
+-            .into_iter()
+-            .collect::<Option<Vec<_>>>()
+-            .ok_or_else(|| invalid("incomplete moss states"))?
+-            .try_into()
+-            .map_err(|_| invalid("invalid moss state count"))?;
++        let (moss_ids, moss_default) = if has_pale_moss {
++            let ids: [BlockStateId; 162] = moss_ids
++                .into_iter()
++                .collect::<Option<Vec<_>>>()
++                .ok_or_else(|| invalid("incomplete moss states"))?
++                .try_into()
++                .map_err(|_| invalid("invalid moss state count"))?;
++            (Some(ids), Some(default("minecraft:pale_moss_carpet")?))
++        } else {
++            (None, None)
++        };
+         Ok(Self {
+             registry,
+             operations: Arc::new(BlockPlacement {
+@@ -190,7 +197,7 @@ impl<'r> BlockPlacementBindings<'r> {
+                 defaults,
+                 moss,
+                 moss_ids,
+-                moss_default: default("minecraft:pale_moss_carpet")?,
++                moss_default,
+             }),
+         })
+     }
+@@ -286,7 +293,10 @@ impl BlockPlacement {
+         {
+             return Ok(None);
+         }
+-        let mut state = self.moss_state(self.moss_default).unwrap();
++        let (Some(moss_ids), Some(moss_default)) = (&self.moss_ids, self.moss_default) else {
++            return Ok(None);
++        };
++        let mut state = self.moss_state(moss_default).unwrap();
+         state.bottom = false;
+         state = self.updated_moss(world, state, above, true)?;
+         for side in &mut state.sides {
+@@ -298,7 +308,7 @@ impl BlockPlacement {
+                 *side = 0;
+             }
+         }
+-        let id = self.moss_ids[state.code()];
++        let id = moss_ids[state.code()];
+         Ok((state.has_faces() && id != current).then_some(id))
+     }
+     pub fn place<W: FeatureWorld + PlacementContext>(
+@@ -336,14 +346,21 @@ impl BlockPlacement {
+                 }
+             }
+             Placement::Moss => {
++                let (Some(moss_ids), Some(moss_default)) = (&self.moss_ids, self.moss_default)
++                else {
++                    world
++                        .set_block(position, state, flags)
++                        .map_err(BlockPlacementError::World)?;
++                    return Ok(true);
++                };
+                 let lower = self.updated_moss(
+                     world,
+-                    self.moss_state(self.moss_default).unwrap(),
++                    self.moss_state(moss_default).unwrap(),
+                     position,
+                     true,
+                 )?;
+                 world
+-                    .set_block(position, self.moss_ids[lower.code()], flags)
++                    .set_block(position, moss_ids[lower.code()], flags)
+                     .map_err(BlockPlacementError::World)?;
+                 if let Some(top) = self.topper(world, position)? {
+                     world
+@@ -351,7 +368,7 @@ impl BlockPlacement {
+                         .map_err(BlockPlacementError::World)?;
+                     let lower = self.updated_moss(world, lower, position, true)?;
+                     world
+-                        .set_block(position, self.moss_ids[lower.code()], flags)
++                        .set_block(position, moss_ids[lower.code()], flags)
+                         .map_err(BlockPlacementError::World)?;
+                 }
+             }
 diff --git a/horizon-world/src/block_properties.rs b/horizon-world/src/block_properties.rs
 index 98e06f7..4204ccb 100644
 --- a/horizon-world/src/block_properties.rs
@@ -1245,6 +1363,555 @@ index 7654e06..61997b7 100644
      /// Vanilla clamps quart Y to the chunk and wraps X/Z to the local 4×4 grid.
      /// The caller is responsible for selecting the chunk containing X/Z.
      pub fn noise_biome(&self, quart: [i32; 3]) -> &T {
+diff --git a/horizon-world/src/worldgen/dripstone.rs b/horizon-world/src/worldgen/dripstone.rs
+index 8538835..d154970 100644
+--- a/horizon-world/src/worldgen/dripstone.rs
++++ b/horizon-world/src/worldgen/dripstone.rs
+@@ -1,20 +1,26 @@
+-//! `minecraft:speleothem_cluster` and `minecraft:large_dripstone`
+-//! (SpeleothemClusterFeature, LargeDripstoneFeature and SpeleothemUtils).
++//! `minecraft:speleothem_cluster`, `minecraft:large_dripstone` / `minecraft:large_speleothem`,
++//! and `minecraft:crevasse` (SpeleothemClusterFeature, LargeDripstoneFeature,
++//! LargeSpeleothemFeature, CrevasseFeature, and SpeleothemUtils).
+ use super::{
+     DecodeError, Object,
+     block_feature::FeatureBlockBindings,
++    block_predicate::BlockPredicate,
+     feature::FeatureWorld,
+     feature_graph::FeatureExecutionError,
+     int_range, number_text, optional,
+     placement::{PlacementContext, PlacementQueryError},
+     required,
+-    tree::{TreeDecoder, TreeResult, kind, read, scan_column, unit_float, write},
++    state_provider::BlockStateProvider,
++    tree::{TreeDecoder, TreeResult, kind, read, sample_optional, scan_column, unit_float, write},
+     tree_blocks::{self as tb, TreeBlocks},
+     value_provider::{FloatProvider, IntProvider},
+ };
+ use crate::{heightmap::HeightmapType, registry::BlockStateId};
+ use horizon_core::{geometry::trig, random::RandomSource};
+-use std::{collections::BTreeSet, sync::Arc};
++use std::{
++    collections::{BTreeMap, BTreeSet},
++    sync::Arc,
++};
+ 
+ fn query<E>(error: PlacementQueryError) -> FeatureExecutionError<E> {
+     FeatureExecutionError::Query(error)
+@@ -582,16 +588,21 @@ impl LargeDripstoneFeature {
+         remaining: &mut usize,
+     ) -> Result<Self, DecodeError> {
+         let object: Object = serde_json::from_str(json)?;
+-        if kind(&object)? != "minecraft:large_dripstone" {
+-            return Err(DecodeError::Field("large dripstone type"));
+-        }
+         let registry = bindings.registry();
+-        let dripstone = registry
+-            .default_state("minecraft:dripstone_block")
+-            .ok_or(DecodeError::Field("dripstone block"))?;
++        let feature_type = kind(&object)?;
++        let base = match feature_type.as_str() {
++            "minecraft:large_dripstone" => match optional(&object, "base_block") {
++                Some(raw) => block_state(bindings, raw)?,
++                None => registry
++                    .default_state("minecraft:dripstone_block")
++                    .ok_or(DecodeError::Field("dripstone block"))?,
++            },
++            "minecraft:large_speleothem" => block_state(bindings, required(&object, "base_block")?)?,
++            _ => return Err(DecodeError::Field("large dripstone type")),
++        };
+         let pointed = registry
+             .default_state("minecraft:pointed_dripstone")
+-            .ok_or(DecodeError::Field("pointed dripstone"))?;
++            .unwrap_or(base);
+         let mut decoder = TreeDecoder {
+             bindings,
+             depth,
+@@ -600,7 +611,7 @@ impl LargeDripstoneFeature {
+         Ok(Self {
+             speleothem: Speleothem::new(
+                 bindings,
+-                dripstone,
++                base,
+                 pointed,
+                 decoder.block_set(required(&object, "replaceable_blocks")?)?,
+             )?,
+@@ -814,3 +825,429 @@ impl LargeDripstoneFeature {
+         Ok(())
+     }
+ }
++
++/// Vanilla 26.4 `minecraft:crevasse` (`CrevasseFeature`).
++#[derive(Clone, Debug)]
++pub struct CrevasseFeature {
++    max_width: i32,
++    max_length: i32,
++    min_footprint: i32,
++    cursor_surface_search_range: i32,
++    column_surface_search_range: i32,
++    twistiness: f32,
++    tapering: f32,
++    turn_factor: f32,
++    carve_depth: IntProvider,
++    fill_depth: IntProvider,
++    surface_block: BlockStateProvider,
++    fill_block: BlockStateProvider,
++    carvable_blocks: BlockPredicate,
++    acceptable_barrier: BlockPredicate,
++    blocks: Arc<TreeBlocks>,
++    air: BlockStateId,
++}
++
++#[derive(Clone, Copy)]
++struct CarveColumn {
++    surface_pos: [i32; 3],
++    original_surface_block: BlockStateId,
++    depth: i32,
++}
++
++impl CarveColumn {
++    fn bottom_y(self) -> i32 {
++        self.surface_pos[1].wrapping_sub(self.depth)
++    }
++
++    fn contains_y(self, y: i32) -> bool {
++        y >= self.bottom_y() && y <= self.surface_pos[1]
++    }
++}
++
++const CREVASSE_HORIZONTAL: [[i32; 2]; 4] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
++
++impl CrevasseFeature {
++    pub(crate) fn decode(
++        json: &str,
++        bindings: &FeatureBlockBindings<'_>,
++        depth: usize,
++        remaining: &mut usize,
++    ) -> Result<Self, DecodeError> {
++        let object: Object = serde_json::from_str(json)?;
++        if kind(&object)? != "minecraft:crevasse" {
++            return Err(DecodeError::Field("crevasse type"));
++        }
++        let air = bindings
++            .registry()
++            .default_state("minecraft:air")
++            .ok_or(DecodeError::Field("air"))?;
++        let blocks = bindings.tree_blocks()?;
++        let (carve_depth, fill_depth, surface_block, fill_block) = {
++            let mut decoder = TreeDecoder {
++                bindings,
++                depth,
++                remaining,
++            };
++            (
++                decoder.int_provider(required(&object, "carve_depth")?, 1, i32::MAX)?,
++                decoder.int_provider(required(&object, "fill_depth")?, 1, i32::MAX)?,
++                decoder.provider(required(&object, "surface_block")?)?,
++                decoder.provider(required(&object, "fill_block")?)?,
++            )
++        };
++        let carvable_blocks = BlockPredicate::decode_with_blocks(
++            required(&object, "carvable_blocks")?.get(),
++            depth + 1,
++            remaining,
++            Some(bindings),
++        )?;
++        let acceptable_barrier = BlockPredicate::decode_with_blocks(
++            required(&object, "acceptable_barrier")?.get(),
++            depth + 1,
++            remaining,
++            Some(bindings),
++        )?;
++        Ok(Self {
++            max_width: int_range(required(&object, "max_width")?, "max_width", 2, 8)?,
++            max_length: int_range(required(&object, "max_length")?, "max_length", 4, 16)?,
++            min_footprint: int_range(required(&object, "min_footprint")?, "min_footprint", 1, 32)?,
++            cursor_surface_search_range: int_range(
++                required(&object, "cursor_surface_search_range")?,
++                "cursor_surface_search_range",
++                1,
++                i32::MAX,
++            )?,
++            column_surface_search_range: int_range(
++                required(&object, "column_surface_search_range")?,
++                "column_surface_search_range",
++                1,
++                i32::MAX,
++            )?,
++            twistiness: float_range(required(&object, "twistiness")?, "twistiness", 0.0, 16.0)?,
++            tapering: float_range(required(&object, "tapering")?, "tapering", 0.0, 1.0)?,
++            turn_factor: float_range(required(&object, "turn_factor")?, "turn_factor", 0.0, 1.0)?,
++            carve_depth,
++            fill_depth,
++            surface_block,
++            fill_block,
++            carvable_blocks,
++            acceptable_barrier,
++            blocks,
++            air,
++        })
++    }
++
++    fn would_expose_side_liquid<W: FeatureWorld>(
++        &self,
++        world: &mut W,
++        pos: [i32; 3],
++    ) -> TreeResult<bool, W::Error> {
++        for [dx, dz] in CREVASSE_HORIZONTAL {
++            let state = read(world, tb::offset(pos, dx, 0, dz))?;
++            if self.blocks.has(state, tb::ANY_FLUID) {
++                return Ok(true);
++            }
++        }
++        Ok(false)
++    }
++
++    fn find_carvable_surface<W: FeatureWorld + PlacementContext>(
++        &self,
++        world: &mut W,
++        pos: [i32; 3],
++        search_range: i32,
++    ) -> TreeResult<Option<([i32; 3], BlockStateId)>, W::Error> {
++        let start_y = pos[1].wrapping_add(search_range / 2);
++        let mut above_is_air = self
++            .blocks
++            .is_air(read(world, [pos[0], start_y.wrapping_add(1), pos[2]])?);
++        let min_y = world
++            .min_y()
++            .map_err(query)?
++            .max(start_y.wrapping_sub(search_range));
++        let mut y = start_y;
++        while y >= min_y {
++            let cur = [pos[0], y, pos[2]];
++            let state = read(world, cur)?;
++            if self.carvable_blocks.test(world, cur).map_err(query)? && above_is_air {
++                return Ok(Some((cur, state)));
++            }
++            above_is_air = self.blocks.is_air(state);
++            y = y.wrapping_sub(1);
++        }
++        Ok(None)
++    }
++
++    fn get_fill_level(
++        columns: &BTreeMap<(i32, i32), CarveColumn>,
++        origin_y: i32,
++        fill_depth: i32,
++    ) -> i32 {
++        let min_surface_y = columns
++            .values()
++            .map(|c| c.surface_pos[1])
++            .min()
++            .unwrap_or(origin_y);
++        origin_y
++            .wrapping_sub(fill_depth)
++            .min(min_surface_y.wrapping_sub(1))
++    }
++
++    fn has_steep_neighbor(columns: &BTreeMap<(i32, i32), CarveColumn>, col: CarveColumn) -> bool {
++        for [dx, dz] in CREVASSE_HORIZONTAL {
++            if let Some(neighbor) = columns.get(&(
++                col.surface_pos[0].wrapping_add(dx),
++                col.surface_pos[2].wrapping_add(dz),
++            )) {
++                if col.surface_pos[1]
++                    .wrapping_sub(neighbor.surface_pos[1])
++                    .abs()
++                    > 1
++                {
++                    return true;
++                }
++            }
++        }
++        false
++    }
++
++    fn remove_disconnected_columns(
++        columns: &mut BTreeMap<(i32, i32), CarveColumn>,
++        origin: [i32; 3],
++    ) {
++        let origin_key = (origin[0], origin[2]);
++        let Some(&start) = columns.get(&origin_key) else {
++            columns.clear();
++            return;
++        };
++        if Self::has_steep_neighbor(columns, start) {
++            columns.clear();
++            return;
++        }
++        let mut queue = Vec::new();
++        let mut visited = BTreeSet::new();
++        queue.push(start);
++        visited.insert(origin_key);
++        let mut i = 0;
++        while i < queue.len() {
++            let cur = queue[i];
++            for [dx, dz] in CREVASSE_HORIZONTAL {
++                let nk = (
++                    cur.surface_pos[0].wrapping_add(dx),
++                    cur.surface_pos[2].wrapping_add(dz),
++                );
++                if let Some(&neighbor) = columns.get(&nk) {
++                    if !visited.contains(&nk) && !Self::has_steep_neighbor(columns, neighbor) {
++                        queue.push(neighbor);
++                        visited.insert(nk);
++                    }
++                }
++            }
++            i += 1;
++        }
++        columns.clear();
++        for col in queue {
++            columns.insert((col.surface_pos[0], col.surface_pos[2]), col);
++        }
++    }
++
++    #[allow(clippy::too_many_arguments)]
++    fn append_branch_columns<W: FeatureWorld + PlacementContext, R: RandomSource>(
++        &self,
++        columns: &mut BTreeMap<(i32, i32), CarveColumn>,
++        world: &mut W,
++        origin: [i32; 3],
++        branch_length: i32,
++        depth: i32,
++        mut angle: f32,
++        random: &mut R,
++    ) -> TreeResult<(), W::Error> {
++        let mut cur_x = f64::from(origin[0]);
++        let mut cur_z = f64::from(origin[2]);
++        let mut cur_y = origin[1];
++        let mut angular_velocity = 0.0f32;
++        for step in 0..branch_length {
++            cur_x += horizon_core::jmath::cos(f64::from(angle));
++            cur_z += horizon_core::jmath::sin(f64::from(angle));
++            let gauss = random.next_gaussian() as f32;
++            let rand_f = random.next_float();
++            angular_velocity = angular_velocity * 0.5f32 + gauss * rand_f * self.twistiness;
++            angle += angular_velocity * self.turn_factor;
++            let cx = cur_x.floor() as i32;
++            let cz = cur_z.floor() as i32;
++            let Some((cursor_pos, _)) = self.find_carvable_surface(
++                world,
++                [cx, cur_y, cz],
++                self.cursor_surface_search_range,
++            )?
++            else {
++                continue;
++            };
++            let progress = step as f32 / branch_length as f32;
++            let taper_factor = 1.0f32 - progress * self.tapering;
++            let radius = (self.max_width as f32 * 0.5f32 * taper_factor).max(0.5f32);
++            let radius_sq = radius * radius;
++            let target_depth = ((depth as f32 * taper_factor) as i32).max(1);
++            let ceil_r = radius.ceil() as i32;
++            for x in (cx - ceil_r)..=(cx + ceil_r) {
++                for z in (cz - ceil_r)..=(cz + ceil_r) {
++                    let dx = (x - cx) as f32;
++                    let dz = (z - cz) as f32;
++                    if dx * dx + dz * dz > radius_sq {
++                        continue;
++                    }
++                    if columns.contains_key(&(x, z)) {
++                        continue;
++                    }
++                    let Some((surf_pos, surf_block)) = self.find_carvable_surface(
++                        world,
++                        [x, cursor_pos[1], z],
++                        self.column_surface_search_range,
++                    )?
++                    else {
++                        continue;
++                    };
++                    let mut actual_depth = 1i32;
++                    let mut probe = [surf_pos[0], surf_pos[1].wrapping_sub(1), surf_pos[2]];
++                    while actual_depth < target_depth
++                        && self.carvable_blocks.test(world, probe).map_err(query)?
++                    {
++                        probe[1] = probe[1].wrapping_sub(1);
++                        actual_depth += 1;
++                    }
++                    columns.insert(
++                        (x, z),
++                        CarveColumn {
++                            surface_pos: surf_pos,
++                            original_surface_block: surf_block,
++                            depth: actual_depth - 1,
++                        },
++                    );
++                }
++            }
++            cur_y = cursor_pos[1];
++        }
++        Ok(())
++    }
++
++    fn seal_external_sides<W: FeatureWorld + PlacementContext>(
++        &self,
++        world: &mut W,
++        columns: &BTreeMap<(i32, i32), CarveColumn>,
++        col: CarveColumn,
++        pos: [i32; 3],
++        placed_block: BlockStateId,
++    ) -> TreeResult<(), W::Error> {
++        for [dx, dz] in CREVASSE_HORIZONTAL {
++            let side = tb::offset(pos, dx, 0, dz);
++            if self.acceptable_barrier.test(world, side).map_err(query)? {
++                continue;
++            }
++            if let Some(neighbor) = columns.get(&(side[0], side[2])) {
++                if neighbor.contains_y(pos[1]) {
++                    continue;
++                }
++            }
++            let existing = read(world, side)?;
++            if !self.blocks.same_block(existing, placed_block) {
++                write(world, side, col.original_surface_block, 2)?;
++            }
++        }
++        Ok(())
++    }
++
++    fn seal_filled_bottom<W: FeatureWorld + PlacementContext>(
++        &self,
++        world: &mut W,
++        col: CarveColumn,
++        pos: [i32; 3],
++        placed_block: BlockStateId,
++    ) -> TreeResult<(), W::Error> {
++        let below = tb::offset(pos, 0, -1, 0);
++        if !self.acceptable_barrier.test(world, below).map_err(query)? {
++            let existing = read(world, below)?;
++            if !self.blocks.same_block(existing, placed_block) {
++                write(world, below, col.original_surface_block, 2)?;
++            }
++        }
++        Ok(())
++    }
++
++    fn carve_column<W: FeatureWorld + PlacementContext, R: RandomSource>(
++        &self,
++        world: &mut W,
++        columns: &BTreeMap<(i32, i32), CarveColumn>,
++        col: CarveColumn,
++        fill_level: i32,
++        random: &mut R,
++    ) -> TreeResult<(), W::Error> {
++        let bottom_y = col.bottom_y();
++        let mut carved_any = false;
++        let mut pos = col.surface_pos;
++        while pos[1] >= bottom_y {
++            let fill_state = sample_optional(&self.fill_block, world, random, pos)?;
++            let should_fill = fill_state.is_some() && pos[1] <= fill_level;
++            if !should_fill && self.would_expose_side_liquid(world, pos)? {
++                break;
++            }
++            let placed = if should_fill {
++                fill_state.unwrap()
++            } else {
++                self.air
++            };
++            self.seal_external_sides(world, columns, col, pos, placed)?;
++            write(world, pos, placed, 2)?;
++            if should_fill && pos[1] == bottom_y {
++                self.seal_filled_bottom(world, col, pos, placed)?;
++            }
++            carved_any = true;
++            pos[1] = pos[1].wrapping_sub(1);
++        }
++        if carved_any {
++            if let Some(surface) =
++                sample_optional(&self.surface_block, world, random, col.surface_pos)?
++            {
++                write(world, col.surface_pos, surface, 2)?;
++            }
++        }
++        Ok(())
++    }
++
++    pub(crate) fn place<W: FeatureWorld + PlacementContext, R: RandomSource>(
++        &self,
++        world: &mut W,
++        random: &mut R,
++        origin: [i32; 3],
++    ) -> TreeResult<bool, W::Error> {
++        let carve_depth = self.carve_depth.sample(random)?;
++        if origin[1] <= world.min_y().map_err(query)?.wrapping_add(carve_depth) {
++            return Ok(false);
++        }
++        let branch_length = self.max_length / 2;
++        let initial_angle = random.next_float() * std::f32::consts::TAU;
++        let fill_depth = self.fill_depth.sample(random)?;
++        let mut columns = BTreeMap::new();
++        for branch in 0..2 {
++            self.append_branch_columns(
++                &mut columns,
++                world,
++                origin,
++                branch_length,
++                carve_depth,
++                initial_angle + (branch as f32) * std::f32::consts::PI,
++                random,
++            )?;
++        }
++        Self::remove_disconnected_columns(&mut columns, origin);
++        if (columns.len() as i32) < self.min_footprint {
++            return Ok(false);
++        }
++        let fill_level = Self::get_fill_level(&columns, origin[1], fill_depth);
++        // BTreeMap<(x, z), _> is already sorted in exact CarveColumn::compareTo (x, then z) order.
++        let sorted: Vec<CarveColumn> = columns.values().copied().collect();
++        for col in sorted {
++            self.carve_column(world, &columns, col, fill_level, random)?;
++        }
++        Ok(true)
++    }
++}
+diff --git a/horizon-world/src/worldgen/feature_graph.rs b/horizon-world/src/worldgen/feature_graph.rs
+index 014ea3f..d9a90f0 100644
+--- a/horizon-world/src/worldgen/feature_graph.rs
++++ b/horizon-world/src/worldgen/feature_graph.rs
+@@ -79,6 +79,7 @@ pub enum FeatureDefinition {
+     RootSystem(Box<super::root_system::RootSystemFeature>),
+     SpeleothemCluster(Box<super::dripstone::SpeleothemClusterFeature>),
+     LargeDripstone(Box<super::dripstone::LargeDripstoneFeature>),
++    Crevasse(Box<super::dripstone::CrevasseFeature>),
+     HugeFungus(Box<super::fungus::HugeFungusFeature>),
+     SculkPatch(Box<super::sculk::SculkPatchFeature>),
+     EndSpike(Box<super::end_spike::EndSpikeFeature>),
+@@ -638,13 +639,22 @@ impl FeatureDefinition {
+                 remaining,
+             )
+             .map(|f| Self::SpeleothemCluster(Box::new(f))),
+-            "minecraft:large_dripstone" => super::dripstone::LargeDripstoneFeature::decode(
++            "minecraft:large_dripstone" | "minecraft:large_speleothem" => {
++                super::dripstone::LargeDripstoneFeature::decode(
++                    json,
++                    blocks.ok_or(DecodeError::Field("large dripstone bindings"))?,
++                    depth,
++                    remaining,
++                )
++                .map(|f| Self::LargeDripstone(Box::new(f)))
++            }
++            "minecraft:crevasse" => super::dripstone::CrevasseFeature::decode(
+                 json,
+-                blocks.ok_or(DecodeError::Field("large dripstone bindings"))?,
++                blocks.ok_or(DecodeError::Field("crevasse bindings"))?,
+                 depth,
+                 remaining,
+             )
+-            .map(|f| Self::LargeDripstone(Box::new(f))),
++            .map(|f| Self::Crevasse(Box::new(f))),
+             "minecraft:projected_random_patchy_square" => {
+                 super::projected::ProjectedPatchySquareFeature::decode(
+                     json,
+@@ -1040,6 +1050,7 @@ impl FeatureDefinition {
+             Self::Iceberg(feature) => feature.place(world, random, origin),
+             Self::SpeleothemCluster(feature) => feature.place(world, random, origin),
+             Self::LargeDripstone(feature) => feature.place(world, random, origin),
++            Self::Crevasse(feature) => feature.place(world, random, origin),
+             Self::HugeFungus(feature) => feature.place(world, random, origin),
+             Self::SculkPatch(feature) => feature.place(world, random, origin),
+             Self::EndSpike(feature) => feature.place(world, random, origin),
 diff --git a/horizon-world/src/worldgen/generator.rs b/horizon-world/src/worldgen/generator.rs
 index 968df28..76c1606 100644
 --- a/horizon-world/src/worldgen/generator.rs

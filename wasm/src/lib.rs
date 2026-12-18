@@ -25,8 +25,8 @@ pub mod map;
 pub mod wire;
 
 pub use bundle::{
-    WIRE_FLAG_BIOMES_4096, WIRE_FLAG_FIXED_SIZE_LONGS, WIRE_FLAG_SECTION_FLUID_CNT,
-    WasmWorldgenBundle,
+    WIRE_FLAG_BIOMES_4096, WIRE_FLAG_FIXED_SIZE_LONGS, WIRE_FLAG_NBT_NAMED_ROOT,
+    WIRE_FLAG_SECTION_FLUID_CNT, WasmWorldgenBundle,
 };
 pub use wire::{McpvTrailer, compute_undecorated_proto_fnv, read_varint, write_varint};
 
@@ -84,6 +84,24 @@ fn classic_flat_settings() -> FlatSettings {
         ]),
         features: false,
         lakes: false,
+    }
+}
+
+/// Encodes an entity or block-entity NBT compound for the `MCPE` trailer using the target
+/// Minecraft version's native wire NBT framing:
+/// - `1.20.2+` (`named_root == false`): nameless root compound (`0x0A ...`)
+/// - `1.18.2–1.20.1` (`named_root == true`, `WIRE_FLAG_NBT_NAMED_ROOT`): named empty root (`0x0A 0x00 0x00 ...`)
+fn encode_mcpe_compound(compound: &NbtCompound, named_root: bool) -> Option<Vec<u8>> {
+    let bytes = nbt_write_network(&NbtTag::Compound(compound.clone()), NbtLimits::saved()).ok()?;
+    if named_root && !bytes.is_empty() && bytes[0] == 0x0A {
+        let mut named = Vec::with_capacity(bytes.len() + 2);
+        named.push(0x0A);
+        named.push(0x00);
+        named.push(0x00);
+        named.extend_from_slice(&bytes[1..]);
+        Some(named)
+    } else {
+        Some(bytes)
     }
 }
 
@@ -1305,6 +1323,7 @@ impl WasmSeedState {
                 out.extend_from_slice(&self.light_scratch.wire);
             }
             if !proto.entities.is_empty() || !proto.block_entities.is_empty() {
+                let named_root = (self.bundle.wire_flags & WIRE_FLAG_NBT_NAMED_ROOT) != 0;
                 let mut mcpe = Vec::with_capacity(256);
                 mcpe.push(1u8); // MCPE v1
                 let mut enc_entities: Vec<Vec<u8>> =
@@ -1313,9 +1332,7 @@ impl WasmSeedState {
                     if enc_entities.len() >= 128 {
                         break;
                     }
-                    if let Ok(bytes) =
-                        nbt_write_network(&NbtTag::Compound(ent.clone()), NbtLimits::saved())
-                    {
+                    if let Some(bytes) = encode_mcpe_compound(ent, named_root) {
                         enc_entities.push(bytes);
                     }
                 }
@@ -1330,9 +1347,7 @@ impl WasmSeedState {
                     if enc_bes.len() >= 256 {
                         break;
                     }
-                    if let Ok(bytes) =
-                        nbt_write_network(&NbtTag::Compound(bnbt.clone()), NbtLimits::saved())
-                    {
+                    if let Some(bytes) = encode_mcpe_compound(bnbt, named_root) {
                         enc_bes.push((*bpos, bytes));
                     }
                 }
@@ -2603,5 +2618,303 @@ mod tests {
         state.render_map_tile_v2(2, 0, 0, i32::MIN, &mut tile);
         let has_end_pixels = (0..256).any(|i| tile[i * 4 + 3] == map::MAP_KIND_SOLID || tile[i * 4 + 3] == map::MAP_KIND_VOID);
         assert!(has_end_pixels, "End tile must render island/void pixels");
+    }
+
+    #[test]
+    fn mcpe_compound_emits_native_named_root_when_flag_set() {
+        let mut comp = NbtCompound::new();
+        comp.insert(
+            JavaString::from("id"),
+            NbtTag::String(JavaString::from("minecraft:villager")),
+        );
+
+        let nameless = encode_mcpe_compound(&comp, false).expect("nameless encode");
+        assert_eq!(nameless[0], 0x0A);
+        // First byte after 0x0A is TAG_String (8), NOT 0x00 0x00
+        assert_eq!(nameless[1], 8);
+
+        let named = encode_mcpe_compound(&comp, true).expect("named encode");
+        assert_eq!(named.len(), nameless.len() + 2);
+        assert_eq!(&named[..3], &[0x0A, 0x00, 0x00]);
+        assert_eq!(&named[3..], &nameless[1..]);
+
+        // Empty compound also works cleanly for both modes
+        let empty = NbtCompound::new();
+        let empty_nameless = encode_mcpe_compound(&empty, false).unwrap();
+        let empty_named = encode_mcpe_compound(&empty, true).unwrap();
+        assert_eq!(empty_nameless, vec![0x0A, 0x00]);
+        assert_eq!(empty_named, vec![0x0A, 0x00, 0x00, 0x00]);
+    }
+
+    fn build_test_registry_and_props(
+        entries: &[(&str, &[(&str, &str)], u8, u8, u8)],
+    ) -> (
+        horizon_world::registry::BlockRegistry,
+        Vec<u8>,
+    ) {
+        use horizon_world::{DATA_VERSION, nbt::Tag, registry::BlockRegistry};
+        let mut states = Vec::with_capacity(entries.len());
+        let mut defaults = NbtCompound::new();
+        let mut props_bin = Vec::new();
+        let mut defs: std::collections::BTreeMap<&str, u8> = std::collections::BTreeMap::new();
+        for (idx, &(name, kvs, def_flags, _, _)) in entries.iter().enumerate() {
+            let mut st = NbtCompound::new();
+            st.insert(JavaString::from("id"), Tag::String(JavaString::from(name)));
+            if !kvs.is_empty() {
+                let mut props = NbtCompound::new();
+                for &(k, v) in kvs {
+                    props.insert(JavaString::from(k), Tag::String(JavaString::from(v)));
+                }
+                st.insert(JavaString::from("properties"), Tag::Compound(props));
+            }
+            states.push(Tag::Compound(st));
+            defaults
+                .entry(JavaString::from(name))
+                .or_insert(Tag::Int(idx as i32));
+            defs.entry(name).or_insert(def_flags);
+        }
+        let mut root = NbtCompound::new();
+        root.insert(JavaString::from("DataVersion"), Tag::Int(DATA_VERSION));
+        root.insert(JavaString::from("states"), Tag::List(states));
+        root.insert(JavaString::from("defaults"), Tag::Compound(defaults));
+        let reg = BlockRegistry::from_nbt(&Tag::Compound(root)).expect("test registry");
+
+        props_bin.extend_from_slice(&(defs.len() as u32).to_le_bytes());
+        for (name, f) in defs {
+            props_bin.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            props_bin.extend_from_slice(name.as_bytes());
+            props_bin.push(f);
+        }
+        props_bin.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+        for &(_, _, _, st_flags, _) in entries {
+            props_bin.push(st_flags);
+        }
+        for &(_, _, _, _, face_mask) in entries {
+            props_bin.push(face_mask);
+        }
+        (reg, props_bin)
+    }
+
+    #[test]
+    fn block_placement_succeeds_without_pale_moss_carpet() {
+        use horizon_world::{
+            block_placement::BlockPlacementBindings,
+            block_properties::BlockPropertiesRegistry,
+        };
+        use std::collections::BTreeSet;
+
+        // Minimal pre-1.21.4 registry: NO minecraft:pale_moss_carpet!
+        let (reg, props_bin) = build_test_registry_and_props(&[
+            ("minecraft:air", &[], 0, 2, 0),
+            ("minecraft:cave_air", &[], 0, 2, 0),
+            ("minecraft:void_air", &[], 0, 2, 0),
+            ("minecraft:stone", &[], 17, 25, 63),
+            ("minecraft:water", &[("level", "0")], 12, 6, 0),
+            ("minecraft:lava", &[("level", "0")], 12, 6, 0),
+        ]);
+        assert!(reg.default_state("minecraft:pale_moss_carpet").is_none());
+        let mut cur = props_bin.as_slice();
+        let props = BlockPropertiesRegistry::decode_binary(&reg, &mut cur).expect("props");
+        let bindings = BlockPlacementBindings::new(&reg, &props, &BTreeSet::new(), &BTreeSet::new())
+            .expect("BlockPlacementBindings must succeed without pale_moss_carpet");
+        assert_eq!(bindings.registry().len(), 6);
+    }
+
+    #[test]
+    fn native_264_large_speleothem_and_crevasse_decode_and_place() {
+        use horizon_core::random::XoroshiroRandom;
+        use horizon_world::{
+            block_placement::BlockPlacementBindings,
+            block_properties::BlockPropertiesRegistry,
+            heightmap::HeightmapType,
+            registry::BlockStateId,
+            worldgen::{
+                anchor::WorldGenerationContext,
+                block_feature::FeatureBlockBindings,
+                feature::{FeatureBlocks, FeatureWorld},
+                feature_graph::FeatureDefinition,
+                placement::{PlacementContext, PlacementQueryError},
+                state_provider::{StateProviderBindings, StateProviderCatalog},
+            },
+        };
+        use std::collections::{BTreeMap, BTreeSet};
+
+        // Mini 26.4 registry with packed_ice, brittle_ice, ice, water, lava, stone, air
+        let (reg, props_bin) = build_test_registry_and_props(&[
+            ("minecraft:air", &[], 0, 2, 0),
+            ("minecraft:cave_air", &[], 0, 2, 0),
+            ("minecraft:void_air", &[], 0, 2, 0),
+            ("minecraft:stone", &[], 17, 25, 63),
+            ("minecraft:packed_ice", &[], 17, 25, 63),
+            ("minecraft:ice", &[], 17, 25, 63),
+            ("minecraft:brittle_ice", &[("age", "0")], 17, 25, 63),
+            ("minecraft:water", &[("level", "0")], 12, 6, 0),
+            ("minecraft:lava", &[("level", "0")], 12, 6, 0),
+        ]);
+        let mut cur = props_bin.as_slice();
+        let props = BlockPropertiesRegistry::decode_binary(&reg, &mut cur).expect("props");
+        let tags = BTreeMap::from([
+            ("minecraft:base_stone_overworld".into(), vec!["minecraft:stone".into()]),
+            ("minecraft:large_icicle_replaceable".into(), vec!["minecraft:stone".into(), "minecraft:packed_ice".into()]),
+            ("minecraft:ice_crevasse_replaceables".into(), vec!["minecraft:packed_ice".into(), "minecraft:ice".into()]),
+            ("minecraft:blocks_fluid_flow".into(), vec!["minecraft:stone".into(), "minecraft:packed_ice".into(), "minecraft:ice".into()]),
+        ]);
+        let integers = BTreeSet::from([
+            ("minecraft:brittle_ice".into(), "age".into()),
+            ("minecraft:water".into(), "level".into()),
+            ("minecraft:lava".into(), "level".into()),
+        ]);
+        let sp_bindings = StateProviderBindings::new(&reg, integers.clone(), &tags)
+            .expect("sp")
+            .with_block_properties(&props)
+            .expect("sp props");
+        let placement = BlockPlacementBindings::new(&reg, &props, &BTreeSet::new(), &BTreeSet::new())
+            .expect("placement");
+        let catalog = StateProviderCatalog::from_resources(&BTreeMap::new()).expect("catalog");
+        let f_bindings = FeatureBlockBindings::with_tags(&reg, integers, &tags)
+            .expect("fb")
+            .with_block_properties(&props)
+            .expect("fb props")
+            .with_state_providers(sp_bindings, catalog, placement)
+            .expect("fb sp");
+
+        // 1. Decode & place 26.4 minecraft:large_speleothem with base_block = minecraft:packed_ice
+        let large_icicle_json = r##"{
+            "type": "minecraft:large_speleothem",
+            "base_block": "minecraft:packed_ice",
+            "replaceable_blocks": "#minecraft:large_icicle_replaceable",
+            "column_radius": 3,
+            "height_scale": 1.2,
+            "max_column_radius_to_cave_height_ratio": 0.5,
+            "stalactite_bluntness": 0.5,
+            "stalagmite_bluntness": 0.5,
+            "wind_speed": 0.0,
+            "min_radius_for_wind": 4,
+            "min_bluntness_for_wind": 0.6
+        }"##;
+        let large_icicle = FeatureDefinition::from_json_with_blocks(large_icicle_json, &f_bindings)
+            .expect("26.4 large_speleothem must decode natively");
+
+        // 2. Decode & place 26.4 minecraft:crevasse
+        let crevasse_json = r##"{
+            "type": "minecraft:crevasse",
+            "max_width": 4,
+            "max_length": 16,
+            "min_footprint": 4,
+            "cursor_surface_search_range": 8,
+            "column_surface_search_range": 8,
+            "twistiness": 4.0,
+            "tapering": 0.6,
+            "turn_factor": 0.05,
+            "carve_depth": 6,
+            "fill_depth": 3,
+            "surface_block": { "id": "minecraft:brittle_ice", "properties": { "age": "0" } },
+            "fill_block": { "id": "minecraft:water", "properties": { "level": "0" } },
+            "carvable_blocks": { "type": "minecraft:matching_block_tag", "tag": "minecraft:ice_crevasse_replaceables" },
+            "acceptable_barrier": { "type": "minecraft:matching_block_tag", "tag": "minecraft:blocks_fluid_flow" }
+        }"##;
+        let crevasse = FeatureDefinition::from_json_with_blocks(crevasse_json, &f_bindings)
+            .expect("26.4 crevasse must decode natively");
+
+        struct MiniWorld {
+            blocks: BTreeMap<[i32; 3], BlockStateId>,
+            default_air: BlockStateId,
+            default_stone: BlockStateId,
+            tag_sets: BTreeMap<String, BTreeSet<BlockStateId>>,
+        }
+        impl MiniWorld {
+            fn get(&self, p: [i32; 3]) -> BlockStateId {
+                *self.blocks.get(&p).unwrap_or(if p[1] <= 0 { &self.default_stone } else { &self.default_air })
+            }
+        }
+        impl FeatureWorld for MiniWorld {
+            type Error = std::convert::Infallible;
+            fn block(&mut self, pos: [i32; 3]) -> Result<BlockStateId, Self::Error> {
+                Ok(self.get(pos))
+            }
+            fn set_block(&mut self, pos: [i32; 3], state: BlockStateId, _flags: i32) -> Result<bool, Self::Error> {
+                self.blocks.insert(pos, state);
+                Ok(true)
+            }
+        }
+        impl PlacementContext for MiniWorld {
+            fn block_state(&mut self, pos: [i32; 3]) -> Result<BlockStateId, PlacementQueryError> {
+                Ok(self.get(pos))
+            }
+            fn block_matches_tag(&mut self, pos: [i32; 3], tag: &str) -> Result<bool, PlacementQueryError> {
+                let st = self.get(pos);
+                Ok(self.tag_sets.get(tag).is_some_and(|s| s.contains(&st)))
+            }
+            fn generation(&self) -> WorldGenerationContext {
+                WorldGenerationContext { min_y: -64, height: 384, sea_level: 63 }
+            }
+            fn min_y(&mut self) -> Result<i32, PlacementQueryError> {
+                Ok(-64)
+            }
+            fn max_y(&mut self) -> Result<i32, PlacementQueryError> {
+                Ok(319)
+            }
+            fn height(&mut self, _kind: HeightmapType, _x: i32, _z: i32) -> Result<i32, PlacementQueryError> {
+                Ok(80)
+            }
+        }
+
+        let tag_sets = BTreeMap::from([
+            ("minecraft:ice_crevasse_replaceables".into(), BTreeSet::from([BlockStateId(4), BlockStateId(5)])),
+            ("minecraft:blocks_fluid_flow".into(), BTreeSet::from([BlockStateId(3), BlockStateId(4), BlockStateId(5)])),
+        ]);
+
+        // Place large_icicle in a stone cave (floor y=10, ceiling y=30) -> must place packed_ice (id 4)!
+        let mut cave = MiniWorld {
+            blocks: BTreeMap::new(),
+            default_air: BlockStateId(0),
+            default_stone: BlockStateId(3),
+            tag_sets: tag_sets.clone(),
+        };
+        for x in -12..=12 {
+            for z in -12..=12 {
+                for y in 0..=40 {
+                    let st = if y <= 10 || y >= 30 { BlockStateId(3) } else { BlockStateId(0) };
+                    cave.blocks.insert([x, y, z], st);
+                }
+            }
+        }
+        let fblocks = FeatureBlocks {
+            air: BlockStateId(0),
+            stone: BlockStateId(3),
+            cobblestone: BlockStateId(3),
+            end_stone: BlockStateId(3),
+            obsidian: BlockStateId(3),
+        };
+        let mut rng = XoroshiroRandom::new(12345);
+        assert!(large_icicle.place(&mut cave, &mut rng, [0, 20, 0], fblocks).unwrap());
+        let packed_ice_placed = cave.blocks.values().filter(|&&s| s == BlockStateId(4)).count();
+        assert!(packed_ice_placed > 10, "large_speleothem must place packed_ice base_block, placed {packed_ice_placed}");
+
+        // Place crevasse on a flat packed_ice slab (y=1..=20, air above y=20) -> must place brittle_ice + water + air!
+        let mut glacier = MiniWorld {
+            blocks: BTreeMap::new(),
+            default_air: BlockStateId(0),
+            default_stone: BlockStateId(3),
+            tag_sets,
+        };
+        for x in -24..=24 {
+            for z in -24..=24 {
+                for y in 1..=20 {
+                    glacier.blocks.insert([x, y, z], BlockStateId(4));
+                }
+            }
+        }
+        let mut rng2 = XoroshiroRandom::new(54321);
+        assert!(crevasse.place(&mut glacier, &mut rng2, [0, 20, 0], fblocks).unwrap());
+        let brittle_placed = glacier.blocks.values().filter(|&&s| s == BlockStateId(6)).count();
+        let water_placed = glacier.blocks.values().filter(|&&s| s == BlockStateId(7)).count();
+        let air_carved = (15..20)
+            .flat_map(|y| (-16..=16).flat_map(move |x| (-16..=16).map(move |z| [x, y, z])))
+            .filter(|p| glacier.get(*p) == BlockStateId(0))
+            .count();
+        assert!(brittle_placed >= 4, "crevasse must cap surface with brittle_ice, got {brittle_placed}");
+        assert!(water_placed >= 4, "crevasse must fill bottom with water, got {water_placed}");
+        assert!(air_carved >= 4, "crevasse must carve air gap below brittle_ice, got {air_carved}");
     }
 }

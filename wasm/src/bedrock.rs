@@ -815,7 +815,12 @@ pub fn encode_mcpb_v1_with_scratch(
     out: &mut Vec<u8>,
 ) -> BedrockAuditStats {
     out.clear();
-    let num_sections = (proto.terrain.height() / 16).clamp(1, 24) as usize;
+    let max_dim_sections = match dim {
+        1 => 8,  // Bedrock Nether: Y=0..127 (subchunks 0..=7)
+        2 => 16, // Bedrock End:    Y=0..255 (subchunks 0..=15)
+        _ => 24, // Bedrock OW:     Y=-64..319 (subchunks -4..=19)
+    };
+    let num_sections = (proto.terrain.height() / 16).clamp(1, max_dim_sections) as usize;
     let min_y = proto.terrain.min_y();
     let min_y_sec = min_y >> 4;
     let reg = bundle.data.registry();
