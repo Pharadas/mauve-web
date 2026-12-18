@@ -809,6 +809,7 @@
                     <span id="launchVersionBadge" class="badge mono">MC 26.3</span>
                     <span id="launchStatusBadge" class="badge st-info">Sleeping</span>
                     <span id="launchPrivacyBadge" class="badge st-warn">Private</span>
+                    <span id="launchCrackedBadge" class="badge st-warn hidden" title="Offline / non-premium accounts allowed">Cracked</span>
                   </div>
                   <div id="launchMetaLine" class="muted" style="font-size:12px;margin-top:2px;">—</div>
                   <div id="launchDescLine" class="world-desc-line hidden" style="margin-top:6px;"></div>
@@ -1020,6 +1021,7 @@
       maxPlayers: 20,
       accessMode: "open",
       allowlistText: "",
+      cracked: false,
       pvp: true,
       keepInventory: false,
       doImmediateRespawn: false,
@@ -1087,6 +1089,7 @@
       allowVersionDownload: true,
       launchWorldId: "",
       editingWorldId: "",
+      editingOrigCracked: false,
       publicHost: window.location.hostname || "127.0.0.1",
       maxWorldsPerUser: 12,
       maxTotalWorlds: 500,
@@ -1643,6 +1646,7 @@
 
     function openCreateWithPrivacy(priv) {
       app.editingWorldId = "";
+      app.editingOrigCracked = false;
       app.pendingModFiles = [];
       app.worldMods = [];
       app.worldModsWorldId = "";
@@ -1682,6 +1686,7 @@
       }
       if (p !== "create") {
         app.editingWorldId = "";
+        app.editingOrigCracked = false;
         app.editionSwitchHint = "";
         app.showAdvanced = false;
         if (app.configCat === "console") app.configCat = "core";
@@ -1747,6 +1752,7 @@
           maxPlayers: Number(c.max_players) || 20,
           accessMode: c.access_mode || "open",
           allowlistText: Array.isArray(c.allowlist) ? c.allowlist.join(", ") : "",
+          cracked: c.cracked === true || c.online_mode === false,
           pvp: c.pvp !== false,
           keepInventory: !!c.keep_inventory,
           doImmediateRespawn: !!r.doImmediateRespawn,
@@ -1775,6 +1781,7 @@
           reducedDebugInfo: !!r.reducedDebugInfo
         });
         app.editingWorldId = id;
+        app.editingOrigCracked = c.cracked === true || c.online_mode === false;
         app.editionSwitchHint = "";
         app.configCat = initialCat === "console" ? "console" : "core";
         app.showAdvanced = Boolean(scrollToId);
@@ -1860,6 +1867,8 @@
       const privTag = inPublic
         ? ""
         : (w.is_private ? `<span class="badge st-warn">Private</span>` : `<span class="badge st-info">Public</span>`);
+      const isCracked = w.cracked === true || w.online_mode === false;
+      const crackedTag = isCracked ? `<span class="badge st-warn" title="Offline / non-premium accounts allowed">Cracked</span>` : "";
       const moodDoodle = MauveUI.doodleSvg(w.status === "live" ? "torch" : "moon", "doodle-sm");
       const descText = (w.description || "").trim();
       const motdText = (w.motd || "").trim();
@@ -1908,6 +1917,7 @@
                   ${archTag}
                   ${ownerTag}
                   ${privTag}
+                  ${crackedTag}
                 </div>
                 <div class="muted" style="font-size:12px;margin-top:3px;text-transform:capitalize;">
                   ${esc(w.hardcore ? "Hardcore" : w.gamemode)} &middot; ${esc(w.difficulty)}${esc(terrainTag)} &middot; ${w.render_distance || 12}ch${extraMetaHtml}
@@ -2385,6 +2395,7 @@
           motd: draft.motd,
           description: draft.description,
           allowlistText: draft.allowlistText,
+          cracked: draft.cracked,
         };
         Object.assign(draft, VANILLA_DEFAULTS, keep);
       } else {
@@ -2876,7 +2887,7 @@
         ["Edition", edMeta.label],
         ["Version", verSummary],
         ["Mode", `${draft.hardcore ? "Hardcore" : capWords(draft.gamemode)} · ${capWords(draft.difficulty)}`],
-        ["Privacy", `${draft.privacy === "public" ? "Public" : "Private"}${draft.accessMode === "allowlist" ? " · Allowlist" : ""}`]
+        ["Privacy", `${draft.privacy === "public" ? "Public" : "Private"}${draft.accessMode === "allowlist" ? " · Allowlist" : ""}${draft.cracked ? " · Cracked" : ""}`]
       ].map(([k, v]) => `<div><div class="muted" style="font-size:11px;">${k}</div><div style="font-weight:700;margin-top:2px;">${esc(v)}</div></div>`).join("");
 
       const tabsEl = document.getElementById("configCatTabs");
@@ -3107,6 +3118,21 @@
             <label for="allowlistInput" class="field-lbl">Allowlisted Usernames <span class="subtle">(comma-separated)</span></label>
             <input id="allowlistInput" type="text" class="wt-inset mc-input mono" style="width:100%;" placeholder="Steve, Alex" value="${esc(draft.allowlistText || "")}" oninput="draft.allowlistText=this.value;renderSummary();" />
           </div>` : ""}
+          ${switchRow("cracked", "Cracked (Non-Premium)", "Allow offline / non-Mojang accounts")}
+          ${(() => {
+            const editLiveChanged = isEdit && (getEditingWorld()?.status === "live") && (Boolean(draft.cracked) !== Boolean(app.editingOrigCracked));
+            if (draft.cracked) {
+              return `<div id="crackedWarnBanner" class="ver-note-banner geyser-cap-banner" style="margin:0 0 10px;">
+                Auth disabled &mdash; usernames aren't verified. Enable <strong>Allowlist Only</strong> above for private worlds.${editLiveChanged ? " <strong>Restart world to apply.</strong>" : ""}
+              </div>`;
+            }
+            if (editLiveChanged) {
+              return `<div id="crackedWarnBanner" class="ver-note-banner" style="margin:0 0 10px;">
+                Mojang auth re-enabled &mdash; <strong>Restart world to apply.</strong>
+              </div>`;
+            }
+            return "";
+          })()}
 
           <div class="adv-toggle-wrap">
             <button type="button" id="advancedToggleBtn" class="adv-toggle-btn" aria-expanded="${advOpen}" aria-controls="advancedOptionsBody" data-action="toggle-advanced">
@@ -3469,6 +3495,8 @@
         max_players: Number(draft.maxPlayers) || 20,
         access_mode: draft.accessMode === "allowlist" ? "allowlist" : "open",
         allowlist,
+        online_mode: !draft.cracked,
+        cracked: !!draft.cracked,
         pvp: !!draft.pvp,
         keep_inventory: !!draft.keepInventory,
         do_immediate_respawn: !!draft.doImmediateRespawn,
@@ -3526,9 +3554,9 @@
       }
       const rrb = document.getElementById("rerollSlugBtn");
       if (rrb) rrb.classList.toggle("hidden", isBedrock && !bHostMode);
-      const accessLbl = p.access_mode === "allowlist"
+      const accessLbl = (p.access_mode === "allowlist"
         ? (p.allowlist.length ? `Allowlist (${p.allowlist.length})` : "Allowlist")
-        : "Open";
+        : "Open") + (p.cracked ? " · Cracked" : "");
       const rows = [
         ["Edition", edMeta.label],
         ["Version", isBedrock ? formatBedrockVerLabel(p.mc_version) : `MC ${p.mc_version}`],
@@ -3548,6 +3576,7 @@
       } else if (p.geyser_enabled) {
         mods.push("Geyser Cross-Play");
       }
+      if (p.cracked) mods.push("Cracked");
       if (p.hardcore) mods.push("Hardcore");
       if (p.level_type && p.level_type !== "normal") mods.push(capWords(p.level_type));
       if (p.seed) mods.push(`Seed ${p.seed}`);
@@ -3587,7 +3616,7 @@
         app.editingWorldId = "";
         await loadWorlds();
         showToast(data.applied_live
-          ? (data.restart_recommended ? "Saved & applied live! (Sleep/Wake for Cross-Play, Nether, or Hardcore changes.)" : "Saved & applied live to running world!")
+          ? (data.restart_recommended ? "Saved & applied live! (Sleep/Wake for Cross-Play, Cracked, Nether, or Hardcore changes.)" : "Saved & applied live to running world!")
           : "World settings saved!");
         goPage("hub");
       } catch (e) {
@@ -3806,6 +3835,8 @@
         if (stB) { stB.textContent = "No World"; stB.className = "badge"; }
         const prB = document.getElementById("launchPrivacyBadge");
         if (prB) { prB.textContent = "—"; prB.className = "badge"; }
+        const crB = document.getElementById("launchCrackedBadge");
+        if (crB) crB.classList.add("hidden");
         document.getElementById("launchMetaLine").textContent = "Create a world in New World to view connection & invite details.";
         const dlEmpty = document.getElementById("launchDescLine");
         if (dlEmpty) { dlEmpty.textContent = ""; dlEmpty.classList.add("hidden"); }
@@ -3867,6 +3898,8 @@
       const prB = document.getElementById("launchPrivacyBadge");
       prB.textContent = w.is_private ? "Private" : "Public";
       prB.className = "badge " + (w.is_private ? "st-warn" : "st-live");
+      const crB = document.getElementById("launchCrackedBadge");
+      if (crB) crB.classList.toggle("hidden", !(w.cracked === true || w.online_mode === false));
 
       if (wakeBtn) {
         const canWake = w.status !== "live" && w.status !== "starting";
