@@ -928,9 +928,11 @@
         </a>
 
         <nav class="nav-tabs" aria-label="Main navigation">
-          <a class="nav-tab active hidden" href="/companion" aria-current="page" hidden>Field Book</a>
+          <a class="nav-tab" href="/home">Home</a>
           <a class="nav-tab" href="/">Worlds</a>
-          <a class="nav-tab" href="/stats">Stats</a>
+          <a class="nav-tab active" href="/companion" aria-current="page">Field Book</a>
+          <a class="nav-tab" href="/about">About</a>
+          <a class="nav-tab" href="/contact">Contact</a>
           <a class="nav-tab hidden" href="/admin" hidden>Admin</a>
         </nav>
       </div>
@@ -939,7 +941,7 @@
         <span id="pairBadge" class="pill st-info">Ready to sketch</span>
         <span id="wakeLockBadge" class="pill st-live" style="display:none;" title="Keeping mobile screen awake while visible">Screen Awake</span>
         <button id="btnPhoneModal" type="button" class="btn-sm" onclick="togglePhoneSheet()">Phone QR</button>
-        <button type="button" class="mc-btn-secondary btn-sm" onclick="MauveUI.openOnboarding()" title="How Mauve works (4-step walkthrough)">Guide</button>
+        <button type="button" class="mc-btn-secondary btn-sm" onclick="MauveUI.openOnboarding()" title="Interactive 4-step walkthrough">Tour</button>
         <button type="button" id="themeToggleBtn" class="mc-btn-secondary btn-sm" onclick="toggleColorTheme()">Day Paper</button>
       </div>
     </div>
@@ -1217,14 +1219,15 @@
   </aside>
 
   <footer class="site-footer">
+    Mauve &middot;
+    <a href="/home">Home</a> &middot;
     <a href="/">Worlds</a> &middot;
     <a href="/companion">Field Book</a> &middot;
-    <a href="/guide">Guide</a> &middot;
     <a href="/about">About</a> &middot;
+    <a href="/contact">Contact</a> &middot;
     <a href="/privacy">Privacy</a> &middot;
     <a href="/terms">Terms</a> &middot;
-    <a href="/stats">Stats</a> &middot;
-    Unofficial Minecraft tool.
+    Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
   </footer>
     </div>
     </div>
@@ -1257,12 +1260,7 @@
       if (vrSlider && vrSum) {
         vrSlider.addEventListener("input", () => { vrSum.textContent = `${vrSlider.value}ch`; });
       }
-      const obParams = new URLSearchParams(window.location.search || "");
-      const hasDirectAutoPair = Boolean(
-        obParams.get("token") || obParams.get("code") || obParams.get("pair_code")
-        || obParams.get("worker_token") || obParams.get("world")
-      );
-      MauveUI.initOnboarding({ autoShow: !hasDirectAutoPair });
+      MauveUI.initOnboarding({ autoShow: false });
     })();
 
     let mauveAdMounted = false;

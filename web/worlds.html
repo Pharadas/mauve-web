@@ -591,10 +591,11 @@
         </span>
         <span id="capacityBadge" class="badge muted" title="Worlds saved in this browser">0 / 12 worlds</span>
         <button type="button" id="portalAccountBtn" class="mc-btn-secondary btn-sm" onclick="openPortalAuthModal()" title="Sign in or create a username &amp; password account">Sign In</button>
-        <a class="mc-btn-secondary btn-sm hidden" href="/companion" hidden>Field Book</a>
-        <a class="mc-btn-secondary btn-sm" href="/stats">Stats</a>
+        <a class="mc-btn-secondary btn-sm" href="/home">Home</a>
+        <a class="mc-btn-secondary btn-sm" href="/companion">Field Book</a>
+        <a class="mc-btn-secondary btn-sm" href="/about">About</a>
         <a class="mc-btn-secondary btn-sm hidden" href="/admin" hidden>Admin</a>
-        <button type="button" class="mc-btn-secondary btn-sm" onclick="MauveUI.openOnboarding({ host: app.wildcardDomain || app.publicHost, maxWorlds: app.maxWorldsPerUser })" title="How Mauve works (4-step walkthrough)">Guide</button>
+        <button type="button" class="mc-btn-secondary btn-sm" onclick="MauveUI.openOnboarding({ host: app.wildcardDomain || app.publicHost, maxWorlds: app.maxWorldsPerUser })" title="Interactive 4-step walkthrough">Tour</button>
         <button type="button" id="themeToggleBtn" class="mc-btn-secondary btn-sm" onclick="toggleColorTheme()">Day Paper</button>
       </div>
     </div>
@@ -869,7 +870,7 @@
                     <span id="launchVersionBadge" class="badge mono">MC 26.3</span>
                     <span id="launchStatusBadge" class="badge st-info">Sleeping</span>
                     <span id="launchPrivacyBadge" class="badge st-warn">Private</span>
-                    <span id="launchCrackedBadge" class="badge st-warn hidden" title="Offline / non-premium accounts allowed">Cracked</span>
+                    <span id="launchOfflineBadge" class="badge st-warn hidden" title="Offline authentication mode (online-mode=false)">Offline Mode</span>
                   </div>
                   <div id="launchMetaLine" class="muted" style="font-size:12px;margin-top:2px;">—</div>
                   <div id="launchDescLine" class="world-desc-line hidden" style="margin-top:6px;"></div>
@@ -954,28 +955,16 @@
         <div id="mauveAdFrame" class="ad-clipping-frame"></div>
       </aside>
 
-      <section class="wt-panel" style="margin-top:20px;padding:12px 16px;" aria-labelledby="mauveOverviewTitle">
-        <div class="row-between" style="gap:12px;flex-wrap:wrap;">
-          <div style="font-size:12.5px;color:var(--muted);">
-            <strong id="mauveOverviewTitle" style="color:var(--fg);">Free Minecraft Hosting</strong> &middot;
-            Java 1.18.2–26.4+ &middot; Native Bedrock (MCPB) &middot; Cross-Play (&le;26.3) &middot; Daily backups
-          </div>
-          <div class="row-gap">
-            <a class="mc-btn-secondary btn-sm" href="/guide" style="text-decoration:none;">Guide</a>
-            <a class="mc-btn-secondary btn-sm" href="/about" style="text-decoration:none;">About</a>
-          </div>
-        </div>
-      </section>
-
       <footer class="site-footer">
+        Mauve &middot;
+        <a href="/home">Home</a> &middot;
         <a href="/">Worlds</a> &middot;
         <a href="/companion">Field Book</a> &middot;
-        <a href="/guide">Guide</a> &middot;
         <a href="/about">About</a> &middot;
+        <a href="/contact">Contact</a> &middot;
         <a href="/privacy">Privacy</a> &middot;
         <a href="/terms">Terms</a> &middot;
-        <a href="/stats">Stats</a> &middot;
-        Unofficial Minecraft tool.
+        Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
       </footer>
     </div>
   </main>
@@ -1221,7 +1210,7 @@
       maxPlayers: 20,
       accessMode: "open",
       allowlistText: "",
-      cracked: false,
+      offlineMode: false,
       pvp: true,
       keepInventory: false,
       doImmediateRespawn: false,
@@ -1289,7 +1278,7 @@
       allowVersionDownload: true,
       launchWorldId: "",
       editingWorldId: "",
-      editingOrigCracked: false,
+      editingOrigOfflineMode: false,
       publicHost: window.location.hostname || "127.0.0.1",
       maxWorldsPerUser: 12,
       maxTotalWorlds: 500,
@@ -1866,7 +1855,7 @@
 
     function openCreateWithPrivacy(priv) {
       app.editingWorldId = "";
-      app.editingOrigCracked = false;
+      app.editingOrigOfflineMode = false;
       app.pendingModFiles = [];
       app.worldMods = [];
       app.worldModsWorldId = "";
@@ -1908,7 +1897,7 @@
       }
       if (p !== "create") {
         app.editingWorldId = "";
-        app.editingOrigCracked = false;
+        app.editingOrigOfflineMode = false;
         app.editionSwitchHint = "";
         app.showAdvanced = false;
         if (app.configCat === "console") app.configCat = "core";
@@ -1975,7 +1964,7 @@
           maxPlayers: Number(c.max_players) || 20,
           accessMode: c.access_mode || "open",
           allowlistText: Array.isArray(c.allowlist) ? c.allowlist.join(", ") : "",
-          cracked: c.cracked === true || c.online_mode === false,
+          offlineMode: c.online_mode === false,
           pvp: c.pvp !== false,
           keepInventory: !!c.keep_inventory,
           doImmediateRespawn: !!r.doImmediateRespawn,
@@ -2004,7 +1993,7 @@
           reducedDebugInfo: !!r.reducedDebugInfo
         });
         app.editingWorldId = id;
-        app.editingOrigCracked = c.cracked === true || c.online_mode === false;
+        app.editingOrigOfflineMode = c.online_mode === false;
         app.editionSwitchHint = "";
         app.configCat = initialCat === "console" ? "console" : "core";
         app.showAdvanced = Boolean(scrollToId);
@@ -2123,8 +2112,8 @@
       const privTag = inPublic
         ? ""
         : (w.is_private ? `<span class="badge st-warn">Private</span>` : `<span class="badge st-info">Public</span>`);
-      const isCracked = w.cracked === true || w.online_mode === false;
-      const crackedTag = isCracked ? `<span class="badge st-warn" title="Offline / non-premium accounts allowed">Cracked</span>` : "";
+      const isOfflineMode = w.online_mode === false;
+      const offlineTag = isOfflineMode ? `<span class="badge st-warn" title="Offline authentication mode (online-mode=false)">Offline Mode</span>` : "";
       const moodDoodle = MauveUI.doodleSvg(w.status === "live" ? "torch" : "moon", "doodle-sm");
       const descText = (w.description || "").trim();
       const motdText = (w.motd || "").trim();
@@ -2651,7 +2640,7 @@
           motd: draft.motd,
           description: draft.description,
           allowlistText: draft.allowlistText,
-          cracked: draft.cracked,
+          offlineMode: draft.offlineMode,
         };
         Object.assign(draft, VANILLA_DEFAULTS, keep);
       } else {
@@ -3223,7 +3212,7 @@
         ["Edition", edMeta.label],
         ["Version", verSummary],
         ["Mode", `${draft.hardcore ? "Hardcore" : capWords(draft.gamemode)} · ${capWords(draft.difficulty)}`],
-        ["Privacy", `${draft.privacy === "public" ? "Public" : "Private"}${draft.accessMode === "allowlist" ? " · Allowlist" : ""}${draft.cracked ? " · Cracked" : ""}`]
+        ["Privacy", `${draft.privacy === "public" ? "Public" : "Private"}${draft.accessMode === "allowlist" ? " · Allowlist" : ""}${draft.offlineMode ? " · Offline Mode" : ""}`]
       ].map(([k, v]) => `<div><div class="muted" style="font-size:11px;">${k}</div><div style="font-weight:700;margin-top:2px;">${esc(v)}</div></div>`).join("");
 
       const tabsEl = document.getElementById("configCatTabs");
@@ -3454,17 +3443,17 @@
             <label for="allowlistInput" class="field-lbl">Allowlisted Usernames <span class="subtle">(comma-separated)</span></label>
             <input id="allowlistInput" type="text" class="wt-inset mc-input mono" style="width:100%;" placeholder="Steve, Alex" value="${esc(draft.allowlistText || "")}" oninput="draft.allowlistText=this.value;renderSummary();" />
           </div>` : ""}
-          ${switchRow("cracked", "Cracked (Non-Premium)", "Allow offline / non-Mojang accounts")}
+          ${switchRow("offlineMode", "Offline Mode (online-mode=false)", "Disable Mojang session auth (for LAN, local testing, or custom auth)")}
           ${(() => {
-            const editLiveChanged = isEdit && (getEditingWorld()?.status === "live") && (Boolean(draft.cracked) !== Boolean(app.editingOrigCracked));
-            if (draft.cracked) {
-              return `<div id="crackedWarnBanner" class="ver-note-banner geyser-cap-banner" style="margin:0 0 10px;">
-                Auth disabled &mdash; usernames aren't verified. Enable <strong>Allowlist Only</strong> above for private worlds.${editLiveChanged ? " <strong>Restart world to apply.</strong>" : ""}
+            const editLiveChanged = isEdit && (getEditingWorld()?.status === "live") && (Boolean(draft.offlineMode) !== Boolean(app.editingOrigOfflineMode));
+            if (draft.offlineMode) {
+              return `<div id="offlineModeWarnBanner" class="ver-note-banner geyser-cap-banner" style="margin:0 0 10px;">
+                Session auth disabled (<code>online-mode=false</code>) &mdash; usernames aren't verified. Enable <strong>Allowlist Only</strong> above for private worlds.${editLiveChanged ? " <strong>Restart world to apply.</strong>" : ""}
               </div>`;
             }
             if (editLiveChanged) {
-              return `<div id="crackedWarnBanner" class="ver-note-banner" style="margin:0 0 10px;">
-                Mojang auth re-enabled &mdash; <strong>Restart world to apply.</strong>
+              return `<div id="offlineModeWarnBanner" class="ver-note-banner" style="margin:0 0 10px;">
+                Mojang session auth re-enabled (<code>online-mode=true</code>) &mdash; <strong>Restart world to apply.</strong>
               </div>`;
             }
             return "";
@@ -3842,8 +3831,7 @@
         max_players: Number(draft.maxPlayers) || 20,
         access_mode: draft.accessMode === "allowlist" ? "allowlist" : "open",
         allowlist,
-        online_mode: !draft.cracked,
-        cracked: !!draft.cracked,
+        online_mode: !draft.offlineMode,
         pvp: !!draft.pvp,
         keep_inventory: !!draft.keepInventory,
         do_immediate_respawn: !!draft.doImmediateRespawn,
@@ -3903,7 +3891,7 @@
       if (rrb) rrb.classList.toggle("hidden", isBedrock && !bHostMode);
       const accessLbl = (p.access_mode === "allowlist"
         ? (p.allowlist.length ? `Allowlist (${p.allowlist.length})` : "Allowlist")
-        : "Open") + (p.cracked ? " · Cracked" : "");
+        : "Open") + (!p.online_mode ? " · Offline Mode" : "");
       const rows = [
         ["Edition", edMeta.label],
         ["Version", isBedrock ? formatBedrockVerLabel(p.mc_version) : `MC ${p.mc_version}`],
@@ -3923,7 +3911,7 @@
       } else if (p.geyser_enabled) {
         mods.push("Geyser Cross-Play");
       }
-      if (p.cracked) mods.push("Cracked");
+      if (!p.online_mode) mods.push("Offline Mode");
       if (p.hardcore) mods.push("Hardcore");
       if (p.level_type && p.level_type !== "normal") mods.push(capWords(p.level_type));
       if (p.seed) mods.push(`Seed ${p.seed}`);
@@ -3963,7 +3951,7 @@
         app.editingWorldId = "";
         await loadWorlds();
         showToast(data.applied_live
-          ? (data.restart_recommended ? "Saved & applied live! (Sleep/Wake for Cross-Play, Cracked, Nether, or Hardcore changes.)" : "Saved & applied live to running world!")
+          ? (data.restart_recommended ? "Saved & applied live! (Sleep/Wake for Cross-Play, Offline Mode, Nether, or Hardcore changes.)" : "Saved & applied live to running world!")
           : "World settings saved!");
         goPage("hub");
       } catch (e) {
@@ -4184,8 +4172,8 @@
         if (stB) { stB.textContent = "No World"; stB.className = "badge"; }
         const prB = document.getElementById("launchPrivacyBadge");
         if (prB) { prB.textContent = "—"; prB.className = "badge"; }
-        const crB = document.getElementById("launchCrackedBadge");
-        if (crB) crB.classList.add("hidden");
+        const offB = document.getElementById("launchOfflineBadge");
+        if (offB) offB.classList.add("hidden");
         document.getElementById("launchMetaLine").textContent = "Create a world in New World to view connection & invite details.";
         const dlEmpty = document.getElementById("launchDescLine");
         if (dlEmpty) { dlEmpty.textContent = ""; dlEmpty.classList.add("hidden"); }
@@ -4247,8 +4235,8 @@
       const prB = document.getElementById("launchPrivacyBadge");
       prB.textContent = w.is_private ? "Private" : "Public";
       prB.className = "badge " + (w.is_private ? "st-warn" : "st-live");
-      const crB = document.getElementById("launchCrackedBadge");
-      if (crB) crB.classList.toggle("hidden", !(w.cracked === true || w.online_mode === false));
+      const offB = document.getElementById("launchOfflineBadge");
+      if (offB) offB.classList.toggle("hidden", w.online_mode !== false);
 
       const wakeHint = document.getElementById("launchWakeHint");
       const wakeOnJoinOnly = w.wake_on_join_only !== undefined ? Boolean(w.wake_on_join_only) : Boolean(app.wakeOnJoinOnly);
@@ -5350,7 +5338,7 @@
       } else {
         goPage("hub");
       }
-      MauveUI.initOnboarding({ host: app.publicHost, maxWorlds: app.maxWorldsPerUser });
+      MauveUI.initOnboarding({ autoShow: false, host: app.publicHost, maxWorlds: app.maxWorldsPerUser });
       loadVersions();
       setInterval(() => {
         if (document.hidden) return;

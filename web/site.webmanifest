@@ -1,7 +1,7 @@
 {
   "name": "Mauve — Free Vanilla Minecraft Worlds & Field Book",
   "short_name": "Mauve",
-  "description": "Create and host free vanilla Minecraft Java servers (1.18.2–26.4) with browser-powered chunk generation, live Field Book minimap, cave slicer, and daily backups.",
+  "description": "Create and host free vanilla Minecraft Java (1.18.2–26.4+), Native Bedrock (MCPB), and Cross-Play servers with browser-powered chunk generation, live Field Book minimap, cave slicer, and daily backups.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#141118",

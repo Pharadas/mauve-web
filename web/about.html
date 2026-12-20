@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>About Mauve — Free Java, Native Bedrock &amp; Cross-Play Minecraft Hosting</title>
-  <meta name="description" content="Free, zero-queue Minecraft hosting across Java (1.18–26.4+), Native Bedrock with direct MCPB Virtual LevelDB offload, and Java + Bedrock cross-play (1.18–26.3)." />
+  <title>About Mauve — How Zero-Queue Browser-Offloaded Minecraft Hosting Works</title>
+  <meta name="description" content="Learn how Mauve delivers free, zero-queue Minecraft hosting for Java (1.18–26.4+), Native Bedrock (MCPB), and Cross-Play using sandboxed Rust WebAssembly terrain offloading." />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#141118" />
   <link rel="canonical" href="https://mauve.world/about" />
@@ -14,7 +14,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Mauve" />
   <meta property="og:title" content="About Mauve — Free Java, Native Bedrock &amp; Cross-Play Hosting" />
-  <meta property="og:description" content="Zero-queue free Minecraft hosting for Java, Native Bedrock (MCPB offload), and Geyser cross-play (up to 26.3)." />
+  <meta property="og:description" content="Independent Minecraft hosting powered by sandboxed Rust WebAssembly chunk offloading, zero queues, and full world portability." />
   <meta property="og:url" content="https://mauve.world/about" />
   <meta property="og:image" content="https://mauve.world/og-card.png" />
   <meta property="og:image:width" content="1200" />
@@ -23,24 +23,26 @@
   <meta name="twitter:title" content="About Mauve — Free Minecraft Hosting" />
   <meta name="twitter:description" content="Instant Java, Native Bedrock, and cross-play Minecraft worlds with zero queues or monthly bills." />
   <meta name="twitter:image" content="https://mauve.world/og-card.png" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "AboutPage",
+    "name": "About Mauve",
+    "url": "https://mauve.world/about",
+    "description": "How Mauve provides free, instant-start Minecraft hosting across Java, Native Bedrock, and Cross-Play using browser WebAssembly terrain offloading.",
+    "mainEntity": {
+      "@type": "Organization",
+      "name": "Mauve",
+      "url": "https://mauve.world/",
+      "logo": "https://mauve.world/mauve-logo.png",
+      "email": "support@mauve.world"
+    }
+  }
+  </script>
   <link rel="stylesheet" href="/mauve.css" />
   <script src="/mauve-common.js"></script>
   <style>
-    .topbar-inner, .stage-inner { max-width: 860px; }
-    .doc-card { padding: 26px 30px; line-height: 1.65; }
-    @media (max-width: 640px) { .doc-card { padding: 18px 16px; } }
-    .doc-card h1 { font-size: 25px; margin: 0 0 6px; }
-    .doc-card h2 { font-size: 16.5px; margin: 22px 0 8px; padding-top: 12px; border-top: 1px dashed var(--border); }
-    .doc-card p, .doc-card li { font-size: 13.5px; color: var(--muted); }
-    .doc-card ul { margin: 6px 0 12px 20px; }
-    .doc-card li { margin-bottom: 5px; }
-    .doc-card a { color: var(--accent-fg); }
-    .doc-meta { font-family: var(--mono); font-size: 12px; color: var(--subtle); margin-bottom: 14px; }
-    .pillar-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 14px 0 16px; }
-    @media (max-width: 760px) { .pillar-grid { grid-template-columns: 1fr; } }
-    .pillar { background: var(--content); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
-    .pillar h3 { margin: 0 0 4px; font-size: 14px; color: var(--fg); }
-    .pillar p { margin: 0; font-size: 12.5px; }
+    .topbar-inner, .stage-inner { max-width: 900px; }
     .contact-box { background: var(--content); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   </style>
 </head>
@@ -57,70 +59,119 @@
         </a>
       </div>
       <nav class="topbar-right" aria-label="Primary navigation">
+        <a class="nav-tab" href="/home">Home</a>
         <a class="nav-tab" href="/">Worlds</a>
-        <a class="nav-tab" href="/guide">Guide</a>
+        <a class="nav-tab" href="/companion">Field Book</a>
         <a class="nav-tab active" href="/about">About</a>
-        <a class="nav-tab" href="/privacy">Privacy</a>
-        <button id="btnThemeToggle" type="button" class="theme-toggle-btn" onclick="MauveUI.toggleColorTheme()" title="Toggle theme">Theme</button>
+        <a class="nav-tab" href="/contact">Contact</a>
+        <button id="themeToggleBtn" type="button" class="theme-toggle-btn" onclick="MauveUI.toggleColorTheme()" title="Toggle light / dark theme">Day Paper</button>
       </nav>
     </div>
   </header>
 
   <main class="stage">
     <div class="stage-inner">
-      <article class="card sketch-card doc-card">
+      <article class="card sketch-card editorial-card">
+        <span class="editorial-kicker">Independent Engineering Project</span>
         <h1>About Mauve</h1>
-        <div class="doc-meta">Independent Minecraft Hosting &middot; mauve.world</div>
+        <div class="editorial-meta">
+          <span>Independent Minecraft Hosting &amp; Companion Tool</span>
+          <span>&middot;</span>
+          <span>mauve.world</span>
+          <span>&middot;</span>
+          <span>Updated December 2026</span>
+        </div>
 
         <p>
-          Mauve offloads 1:1 vanilla terrain generation to a sandboxed Rust WebAssembly worker in your browser—keeping
-          servers ultra-lean so worlds boot in seconds with zero queues, no signup, and full <code>.zip</code> exports.
+          <strong>Mauve</strong> was built to solve a simple frustration every Minecraft friend group hits: spinning up
+          a private survival world should not require paying a monthly subscription, waiting in a 20-minute startup
+          queue, or installing custom launcher mods just to play vanilla Minecraft together.
+        </p>
+        <p>
+          Instead of cramming dozens of heavy world-generation threads onto an overloaded central CPU, Mauve takes a
+          different architectural approach: your browser computes <strong>1:1 deterministic vanilla terrain</strong>
+          inside a sandboxed Rust WebAssembly worker while the game server stays fast, lean, and strictly authoritative
+          over gameplay, inventories, combat, redstone, and world saves.
         </p>
 
-        <div class="pillar-grid">
-          <div class="pillar">
-            <h3>Java (1.18–26.4+)</h3>
-            <p>Vanilla Paper with browser WASM chunk offload up to 64 chunks. Connect via <code>*.mauve.world</code>.</p>
+        <h2>Why Traditional Free Hosts Have Queues (and How Mauve Avoids Them)</h2>
+        <p>
+          In vanilla Minecraft, generating brand-new chunks when players sprint, boat, or fly with Elytra is by far
+          the heaviest CPU and memory spike a server experiences. Traditional free hosts have to reserve gigabytes of
+          RAM and multiple CPU cores for every running world just to absorb chunk-generation bursts—which forces long
+          queues, aggressive view-distance caps, and frequent shutdown timers.
+        </p>
+        <p>
+          Mauve splits those responsibilities cleanly:
+        </p>
+        <ul>
+          <li><strong>Browser-Assisted Terrain Offload:</strong> When you open the <a href="/companion">Field Book</a> on a second monitor or phone, a sandboxed Rust WebAssembly engine generates authentic vanilla terrain chunks (<code>MCPZ</code> for Java, direct <code>MCPB</code> Virtual LevelDB for Native Bedrock) using your world's exact seed and version.</li>
+          <li><strong>Authoritative Server Verification:</strong> The server never blindly trusts a browser. Every uploaded chunk passes strict schema validation, canonical SHA-256 verification, and anti-poisoning bounds checks before entering the world.</li>
+          <li><strong>Dirty-Only Disk Persistence &amp; 0 MB Sleep:</strong> Unmodified procedural chunks do not bloat disk storage, and worlds with zero players save cleanly and sleep at 0 MB RAM—then wake automatically in seconds the moment a friend joins in Minecraft.</li>
+        </ul>
+
+        <h2>Three Native Editions, One Platform</h2>
+        <div class="editorial-grid-3">
+          <div class="editorial-box">
+            <h3>Java Edition (1.18–26.4+)</h3>
+            <p>Runs vanilla Paper with browser WASM chunk offloading up to a 64-chunk outer horizon and fixed 6-chunk simulation distance. Zero client mods required; join directly at <code>*.mauve.world</code> on port <code>25565</code>.</p>
           </div>
-          <div class="pillar">
-            <h3>Native Bedrock</h3>
-            <p>Direct Mojang BDS + <code>MCPB</code> Virtual LevelDB offload (fallen logs, snow-logged flora, Elytra frames, <code>.mcpack</code>/<code>.mcaddon</code>) on port <code>19132</code>—zero Geyser.</p>
+          <div class="editorial-box">
+            <h3>Native Bedrock (Mojang BDS)</h3>
+            <p>Runs official Mojang Bedrock Dedicated Server with direct <code>MCPB</code> Virtual LevelDB offloading—preserving Bedrock-native fallen logs, snow-logged flora, Elytra frames, and <code>.mcpack</code>/<code>.mcaddon</code> add-ons on default port <code>19132</code> with zero Geyser translation.</p>
           </div>
-          <div class="pillar">
-            <h3>Both (Cross-Play)</h3>
-            <p>Paper + per-version Geyser &amp; Floodgate (<code>1.18–26.3</code>). Java (<code>:25565</code>) and Bedrock (<code>:19132</code>) share one <code>*.mauve.world</code> address.</p>
+          <div class="editorial-box">
+            <h3>Both (Java + Bedrock Cross-Play)</h3>
+            <p>Combines Paper with automatically matched Geyser and Floodgate across <code>1.18–26.3</code> (with automatic ViaVersion where needed) so desktop, mobile, and console players share one <code>*.mauve.world</code> address.</p>
           </div>
         </div>
 
-        <h2>Free, Portable &amp; Verified</h2>
+        <h2>How Mauve Stays Free &amp; Transparent</h2>
+        <p>
+          Mauve is independently engineered and operated. There are no pay-to-win server perks, no locked world
+          downloads, no mandatory credit cards, and no email spam walls. To cover bare-metal server bandwidth,
+          storage, and backup infrastructure while keeping world creation free for everyone:
+        </p>
         <ul>
-          <li><strong>Zero lock-in:</strong> No account or credit card; idle worlds sleep at 0 MB RAM and wake on join.</li>
-          <li><strong>Chunk integrity:</strong> Every browser chunk (<code>MCPZ</code> &amp; <code>MCPB</code>) passes SHA-256 and anti-poisoning checks while the server stays authoritative.</li>
-          <li><strong>Yours to keep:</strong> Automatic daily backups and standard <code>.zip</code> downloads anytime. See <a href="/privacy">Privacy</a> &amp; <a href="/terms">Terms</a>.</li>
+          <li><strong>Non-Intrusive Advertising:</strong> Public pages and the Field Book companion may display clearly labeled, policy-compliant banner advertisements (such as Google AdSense). Ads never block gameplay, never auto-refresh on AdSense units, and never receive player pairing tokens.</li>
+          <li><strong>Full World Portability:</strong> You own the worlds and builds you create. Download a standard Java Anvil or Bedrock LevelDB <code>.zip</code> archive at any time from the Backups modal—zero vendor lock-in.</li>
+          <li><strong>Privacy by Design:</strong> You can create and manage worlds as a guest using a Recovery Key, or optionally create a username-and-password portal account with no email address required. Read our full <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms of Service</a>.</li>
         </ul>
 
-        <h2>Contact &amp; Support</h2>
+        <h2>Who Builds Mauve &amp; Getting in Touch</h2>
+        <p>
+          Mauve is built and maintained by independent developer <strong>David Ramirez (Pharadas)</strong> with a focus
+          on clean-room world-generation engineering, cross-version Minecraft fidelity, and low-footprint Java/Rust
+          systems programming across Paper, Fabric, and Mojang Bedrock servers.
+        </p>
+
         <div class="contact-box">
           <div style="font-size:13px;color:var(--muted);">
-            <strong style="color:var(--fg);">Email:</strong> <a href="mailto:support@mauve.world">support@mauve.world</a> &middot;
-            <a href="/guide">Guide &amp; FAQ</a>
+            <strong style="color:var(--fg);">Questions, bug reports, or feedback?</strong><br />
+            Email <a href="mailto:support@mauve.world">support@mauve.world</a>, visit the <a href="/contact">Contact page</a>, or check the <a href="/home#faq">Overview &amp; FAQ</a>.
           </div>
-          <button type="button" class="mc-btn btn-sm" onclick="MauveUI.openFeedback()">Send Feedback</button>
+          <div class="row-gap">
+            <a class="mc-btn-secondary btn-sm" href="/contact" style="text-decoration:none;">Contact Page</a>
+            <button type="button" class="mc-btn btn-sm" onclick="MauveUI.openFeedback()">Send Feedback</button>
+          </div>
         </div>
 
         <p style="font-size:12px;margin-top:16px;color:var(--subtle);">
-          Independent project—not an official Minecraft product, nor approved by or associated with Mojang or Microsoft.
+          Mauve is an independent community project—not an official Minecraft product, and not approved by or
+          associated with Mojang Studios or Microsoft Corporation.
         </p>
       </article>
 
       <footer class="site-footer">
+        Mauve &middot;
+        <a href="/home">Home</a> &middot;
         <a href="/">Worlds</a> &middot;
         <a href="/companion">Field Book</a> &middot;
-        <a href="/guide">Guide</a> &middot;
         <a href="/about">About</a> &middot;
+        <a href="/contact">Contact</a> &middot;
         <a href="/privacy">Privacy</a> &middot;
         <a href="/terms">Terms</a> &middot;
-        <a href="/stats">Stats</a>
+        Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
       </footer>
     </div>
   </main>

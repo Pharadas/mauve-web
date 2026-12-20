@@ -1334,7 +1334,7 @@
       + `</div>`
       + `<p class="ob-step">Step 2 of 4</p>`
       + `<h2 class="ob-title" id="obSlideTitle1">Join from Minecraft</h2>`
-      + `<p class="ob-desc">Copy the address and add it as a server in Minecraft Java. If your world is asleep, it wakes up when you connect.</p>`
+      + `<p class="ob-desc">Copy your <code>*.mauve.world</code> address and join from Minecraft Java (:25565) or Bedrock (:19132). If your world is asleep, it wakes up automatically when you connect.</p>`
       + `</section>`
 
       /* Step 3 */
@@ -1345,7 +1345,7 @@
       + `</div>`
       + `<p class="ob-step">Step 3 of 4</p>`
       + `<h2 class="ob-title" id="obSlideTitle2">Pair your Field Book</h2>`
-      + `<p class="ob-desc">Type <code>/mauve link</code> in game, then enter the code on the Field Book page to open your live map and recipe sketchbook.</p>`
+      + `<p class="ob-desc">Type <code>/mauve link</code> in Java/Cross-Play or copy the on-screen 12-character Pair Code in Native Bedrock to open your live biome map and cave slicer.</p>`
       + `</section>`
 
       /* Step 4 */
