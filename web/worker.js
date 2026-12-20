@@ -199,8 +199,22 @@ function levelTypeToCode(lt) {
 function isBedrockChunkMode(edition, chunkFormat) {
   const cf = String(chunkFormat || "").trim().toLowerCase();
   if (cf === "mcpb" || cf === "bedrock") return true;
+  if (cf === "mcpz" || cf === "java") return false;
   const ed = String(edition || "").trim().toLowerCase();
   return ed === "bedrock";
+}
+
+function isMatchingFormatFrame(buf, isBedrock) {
+  if (!buf) return false;
+  const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  if (u8.byteLength <= 280) return false;
+  const m0 = u8[12], m1 = u8[13], m2 = u8[14], m3 = u8[15];
+  if (m0 !== 0x4d || m1 !== 0x43) return false; // "MC"
+  if (isBedrock) {
+    return (m2 === 0x50 && m3 === 0x42) // MCPB
+      || (m2 === 0x42 && (m3 === 0x4e || m3 === 0x45)); // MCBN / MCBE
+  }
+  return m2 === 0x50 && (m3 === 0x5a || m3 === 0x4e || m3 === 0x45); // MCPZ / MCPN / MCPE
 }
 
 const params = new URL(self.location.href).searchParams;
@@ -1163,6 +1177,8 @@ if (isComputeThread) {
   function handleChunkReady(buf, genUs, meta) {
     const wsOpen = Boolean(ws && ws.readyState === WebSocket.OPEN);
     if (!buf || (!wsOpen && !simChunkUploadUrl)) return;
+    // Strict Java-vs-Bedrock generator isolation: never emit a mismatched MCPB/MCPZ frame!
+    if (!isMatchingFormatFrame(buf, bedrockMode)) return;
     if (wsOpen) {
       ws.send(buf);
     } else {
