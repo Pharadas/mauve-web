@@ -1909,14 +1909,17 @@
           : `Slicing Y ${mapSliceY} (${pendingMapTilesCount})...`;
         el.style.display = "inline-flex";
       } else if (explorerWorldInfo && explorerWorldInfo.sleeping && !playerPos) {
-        el.className = "map-overlay-pill is-action";
+        const wakeOnJoinOnly = explorerWorldInfo.wake_on_join_only !== false;
+        el.className = wakeOnJoinOnly ? "map-overlay-pill" : "map-overlay-pill is-action";
         el.replaceChildren();
         const txt = document.createElement("span");
-        txt.textContent = wakingWorldInFlight
-          ? "Waking world for live mobs..."
-          : "World sleeping · Offline map";
+        txt.textContent = wakeOnJoinOnly
+          ? "World sleeping · Offline map · Join in Minecraft to wake"
+          : (wakingWorldInFlight
+            ? "Waking world for live mobs..."
+            : "World sleeping · Offline map");
         el.appendChild(txt);
-        if (worldId && worldId !== "world") {
+        if (!wakeOnJoinOnly && worldId && worldId !== "world") {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "map-wake-btn";
@@ -1936,6 +1939,10 @@
 
     async function wakeCurrentWorldFromFieldBook() {
       if (wakingWorldInFlight || !worldId || worldId === "world") return;
+      if (explorerWorldInfo && explorerWorldInfo.wake_on_join_only !== false) {
+        addLog("#f59e0b", "WORLD", "This server uses wake-on-join only — join the world in Minecraft to wake it.");
+        return;
+      }
       wakingWorldInFlight = true;
       updateMapOverlayStatus();
       try {
@@ -1944,6 +1951,11 @@
           const meRes = await fetch("/api/auth/me", { credentials: "same-origin", cache: "no-store" });
           const me = await meRes.json().catch(() => null);
           if (me && me.csrf_token) headers["X-Mauve-CSRF"] = me.csrf_token;
+        } catch (_) {}
+        try {
+          const pMeRes = await fetch("/api/portal-auth/me", { credentials: "same-origin", cache: "no-store" });
+          const pMe = await pMeRes.json().catch(() => null);
+          if (pMe && pMe.csrf_token) headers["X-Mauve-Portal-CSRF"] = pMe.csrf_token;
         } catch (_) {}
         const res = await fetch("/api/worlds/wake", {
           method: "POST",

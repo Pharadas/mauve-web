@@ -69,7 +69,8 @@
         <ul>
           <li><strong>Minecraft Gameplay &amp; Pairing:</strong> Your Minecraft username, UUID, and temporary session pairing tokens used to connect your browser Field Book to your active world.</li>
           <li><strong>World Saves &amp; Backups:</strong> Region data, world settings, and automatic/manual backup snapshots for worlds you create or upload.</li>
-          <li><strong>Essential Site Cookies:</strong> Strictly necessary <code>HttpOnly</code> session cookies used to remember worlds you created in <code>/worlds</code> and to authenticate administrators in <code>/admin</code>.</li>
+          <li><strong>Optional Portal Accounts:</strong> Creating an account is optional. If you sign up to keep your worlds across browsers or devices, we store only your chosen username, a salted cryptographic hash of your password, and a salted cryptographic hash of your one-time recovery code. We do not ask for or store an email address.</li>
+          <li><strong>Essential Site Cookies:</strong> Strictly necessary <code>HttpOnly</code> session cookies used to remember guest-created worlds in <code>/worlds</code>, keep optional portal accounts signed in, and authenticate administrators in <code>/admin</code>.</li>
           <li><strong>Local Browser Preferences:</strong> Theme preference (light/dark), chunk distance slider, worker thread count, and onboarding state stored locally in your browser's <code>localStorage</code> / <code>sessionStorage</code>.</li>
           <li><strong>Feedback Submissions:</strong> Optional text messages and screenshots you voluntarily submit through the Feedback widget so we can fix bugs and improve Mauve.</li>
           <li><strong>Server Logs:</strong> Standard HTTP and Minecraft connection metadata (IP address, timestamp, and requested path) used strictly for rate-limiting, abuse prevention, and server stability.</li>
@@ -92,17 +93,20 @@
         <h2>3. Managing Cookies, Your Rights &amp; Data Deletion</h2>
         <p>
           You can clear or block cookies at any time through your browser settings. Blocking essential cookies
-          may prevent world-ownership recognition or administrator login. You may delete any world you own at
-          any time from <em>My Worlds</em>, or request removal of hosted world data, feedback submissions, or
-          server logs by emailing <a href="mailto:support@mauve.world">support@mauve.world</a> or reaching out
+          may prevent guest world-ownership recognition, portal account sign-in, or administrator login. You may
+          delete any world you own at any time from <em>My Worlds</em>, or request removal of your optional
+          account, hosted world data, feedback submissions, or server logs by emailing
+          <a href="mailto:support@mauve.world">support@mauve.world</a> or reaching out
           through our <a href="/about">About &amp; Contact</a> page.
         </p>
 
         <h2>4. Children's Privacy</h2>
         <p>
-          Mauve does not require user accounts, email addresses, or personal profiles to play. If you believe
-          personal information was inadvertently submitted through feedback or a public world listing, contact
-          us at <a href="mailto:support@mauve.world">support@mauve.world</a> and we will remove it promptly.
+          Mauve does not require user accounts, email addresses, or personal profiles to create worlds or play.
+          Optional portal accounts require only a username and password (no email address or personal contact
+          information). If you believe personal information was inadvertently submitted through feedback, a
+          username, or a public world listing, contact us at
+          <a href="mailto:support@mauve.world">support@mauve.world</a> and we will remove it promptly.
         </p>
       </article>
 

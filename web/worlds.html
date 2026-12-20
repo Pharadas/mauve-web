@@ -490,6 +490,50 @@
       text-align: center; padding: 20px 14px; border-radius: 10px;
       border: 1.5px dashed var(--border); color: var(--muted); font-size: 12.5px;
     }
+    .auth-modal-card { max-width: 450px; }
+    .auth-tabs {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
+      padding: 4px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border);
+    }
+    .auth-tab-btn {
+      padding: 7px 8px; border-radius: 7px; border: 0; background: transparent;
+      color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer;
+    }
+    .auth-tab-btn.active {
+      background: var(--card); color: var(--fg); box-shadow: var(--paper-shadow-sm);
+    }
+    .auth-field { display: flex; flex-direction: column; gap: 4px; }
+    .auth-err {
+      padding: 8px 10px; border-radius: 8px; font-size: 12px; font-weight: 500;
+      background: var(--danger-soft, rgba(239,68,68,0.12));
+      border: 1px solid var(--danger-border, rgba(239,68,68,0.35));
+      color: var(--danger, #ef4444);
+    }
+    .auth-recovery-box {
+      padding: 14px; border-radius: 10px; text-align: center;
+      background: var(--surface-2); border: 1.5px dashed var(--accent);
+      display: flex; flex-direction: column; gap: 10px; align-items: center;
+    }
+    .auth-recovery-code {
+      font-family: var(--mono); font-size: 15.5px; font-weight: 700;
+      letter-spacing: 0.06em; color: var(--accent-fg); word-break: break-all;
+      user-select: all;
+    }
+    .auth-warn-note {
+      padding: 9px 11px; border-radius: 8px; font-size: 12px; line-height: 1.45;
+      background: var(--amber-soft); border: 1px solid var(--amber-border); color: var(--amber);
+    }
+    .auth-sync-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      padding: 10px 14px; border-radius: 10px;
+      background: var(--surface-2); border: 1.5px dashed var(--border-strong);
+      font-size: 12.5px; color: var(--muted);
+    }
+    .auth-user-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      border-color: var(--accent) !important; color: var(--accent-fg) !important;
+      font-weight: 600;
+    }
     @media (max-width: 600px) {
       .bk-sched-grid { grid-template-columns: 1fr; }
       .bk-create-row { grid-template-columns: 1fr; }
@@ -538,7 +582,8 @@
           <span id="connDot" class="status-dot offline"></span>
           <span id="connText">Offline</span>
         </span>
-        <span id="capacityBadge" class="badge muted" title="Worlds created in this browser">0 / 12 worlds</span>
+        <span id="capacityBadge" class="badge muted" title="Worlds saved in this browser">0 / 12 worlds</span>
+        <button type="button" id="portalAccountBtn" class="mc-btn-secondary btn-sm" onclick="openPortalAuthModal()" title="Sign in or create a username &amp; password account">Sign In</button>
         <a class="mc-btn-secondary btn-sm hidden" href="/companion" hidden>Field Book</a>
         <a class="mc-btn-secondary btn-sm" href="/stats">Stats</a>
         <a class="mc-btn-secondary btn-sm hidden" href="/admin" hidden>Admin</a>
@@ -582,7 +627,7 @@
                 <canvas id="hubWorkbenchIcon" width="128" height="128" style="width:36px;height:36px;border-radius:8px;border:1.5px solid var(--brand-mark-border);background:var(--brand-mark-bg);box-shadow:var(--paper-shadow-sm);flex-shrink:0;"></canvas>
                 <div>
                   <h1 class="hand-title" style="font-size:18px;font-weight:700;">My Worlds</h1>
-                  <p class="muted" style="font-size:12px;margin-top:2px;">
+                  <p id="hubWorldsSub" class="muted" style="font-size:12px;margin-top:2px;">
                     Up to <strong id="hubQuotaLimit" class="mono">12</strong> worlds &middot; private by default &middot; wakes on join.
                   </p>
                 </div>
@@ -602,6 +647,14 @@
           <div id="myQuotaBanner" class="quota-banner hidden" role="status">
             <span id="myQuotaBannerText">World limit reached (12/12). Delete an unused world to create another.</span>
             <button type="button" class="mc-btn-secondary btn-sm" onclick="goPage('public')">Public Worlds</button>
+          </div>
+
+          <div id="guestSyncBanner" class="auth-sync-banner hidden" role="status">
+            <span id="guestSyncBannerText">Guest mode — worlds are saved in this browser. Sign up with a username &amp; password (no email) to sync across devices.</span>
+            <div class="row-gap">
+              <button type="button" class="mc-btn-secondary btn-sm" onclick="openPortalAuthModal('login')">Sign In</button>
+              <button type="button" class="mc-btn btn-sm" onclick="openPortalAuthModal('register')">Create Account</button>
+            </div>
           </div>
 
           <!-- My Worlds List -->
@@ -784,8 +837,8 @@
                 </div>
                 <div id="createErrBox" class="badge st-danger hidden" style="white-space:normal;padding:8px 10px;"></div>
                 <div id="turnstileWidgetBox" class="hidden" style="display:flex;justify-content:center;margin:4px 0;"></div>
-                <button type="button" id="btnCreateSubmit" class="mc-btn" style="width:100%;padding:9px 14px;" onclick="submitWorkbench()">Create &amp; Start World</button>
-                <div id="submitHint" class="subtle" style="font-size:11.5px;text-align:center;">Saved to this browser &middot; Download a backup anytime.</div>
+                <button type="button" id="btnCreateSubmit" class="mc-btn" style="width:100%;padding:9px 14px;" onclick="submitWorkbench()">Create World</button>
+                <div id="submitHint" class="subtle" style="font-size:11.5px;text-align:center;">Wakes automatically when you join in Minecraft.</div>
               </div>
             </div>
           </div>
@@ -817,7 +870,8 @@
               </div>
               <div class="row-gap">
                 <select id="launchWorldSelect" class="mc-input" style="width:auto;min-width:190px;" onchange="selectLaunchWorld(this.value)"></select>
-                <button type="button" id="launchWakeBtn" class="mc-btn ok" onclick="wakeSelectedLaunchWorld()">Start / Wake</button>
+                <span id="launchWakeHint" class="badge st-info hidden" title="Join this world in Minecraft to wake it automatically">Wakes on join</span>
+                <button type="button" id="launchWakeBtn" class="mc-btn ok hidden" onclick="wakeSelectedLaunchWorld()">Start / Wake</button>
               </div>
             </div>
           </div>
@@ -979,6 +1033,128 @@
     </div>
   </div>
 
+  <!-- Portal User Account Modal (Sign In / Create Account / Recovery Code / Account Settings) -->
+  <div id="portalAuthModal" class="bk-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="bk-modal-card auth-modal-card">
+      <div class="row-between" style="gap:10px;">
+        <div>
+          <h2 id="authModalTitle" class="hand-title" style="font-size:18px;font-weight:700;margin:0;">Account</h2>
+          <div id="authModalSub" class="muted" style="font-size:12px;margin-top:2px;">Username &amp; password &middot; no email required</div>
+        </div>
+        <button type="button" id="authCloseBtn" class="mc-btn-secondary btn-sm" onclick="closePortalAuthModal()">Close</button>
+      </div>
+
+      <div id="authModeTabs" class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab-btn active" data-auth-tab="login" onclick="setPortalAuthTab('login')">Sign In</button>
+        <button type="button" class="auth-tab-btn" data-auth-tab="register" onclick="setPortalAuthTab('register')">Sign Up</button>
+        <button type="button" class="auth-tab-btn" data-auth-tab="reset" onclick="setPortalAuthTab('reset')">Reset</button>
+      </div>
+
+      <div id="authErrBox" class="auth-err hidden" role="alert"></div>
+
+      <!-- View 1: Sign In -->
+      <form id="authViewLogin" class="stack-sm" onsubmit="submitPortalLogin(event)">
+        <div class="auth-field">
+          <label for="authLoginUser" class="field-lbl">Username</label>
+          <input id="authLoginUser" type="text" class="mc-input" maxlength="24" autocomplete="username" placeholder="Your username" required />
+        </div>
+        <div class="auth-field">
+          <label for="authLoginPass" class="field-lbl">Password</label>
+          <input id="authLoginPass" type="password" class="mc-input" maxlength="128" autocomplete="current-password" placeholder="Your password" required />
+        </div>
+        <div id="authLoginGuestHint" class="muted hidden" style="font-size:11.5px;"></div>
+        <button type="submit" id="authLoginSubmitBtn" class="mc-btn" style="width:100%;padding:9px 14px;">Sign In</button>
+        <div style="text-align:center;font-size:12px;">
+          <button type="button" class="mc-btn-secondary btn-sm" onclick="setPortalAuthTab('reset')">Forgot password? Use Recovery Code</button>
+        </div>
+      </form>
+
+      <!-- View 2: Sign Up -->
+      <form id="authViewRegister" class="stack-sm hidden" onsubmit="submitPortalRegister(event)">
+        <div class="auth-field">
+          <label for="authRegUser" class="field-lbl">Username</label>
+          <input id="authRegUser" type="text" class="mc-input" minlength="3" maxlength="24" autocomplete="username" placeholder="3–24 chars (letters, numbers, _ . -)" required />
+        </div>
+        <div class="auth-field">
+          <label for="authRegPass" class="field-lbl">Password</label>
+          <input id="authRegPass" type="password" class="mc-input" minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters" required />
+        </div>
+        <div class="auth-field">
+          <label for="authRegPass2" class="field-lbl">Confirm Password</label>
+          <input id="authRegPass2" type="password" class="mc-input" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Repeat password" required />
+        </div>
+        <div id="authTurnstileWidgetBox" class="hidden" style="display:flex;justify-content:center;margin:2px 0;"></div>
+        <div id="authRegGuestHint" class="muted" style="font-size:11.5px;">
+          No email needed &mdash; we'll give you a one-time recovery code to save. Any worlds in this browser will attach automatically.
+        </div>
+        <button type="submit" id="authRegSubmitBtn" class="mc-btn" style="width:100%;padding:9px 14px;">Create Account</button>
+      </form>
+
+      <!-- View 3: Reset Password with Recovery Code -->
+      <form id="authViewReset" class="stack-sm hidden" onsubmit="submitPortalResetPassword(event)">
+        <div class="auth-field">
+          <label for="authResetUser" class="field-lbl">Username</label>
+          <input id="authResetUser" type="text" class="mc-input" maxlength="24" autocomplete="username" placeholder="Your username" required />
+        </div>
+        <div class="auth-field">
+          <label for="authResetCode" class="field-lbl">Recovery Code</label>
+          <input id="authResetCode" type="text" class="mc-input mono" maxlength="32" autocomplete="off" spellcheck="false" style="text-transform:uppercase;" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" required />
+        </div>
+        <div class="auth-field">
+          <label for="authResetPass" class="field-lbl">New Password</label>
+          <input id="authResetPass" type="password" class="mc-input" minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters" required />
+        </div>
+        <div class="auth-field">
+          <label for="authResetPass2" class="field-lbl">Confirm New Password</label>
+          <input id="authResetPass2" type="password" class="mc-input" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Repeat new password" required />
+        </div>
+        <button type="submit" id="authResetSubmitBtn" class="mc-btn" style="width:100%;padding:9px 14px;">Reset Password &amp; Sign In</button>
+      </form>
+
+      <!-- View 4: One-Time Recovery Code Reveal -->
+      <div id="authViewRecoveryReveal" class="stack-sm hidden">
+        <div id="authRecoveryAttachedMsg" class="badge st-live hidden" style="white-space:normal;padding:7px 10px;"></div>
+        <div class="auth-recovery-box">
+          <div class="subtle" style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;">Your One-Time Recovery Code</div>
+          <code id="authRecoveryCodeValue" class="auth-recovery-code">----</code>
+          <button type="button" class="mc-btn btn-sm" onclick="copyRevealedRecoveryCode()">Copy Recovery Code</button>
+        </div>
+        <div class="auth-warn-note">
+          <strong>Save this code somewhere safe!</strong> Since Mauve doesn't collect emails, this code is the only way to reset your password if you forget it. It won't be shown again.
+        </div>
+        <button type="button" class="mc-btn-secondary" style="width:100%;padding:9px 14px;" onclick="closePortalAuthModal()">I Saved My Code &mdash; Continue</button>
+      </div>
+
+      <!-- View 5: Logged-in Account Settings -->
+      <div id="authViewAccount" class="stack-sm hidden">
+        <div class="wt-inset" style="padding:12px 14px;">
+          <div class="row-between" style="gap:10px;">
+            <div>
+              <strong id="authAcctUsername" style="font-size:14.5px;">@user</strong>
+              <div id="authAcctMeta" class="muted" style="font-size:12px;margin-top:2px;">0 / 12 worlds synced</div>
+            </div>
+            <button type="button" id="authLogoutBtn" class="mc-btn danger btn-sm" onclick="submitPortalLogout()">Sign Out</button>
+          </div>
+        </div>
+
+        <form class="wt-inset stack-sm" style="padding:12px 14px;" onsubmit="submitPortalChangePassword(event)">
+          <strong style="font-size:12.5px;">Change Password</strong>
+          <input id="authCurPass" type="password" class="mc-input" maxlength="128" autocomplete="current-password" placeholder="Current password" required />
+          <input id="authNewPass" type="password" class="mc-input" minlength="8" maxlength="128" autocomplete="new-password" placeholder="New password (8+ chars)" required />
+          <input id="authNewPass2" type="password" class="mc-input" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Confirm new password" required />
+          <button type="submit" id="authChPassBtn" class="mc-btn-secondary btn-sm">Update Password</button>
+        </form>
+
+        <form class="wt-inset stack-sm" style="padding:12px 14px;" onsubmit="submitPortalRegenRecovery(event)">
+          <strong style="font-size:12.5px;">Generate New Recovery Code</strong>
+          <div class="muted" style="font-size:11.5px;">Replaces your previous recovery code immediately.</div>
+          <input id="authRegenPass" type="password" class="mc-input" maxlength="128" autocomplete="current-password" placeholder="Confirm current password" required />
+          <button type="submit" id="authRegenBtn" class="mc-btn-secondary btn-sm">Generate New Code</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <div id="toastEl" class="toast hidden"></div>
 
   <script>
@@ -1048,7 +1224,7 @@
       announceAdvancements: true,
       showDeathMessages: true,
       reducedDebugInfo: false,
-      autoWake: true
+      autoWake: false
     };
 
     const CONFIG_CATEGORIES = [
@@ -1072,7 +1248,7 @@
     ];
 
     const PRIVACY_OPTIONS = [
-      { id: "private", name: "Private", desc: "Unlisted · browser only" },
+      { id: "private", name: "Private", desc: "Unlisted · yours only" },
       { id: "public", name: "Public", desc: "Listed in Public Worlds" }
     ];
 
@@ -1113,6 +1289,18 @@
       adminShowAll: false,
       csrfToken: "",
       csrfLoaded: false,
+      wakeOnJoinOnly: true,
+      portalAuth: {
+        loaded: false,
+        authenticated: false,
+        username: "",
+        userId: "",
+        csrfToken: "",
+        worldCount: 0,
+        createdAtMs: 0
+      },
+      authTurnstileWidgetId: null,
+      authTurnstileToken: "",
       loadMySeq: 0,
       loadPubSeq: 0,
       pendingModFiles: [],
@@ -1175,11 +1363,19 @@
       return app.csrfToken;
     }
 
+    async function ensurePortalCsrf() {
+      if (app.portalAuth.loaded) return app.portalAuth.csrfToken;
+      await loadPortalAuthMe();
+      return app.portalAuth.csrfToken;
+    }
+
     async function mutationHeaders(contentType = "application/json") {
       const headers = {};
       if (contentType) headers["Content-Type"] = contentType;
       if (app.isAdminOwner && !app.csrfToken) await ensureAdminCsrf();
       if (app.csrfToken) headers["X-Mauve-CSRF"] = app.csrfToken;
+      if (!app.portalAuth.loaded) await ensurePortalCsrf();
+      if (app.portalAuth.csrfToken) headers["X-Mauve-Portal-CSRF"] = app.portalAuth.csrfToken;
       return headers;
     }
 
@@ -1816,10 +2012,42 @@
     function syncTopQuotaAndNavBadges() {
       const myCnt = app.myWorldCount || 0;
       const cap = app.maxWorldsPerUser || 12;
+      const loggedIn = Boolean(app.portalAuth && app.portalAuth.authenticated && app.portalAuth.username);
       const capEl = document.getElementById("capacityBadge");
       if (capEl) {
         capEl.textContent = `${myCnt} / ${cap} worlds`;
+        capEl.title = loggedIn
+          ? `Worlds synced to @${app.portalAuth.username}`
+          : "Guest worlds saved in this browser";
         capEl.className = (!app.isAdminOwner && myCnt >= cap) ? "badge st-warn" : "badge muted";
+      }
+      const acctBtn = document.getElementById("portalAccountBtn");
+      if (acctBtn) {
+        if (loggedIn) {
+          acctBtn.textContent = `@${app.portalAuth.username}`;
+          acctBtn.className = "mc-btn-secondary btn-sm auth-user-pill";
+          acctBtn.title = `Signed in as @${app.portalAuth.username} — click for account settings`;
+        } else {
+          acctBtn.textContent = "Sign In";
+          acctBtn.className = "mc-btn-secondary btn-sm";
+          acctBtn.title = "Sign in or create a username & password account (no email required)";
+        }
+      }
+      const hubSub = document.getElementById("hubWorldsSub");
+      if (hubSub) {
+        hubSub.innerHTML = loggedIn
+          ? `Signed in as <strong class="mono">@${esc(app.portalAuth.username)}</strong> &middot; up to <strong id="hubQuotaLimit" class="mono">${cap}</strong> worlds &middot; wakes on join.`
+          : `Up to <strong id="hubQuotaLimit" class="mono">${cap}</strong> worlds &middot; private by default &middot; wakes on join.`;
+      }
+      const guestBanner = document.getElementById("guestSyncBanner");
+      if (guestBanner) {
+        guestBanner.classList.toggle("hidden", !app.portalAuth.loaded || loggedIn);
+        const gt = document.getElementById("guestSyncBannerText");
+        if (gt) {
+          gt.textContent = myCnt > 0
+            ? `Guest mode — ${myCnt} world${myCnt === 1 ? "" : "s"} saved in this browser. Sign up or sign in (username + password, no email) to attach them to an account.`
+            : "Guest mode — create worlds right away, or sign up (username + password, no email) to sync worlds across devices.";
+        }
       }
       const myPill = document.getElementById("navMyCount");
       if (myPill) myPill.textContent = String(myCnt);
@@ -1854,14 +2082,15 @@
       const verBadgeText = isBedrock ? `BDS ${mcVer}` : `MC ${mcVer}`;
       const editionBadge = `<span class="badge ${edMeta.badgeCls}" title="${esc(edMeta.title)}">${esc(edMeta.label)}</span>`;
       const isQueued = Boolean(w.queued && w.status === "sleeping");
+      const wakeOnJoinOnly = w.wake_on_join_only !== undefined ? Boolean(w.wake_on_join_only) : Boolean(app.wakeOnJoinOnly);
       const statusCls = w.status === "live" ? "st-live" : ((w.status === "starting" || isQueued) ? "st-warn" : "st-info");
       const statusLbl = w.status === "live"
         ? `Online · ${w.online_players || 0}/${w.max_players || 20}`
         : (w.status === "starting"
           ? "Starting..."
-          : (isQueued ? `Queued #${w.queue_position || 1} (~${w.queue_eta_secs || 18}s)` : "Sleeping"));
+          : (isQueued ? `Queued #${w.queue_position || 1} (~${w.queue_eta_secs || 18}s)` : (wakeOnJoinOnly ? "Sleeping · Join to wake" : "Sleeping")));
       const prepTag = w.version_preparing ? `<span class="badge st-warn">${esc(w.version_stage || ("Preparing " + mcVer + "..."))}</span>` : "";
-      const archTag = w.archived ? `<span class="badge st-info" title="Automatically restores when started">Archived</span>` : "";
+      const archTag = w.archived ? `<span class="badge st-info" title="Automatically restores when joined">Archived</span>` : "";
       const iconKind = w.hardcore ? "hardcore" : (w.gamemode === "creative" ? "creative" : "custom");
       const ownerTag = (inPublic || app.adminShowAll) ? (w.owned ? `<span class="badge st-live">Yours</span>` : "") : "";
       const privTag = inPublic
@@ -1940,9 +2169,9 @@
               ${isQueued
                 ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="leave-queue" data-id="${esc(w.id)}">Cancel</button>`
                 : (w.status === "sleeping"
-                  ? `<button type="button" class="mc-btn ok btn-sm" data-action="wake" data-id="${esc(w.id)}">${MauveUI.iconSvg("play", "ico-sm")} Start</button>`
+                  ? (!wakeOnJoinOnly ? `<button type="button" class="mc-btn ok btn-sm" data-action="wake" data-id="${esc(w.id)}">${MauveUI.iconSvg("play", "ico-sm")} Start</button>` : "")
                   : (w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="stop" data-id="${esc(w.id)}">${MauveUI.iconSvg("stop", "ico-sm")} Sleep</button>` : ""))}
-              <button type="button" class="mc-btn-secondary btn-sm" data-action="launch" data-id="${esc(w.id)}">Connect</button>
+              <button type="button" class="${(w.status === "sleeping" && wakeOnJoinOnly) ? "mc-btn ok btn-sm" : "mc-btn-secondary btn-sm"}" data-action="launch" data-id="${esc(w.id)}">Connect</button>
               <a class="mc-btn btn-sm" href="${esc(fieldBookHref)}" title="Open Field Book map &amp; terrain worker">Field Book</a>
               ${((isBedrock || isBoth) && w.bedrock_uri) ? `<a class="mc-btn-secondary btn-sm" href="${esc(w.bedrock_uri)}" title="Add directly to Minecraft Bedrock">${MauveUI.iconSvg("phone", "ico-sm")} Bedrock</a>` : ""}
             </div>
@@ -2867,19 +3096,20 @@
       document.getElementById("workbenchHeading").textContent = isEdit ? (draft.name || app.editingWorldId) : "New World";
       document.getElementById("workbenchSubtext").textContent = isEdit
         ? "Saves live if online."
-        : "Starts automatically on create.";
+        : (app.wakeOnJoinOnly ? "Wakes automatically when you join in Minecraft." : "Starts automatically on create.");
       document.getElementById("cancelEditBtn").classList.toggle("hidden", !isEdit);
       const atUserLimit = !isEdit && !app.isAdminOwner && (app.myWorldCount || 0) >= (app.maxWorldsPerUser || 12);
       const subBtn = document.getElementById("btnCreateSubmit");
       subBtn.textContent = isEdit
         ? "Save Settings"
-        : (atUserLimit ? `Limit (${app.myWorldCount}/${app.maxWorldsPerUser})` : "Create & Start");
+        : (atUserLimit ? `Limit (${app.myWorldCount}/${app.maxWorldsPerUser})` : (app.wakeOnJoinOnly ? "Create World" : "Create & Start"));
       subBtn.disabled = atUserLimit;
+      const loggedIn = Boolean(app.portalAuth && app.portalAuth.authenticated && app.portalAuth.username);
       document.getElementById("submitHint").textContent = isEdit
         ? "Applies live if online."
         : (atUserLimit
           ? `Limit reached (${app.maxWorldsPerUser || 12}/${app.maxWorldsPerUser || 12}). Delete a world first.`
-          : `${app.myWorldCount || 0} / ${app.maxWorldsPerUser || 12} worlds · saved locally`);
+          : `${app.myWorldCount || 0} / ${app.maxWorldsPerUser || 12} worlds · ${loggedIn ? ("synced to @" + app.portalAuth.username) : "guest browser cookie"}`);
 
       document.getElementById("dioramaCaption").textContent =
         `${edMeta.label} · ${verSummary} · ${draft.hardcore ? "Hardcore" : capWords(draft.gamemode)}`;
@@ -3299,8 +3529,12 @@
       } else {
         badge.textContent = "Sleeping";
         badge.className = "badge st-info";
-        if (msg) msg.textContent = "World is sleeping — start it first to send commands.";
-        if (wakeBtn) wakeBtn.classList.remove("hidden");
+        if (msg) {
+          msg.textContent = app.wakeOnJoinOnly
+            ? "World is sleeping — join in Minecraft to wake it, then send commands here."
+            : "World is sleeping — start it first to send commands.";
+        }
+        if (wakeBtn) wakeBtn.classList.toggle("hidden", Boolean(app.wakeOnJoinOnly));
         banner.classList.remove("hidden");
       }
     }
@@ -3486,7 +3720,7 @@
         level_type: isBedrock && draft.levelType !== "flat" ? "normal" : draft.levelType,
         seed: (draft.seed || "").trim(),
         public_listed: draft.privacy === "public",
-        auto_wake: true,
+        auto_wake: !app.wakeOnJoinOnly,
         hardcore: isBedrock ? false : !!draft.hardcore,
         generate_structures: !!draft.generateStructures,
         allow_nether: isBedrock ? true : !!draft.allowNether,
@@ -3623,7 +3857,7 @@
         errBox.textContent = e.message || "Failed to save settings";
         errBox.classList.remove("hidden");
       } finally {
-        btn.disabled = false; btn.textContent = app.editingWorldId ? "Save World Settings" : "Create & Start World";
+        btn.disabled = false; btn.textContent = app.editingWorldId ? "Save World Settings" : (app.wakeOnJoinOnly ? "Create World" : "Create & Start World");
       }
     }
 
@@ -3659,7 +3893,7 @@
         }
       }
       const queuedPacks = payload.edition === "bedrock" ? [...(app.pendingPackFiles || [])] : [];
-      btn.disabled = true; btn.textContent = "Creating & Starting World...";
+      btn.disabled = true; btn.textContent = app.wakeOnJoinOnly ? "Creating World..." : "Creating & Starting World...";
       try {
         const res = await fetch("/api/worlds/create", {
           method: "POST", credentials: "same-origin",
@@ -3689,13 +3923,15 @@
         app.editionSwitchHint = "";
         await loadWorlds();
         loadVersions();
-        showToast(`Created '${w.display_name}' — starting your world now!`);
+        showToast(app.wakeOnJoinOnly
+          ? `Created '${w.display_name}' — copy the address and join in Minecraft to wake it!`
+          : `Created '${w.display_name}' — starting your world now!`);
         goPage("launch");
       } catch (e) {
         errBox.textContent = e.message || "Failed to create world";
         errBox.classList.remove("hidden");
       } finally {
-        btn.disabled = false; btn.textContent = "Create & Start World";
+        btn.disabled = false; btn.textContent = app.wakeOnJoinOnly ? "Create World" : "Create & Start World";
         if (window.turnstile && app.turnstileWidgetId != null) {
           try { window.turnstile.reset(app.turnstileWidgetId); } catch {}
           app.turnstileToken = "";
@@ -3901,10 +4137,16 @@
       const crB = document.getElementById("launchCrackedBadge");
       if (crB) crB.classList.toggle("hidden", !(w.cracked === true || w.online_mode === false));
 
+      const wakeHint = document.getElementById("launchWakeHint");
+      const wakeOnJoinOnly = w.wake_on_join_only !== undefined ? Boolean(w.wake_on_join_only) : Boolean(app.wakeOnJoinOnly);
       if (wakeBtn) {
-        const canWake = w.status !== "live" && w.status !== "starting";
+        const canWake = !wakeOnJoinOnly && w.status !== "live" && w.status !== "starting";
         wakeBtn.classList.toggle("hidden", !canWake);
         wakeBtn.disabled = !canWake;
+      }
+      if (wakeHint) {
+        const showHint = wakeOnJoinOnly && w.status !== "live" && w.status !== "starting";
+        wakeHint.classList.toggle("hidden", !showHint);
       }
 
       document.getElementById("launchMetaLine").textContent =
@@ -4034,6 +4276,15 @@
       app.publicLiveCount = d.public_live_count ?? app.publicLiveCount;
       app.publicPlayersCount = d.public_players_count ?? app.publicPlayersCount;
       app.isAdminOwner = Boolean(d.is_admin_owner);
+      if (typeof d.wake_on_join_only === "boolean") app.wakeOnJoinOnly = d.wake_on_join_only;
+      if (typeof d.portal_authenticated === "boolean") {
+        app.portalAuth.authenticated = d.portal_authenticated;
+        app.portalAuth.username = d.portal_authenticated ? (d.portal_username || app.portalAuth.username || "") : "";
+        app.portalAuth.userId = d.portal_authenticated ? (d.portal_user_id || app.portalAuth.userId || "") : "";
+        if (d.portal_authenticated && !app.portalAuth.csrfToken) {
+          loadPortalAuthMe();
+        }
+      }
       app.routingMode = d.routing_mode || "hybrid";
       app.wildcardDomain = d.wildcard_domain || "";
       if (typeof d.geyser_available === "boolean") app.geyserAvailable = d.geyser_available;
@@ -4474,7 +4725,9 @@
         const d = await safeJson(res);
         if (!res.ok || !d.ok) throw new Error(d.error || "Restore failed");
         renderWorldBackupsModal(d);
-        showToast("World restored! Start the world whenever you're ready to play.");
+        showToast(app.wakeOnJoinOnly
+          ? "World restored! Join in Minecraft whenever you're ready to wake it."
+          : "World restored! Start the world whenever you're ready to play.");
         await loadWorlds();
       } catch (e) {
         showToast(`Restore failed: ${e.message || e}`);
@@ -4506,6 +4759,433 @@
       }
     }
 
+    // =========================================================================
+    // PORTAL USER ACCOUNTS (Username + Password + Recovery Code)
+    // =========================================================================
+    const portalAuthModalState = {
+      open: false,
+      view: "login", // "login" | "register" | "reset" | "recovery" | "account"
+      busy: false,
+      revealedCode: ""
+    };
+
+    function applyPortalAuthState(d) {
+      app.portalAuth.loaded = true;
+      if (typeof d?.wake_on_join_only === "boolean") app.wakeOnJoinOnly = d.wake_on_join_only;
+      if (d && d.turnstile_site_key && d.turnstile_site_key !== app.turnstileSiteKey) {
+        app.turnstileSiteKey = d.turnstile_site_key;
+        ensureTurnstileWidget();
+      }
+      if (d && d.authenticated && d.username) {
+        app.portalAuth.authenticated = true;
+        app.portalAuth.username = d.username;
+        app.portalAuth.userId = d.user_id || "";
+        app.portalAuth.csrfToken = d.csrf_token || app.portalAuth.csrfToken || "";
+        app.portalAuth.worldCount = Number(d.world_count ?? app.myWorldCount ?? 0);
+        app.portalAuth.createdAtMs = Number(d.created_at_ms || 0);
+      } else {
+        app.portalAuth.authenticated = false;
+        app.portalAuth.username = "";
+        app.portalAuth.userId = "";
+        app.portalAuth.csrfToken = "";
+        app.portalAuth.worldCount = 0;
+        app.portalAuth.createdAtMs = 0;
+      }
+      syncTopQuotaAndNavBadges();
+      if (app.page === "create") renderSummary();
+      if (app.page === "launch") renderLaunchPage();
+    }
+
+    async function loadPortalAuthMe() {
+      try {
+        const res = await fetch("/api/portal-auth/me", { credentials: "same-origin", cache: "no-store" });
+        if (res.ok) {
+          const d = await safeJson(res);
+          applyPortalAuthState(d);
+          return d;
+        }
+      } catch (_) {}
+      app.portalAuth.loaded = true;
+      syncTopQuotaAndNavBadges();
+      return null;
+    }
+
+    function setPortalAuthError(msg) {
+      const box = document.getElementById("authErrBox");
+      if (!box) return;
+      if (msg) {
+        box.textContent = msg;
+        box.classList.remove("hidden");
+      } else {
+        box.textContent = "";
+        box.classList.add("hidden");
+      }
+    }
+
+    function ensureAuthTurnstileWidget() {
+      const box = document.getElementById("authTurnstileWidgetBox");
+      if (!box || !app.turnstileSiteKey || app.isAdminOwner) return;
+      box.classList.remove("hidden");
+      const renderWidget = () => {
+        if (!window.turnstile || app.authTurnstileWidgetId != null) return;
+        app.authTurnstileWidgetId = window.turnstile.render(box, {
+          sitekey: app.turnstileSiteKey,
+          callback: (tok) => { app.authTurnstileToken = tok || ""; },
+          "expired-callback": () => { app.authTurnstileToken = ""; },
+          "error-callback": () => { app.authTurnstileToken = ""; }
+        });
+      };
+      if (window.turnstile) {
+        renderWidget();
+        return;
+      }
+      if (!document.getElementById("mauveTurnstileScript")) {
+        const sc = document.createElement("script");
+        sc.id = "mauveTurnstileScript";
+        sc.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        sc.async = true;
+        sc.defer = true;
+        sc.onload = renderWidget;
+        document.head.appendChild(sc);
+      } else {
+        const t = setInterval(() => {
+          if (window.turnstile) { clearInterval(t); renderWidget(); }
+        }, 250);
+        setTimeout(() => clearInterval(t), 8000);
+      }
+    }
+
+    function renderPortalAuthModal() {
+      const modal = document.getElementById("portalAuthModal");
+      if (!modal) return;
+      modal.classList.toggle("hidden", !portalAuthModalState.open);
+      if (!portalAuthModalState.open) return;
+
+      const view = portalAuthModalState.view;
+      const isLoggedOutView = view === "login" || view === "register" || view === "reset";
+      const tabsEl = document.getElementById("authModeTabs");
+      if (tabsEl) tabsEl.classList.toggle("hidden", !isLoggedOutView);
+      const closeBtn = document.getElementById("authCloseBtn");
+      if (closeBtn) closeBtn.classList.toggle("hidden", view === "recovery");
+      document.querySelectorAll("#authModeTabs .auth-tab-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.authTab === view);
+      });
+
+      document.getElementById("authViewLogin")?.classList.toggle("hidden", view !== "login");
+      document.getElementById("authViewRegister")?.classList.toggle("hidden", view !== "register");
+      document.getElementById("authViewReset")?.classList.toggle("hidden", view !== "reset");
+      document.getElementById("authViewRecoveryReveal")?.classList.toggle("hidden", view !== "recovery");
+      document.getElementById("authViewAccount")?.classList.toggle("hidden", view !== "account");
+
+      const titleEl = document.getElementById("authModalTitle");
+      const subEl = document.getElementById("authModalSub");
+      if (view === "login") {
+        if (titleEl) titleEl.textContent = "Sign In";
+        if (subEl) subEl.textContent = "Access your synced worlds from any device";
+        const gh = document.getElementById("authLoginGuestHint");
+        if (gh) {
+          const cnt = app.myWorldCount || 0;
+          if (!app.portalAuth.authenticated && cnt > 0) {
+            gh.textContent = `${cnt} guest world${cnt === 1 ? "" : "s"} from this browser will attach to your account when you sign in.`;
+            gh.classList.remove("hidden");
+          } else {
+            gh.classList.add("hidden");
+          }
+        }
+      } else if (view === "register") {
+        if (titleEl) titleEl.textContent = "Create Account";
+        if (subEl) subEl.textContent = "Username & password only · no email required";
+        const gh = document.getElementById("authRegGuestHint");
+        if (gh) {
+          const cnt = app.myWorldCount || 0;
+          gh.textContent = cnt > 0
+            ? `No email needed — you'll get a one-time recovery code to save, and your ${cnt} browser world${cnt === 1 ? "" : "s"} will attach automatically.`
+            : "No email needed — you'll get a one-time recovery code to save. Any worlds in this browser will attach automatically.";
+        }
+        ensureAuthTurnstileWidget();
+      } else if (view === "reset") {
+        if (titleEl) titleEl.textContent = "Reset Password";
+        if (subEl) subEl.textContent = "Use your one-time recovery code to set a new password";
+      } else if (view === "recovery") {
+        if (titleEl) titleEl.textContent = "Save Recovery Code";
+        if (subEl) subEl.textContent = app.portalAuth.username ? `Account @${app.portalAuth.username}` : "One-time recovery code";
+      } else if (view === "account") {
+        if (titleEl) titleEl.textContent = "Account";
+        if (subEl) subEl.textContent = "Signed in · worlds sync automatically";
+        const uEl = document.getElementById("authAcctUsername");
+        if (uEl) uEl.textContent = `@${app.portalAuth.username || "user"}`;
+        const mEl = document.getElementById("authAcctMeta");
+        if (mEl) mEl.textContent = `${app.myWorldCount || 0} / ${app.maxWorldsPerUser || 12} worlds synced`;
+      }
+    }
+
+    function openPortalAuthModal(initialTab) {
+      setPortalAuthError("");
+      portalAuthModalState.open = true;
+      portalAuthModalState.revealedCode = "";
+      if (app.portalAuth.authenticated) {
+        portalAuthModalState.view = "account";
+      } else {
+        portalAuthModalState.view = (initialTab === "register" || initialTab === "reset") ? initialTab : "login";
+      }
+      renderPortalAuthModal();
+      setTimeout(() => {
+        if (portalAuthModalState.view === "login") document.getElementById("authLoginUser")?.focus();
+        else if (portalAuthModalState.view === "register") document.getElementById("authRegUser")?.focus();
+        else if (portalAuthModalState.view === "reset") document.getElementById("authResetUser")?.focus();
+      }, 30);
+    }
+
+    function setPortalAuthTab(tab) {
+      setPortalAuthError("");
+      portalAuthModalState.view = tab;
+      renderPortalAuthModal();
+    }
+
+    function closePortalAuthModal() {
+      portalAuthModalState.open = false;
+      portalAuthModalState.revealedCode = "";
+      setPortalAuthError("");
+      ["authLoginPass", "authRegPass", "authRegPass2", "authResetCode", "authResetPass", "authResetPass2",
+        "authCurPass", "authNewPass", "authNewPass2", "authRegenPass"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = "";
+      });
+      renderPortalAuthModal();
+    }
+
+    function showRecoveryCodeScreen(code, attachedCount, customPrefix) {
+      portalAuthModalState.revealedCode = code || "";
+      portalAuthModalState.view = "recovery";
+      setPortalAuthError("");
+      const codeEl = document.getElementById("authRecoveryCodeValue");
+      if (codeEl) codeEl.textContent = code || "";
+      const attEl = document.getElementById("authRecoveryAttachedMsg");
+      if (attEl) {
+        if (attachedCount > 0) {
+          attEl.textContent = `${customPrefix ? customPrefix + " · " : ""}Attached ${attachedCount} world${attachedCount === 1 ? "" : "s"} from this browser to @${app.portalAuth.username}!`;
+          attEl.classList.remove("hidden");
+        } else if (customPrefix) {
+          attEl.textContent = customPrefix;
+          attEl.classList.remove("hidden");
+        } else {
+          attEl.classList.add("hidden");
+        }
+      }
+      renderPortalAuthModal();
+    }
+
+    function copyRevealedRecoveryCode() {
+      if (!portalAuthModalState.revealedCode) return;
+      copyText(portalAuthModalState.revealedCode, "Copied recovery code! Store it somewhere safe.");
+    }
+
+    async function submitPortalLogin(ev) {
+      ev.preventDefault();
+      if (portalAuthModalState.busy) return;
+      const username = (document.getElementById("authLoginUser")?.value || "").trim();
+      const password = document.getElementById("authLoginPass")?.value || "";
+      const btn = document.getElementById("authLoginSubmitBtn");
+      setPortalAuthError("");
+      portalAuthModalState.busy = true;
+      if (btn) { btn.disabled = true; btn.textContent = "Signing in..."; }
+      try {
+        const res = await fetch("/api/portal-auth/login", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password }),
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Sign in failed");
+        applyPortalAuthState(d);
+        closePortalAuthModal();
+        await loadWorlds();
+        const att = Number(d.attached_count || 0);
+        showToast(att > 0
+          ? `Signed in as @${d.username} · Attached ${att} browser world${att === 1 ? "" : "s"}!`
+          : `Signed in as @${d.username}`);
+      } catch (e) {
+        setPortalAuthError(e.message || "Sign in failed");
+      } finally {
+        portalAuthModalState.busy = false;
+        if (btn) { btn.disabled = false; btn.textContent = "Sign In"; }
+      }
+    }
+
+    async function submitPortalRegister(ev) {
+      ev.preventDefault();
+      if (portalAuthModalState.busy) return;
+      const username = (document.getElementById("authRegUser")?.value || "").trim();
+      const password = document.getElementById("authRegPass")?.value || "";
+      const password2 = document.getElementById("authRegPass2")?.value || "";
+      if (password !== password2) {
+        setPortalAuthError("Passwords do not match.");
+        return;
+      }
+      const payload = { username, password };
+      if (app.turnstileSiteKey && !app.isAdminOwner) {
+        if (!app.authTurnstileToken) {
+          setPortalAuthError("Please complete the human verification challenge first.");
+          return;
+        }
+        payload.cf_turnstile_token = app.authTurnstileToken;
+      }
+      const btn = document.getElementById("authRegSubmitBtn");
+      setPortalAuthError("");
+      portalAuthModalState.busy = true;
+      if (btn) { btn.disabled = true; btn.textContent = "Creating Account..."; }
+      try {
+        const res = await fetch("/api/portal-auth/register", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Could not create account");
+        applyPortalAuthState(d);
+        await loadWorlds();
+        const att = Number(d.attached_count || 0);
+        showRecoveryCodeScreen(d.recovery_code, att, `Welcome @${d.username}!`);
+      } catch (e) {
+        setPortalAuthError(e.message || "Registration failed");
+      } finally {
+        portalAuthModalState.busy = false;
+        if (btn) { btn.disabled = false; btn.textContent = "Create Account"; }
+        if (window.turnstile && app.authTurnstileWidgetId != null) {
+          try { window.turnstile.reset(app.authTurnstileWidgetId); } catch {}
+          app.authTurnstileToken = "";
+        }
+      }
+    }
+
+    async function submitPortalResetPassword(ev) {
+      ev.preventDefault();
+      if (portalAuthModalState.busy) return;
+      const username = (document.getElementById("authResetUser")?.value || "").trim();
+      const recovery_code = (document.getElementById("authResetCode")?.value || "").trim();
+      const new_password = document.getElementById("authResetPass")?.value || "";
+      const new_password2 = document.getElementById("authResetPass2")?.value || "";
+      if (new_password !== new_password2) {
+        setPortalAuthError("New passwords do not match.");
+        return;
+      }
+      const btn = document.getElementById("authResetSubmitBtn");
+      setPortalAuthError("");
+      portalAuthModalState.busy = true;
+      if (btn) { btn.disabled = true; btn.textContent = "Resetting..."; }
+      try {
+        const res = await fetch("/api/portal-auth/reset-password", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, recovery_code, new_password }),
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Password reset failed");
+        applyPortalAuthState(d);
+        await loadWorlds();
+        showRecoveryCodeScreen(d.recovery_code, Number(d.attached_count || 0), "Password updated! Save your new recovery code.");
+      } catch (e) {
+        setPortalAuthError(e.message || "Password reset failed");
+      } finally {
+        portalAuthModalState.busy = false;
+        if (btn) { btn.disabled = false; btn.textContent = "Reset Password & Sign In"; }
+      }
+    }
+
+    async function submitPortalLogout() {
+      if (portalAuthModalState.busy) return;
+      const btn = document.getElementById("authLogoutBtn");
+      portalAuthModalState.busy = true;
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch("/api/portal-auth/logout", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: "{}",
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Sign out failed");
+        applyPortalAuthState({ authenticated: false, wake_on_join_only: app.wakeOnJoinOnly });
+        closePortalAuthModal();
+        await loadWorlds();
+        showToast("Signed out.");
+      } catch (e) {
+        setPortalAuthError(e.message || "Sign out failed");
+      } finally {
+        portalAuthModalState.busy = false;
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function submitPortalChangePassword(ev) {
+      ev.preventDefault();
+      if (portalAuthModalState.busy) return;
+      const current_password = document.getElementById("authCurPass")?.value || "";
+      const new_password = document.getElementById("authNewPass")?.value || "";
+      const new_password2 = document.getElementById("authNewPass2")?.value || "";
+      if (new_password !== new_password2) {
+        setPortalAuthError("New passwords do not match.");
+        return;
+      }
+      const btn = document.getElementById("authChPassBtn");
+      setPortalAuthError("");
+      portalAuthModalState.busy = true;
+      if (btn) { btn.disabled = true; btn.textContent = "Updating..."; }
+      try {
+        const res = await fetch("/api/portal-auth/change-password", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ current_password, new_password }),
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Could not change password");
+        if (d.csrf_token) app.portalAuth.csrfToken = d.csrf_token;
+        ["authCurPass", "authNewPass", "authNewPass2"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.value = "";
+        });
+        showToast("Password updated!");
+      } catch (e) {
+        setPortalAuthError(e.message || "Could not change password");
+      } finally {
+        portalAuthModalState.busy = false;
+        if (btn) { btn.disabled = false; btn.textContent = "Update Password"; }
+      }
+    }
+
+    async function submitPortalRegenRecovery(ev) {
+      ev.preventDefault();
+      if (portalAuthModalState.busy) return;
+      const current_password = document.getElementById("authRegenPass")?.value || "";
+      const btn = document.getElementById("authRegenBtn");
+      setPortalAuthError("");
+      portalAuthModalState.busy = true;
+      if (btn) { btn.disabled = true; btn.textContent = "Generating..."; }
+      try {
+        const res = await fetch("/api/portal-auth/regenerate-recovery", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ current_password }),
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Could not regenerate recovery code");
+        const rp = document.getElementById("authRegenPass");
+        if (rp) rp.value = "";
+        showRecoveryCodeScreen(d.recovery_code, 0, "New recovery code generated — your old code no longer works.");
+      } catch (e) {
+        setPortalAuthError(e.message || "Could not regenerate recovery code");
+      } finally {
+        portalAuthModalState.busy = false;
+        if (btn) { btn.disabled = false; btn.textContent = "Generate New Code"; }
+      }
+    }
+
     document.getElementById("bkListWrap")?.addEventListener("click", (ev) => {
       const btn = ev.target.closest("button[data-bk-action]");
       if (!btn) return;
@@ -4517,14 +5197,23 @@
     document.getElementById("worldBackupsModal")?.addEventListener("click", (ev) => {
       if (ev.target && ev.target.id === "worldBackupsModal") closeWorldBackupsModal();
     });
+    document.getElementById("portalAuthModal")?.addEventListener("click", (ev) => {
+      if (ev.target && ev.target.id === "portalAuthModal" && portalAuthModalState.view !== "recovery") {
+        closePortalAuthModal();
+      }
+    });
     document.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape" && backupModalState.worldId) closeWorldBackupsModal();
+      if (ev.key === "Escape") {
+        if (backupModalState.worldId) closeWorldBackupsModal();
+        else if (portalAuthModalState.open && portalAuthModalState.view !== "recovery") closePortalAuthModal();
+      }
     });
 
     (function init() {
       MauveUI.initTheme();
       mountOptionalWorldsAdSlot(null);
       loadWorldsAdConfig();
+      loadPortalAuthMe();
       draft.slug = makeSlug();
       const bm = document.getElementById("brandMarkSlot");
       if (bm) bm.innerHTML = MauveUI.brandMarkSvg("doodle");
