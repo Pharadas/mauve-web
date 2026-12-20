@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mauve — Free Vanilla Minecraft Server Hosting (Java 1.18.2–26.4+, Native Bedrock &amp; Cross-Play)</title>
-  <meta name="description" content="Create a free Minecraft server in seconds with no signup and no 20-minute queues. Supports Java (1.18.2–26.4+), Native Bedrock with direct MCPB Virtual LevelDB terrain offload, and Java + Bedrock cross-play via Geyser up to MC 26.3." />
+  <title>Mauve — Free Vanilla Minecraft Server Hosting (Java 1.18–26.4+, Native Bedrock &amp; Cross-Play)</title>
+  <meta name="description" content="Create a free Minecraft server in seconds with no signup and no 20-minute queues. Supports Java (1.18–26.4+), Native Bedrock with direct MCPB Virtual LevelDB terrain offload, and Java + Bedrock cross-play via Geyser up to MC 26.3." />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#141118" />
   <link rel="canonical" href="https://mauve.world/" />
@@ -14,14 +14,14 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Mauve" />
   <meta property="og:title" content="Mauve — Free Vanilla Minecraft Server Hosting" />
-  <meta property="og:description" content="Start a free Minecraft Java (1.18.2–26.4+), Native Bedrock (direct MCPB terrain offload), or Java + Bedrock cross-play (up to 26.3) world in one tap—with live Field Book map and daily backups." />
+  <meta property="og:description" content="Start a free Minecraft Java (1.18–26.4+), Native Bedrock (direct MCPB terrain offload), or Java + Bedrock cross-play (up to 26.3) world in one tap—with live Field Book map and daily backups." />
   <meta property="og:url" content="https://mauve.world/" />
   <meta property="og:image" content="https://mauve.world/og-card.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Mauve — Free Vanilla Minecraft Server Hosting" />
-  <meta name="twitter:description" content="Free Minecraft Java (1.18.2–26.4+), Native Bedrock with direct MCPB terrain offload, and Geyser cross-play (up to 26.3) hosting with live Field Book map and daily backups." />
+  <meta name="twitter:description" content="Free Minecraft Java (1.18–26.4+), Native Bedrock with direct MCPB terrain offload, and Geyser cross-play (up to 26.3) hosting with live Field Book map and daily backups." />
   <meta name="twitter:image" content="https://mauve.world/og-card.png" />
   <script type="application/ld+json">
   {
@@ -31,7 +31,7 @@
         "@type": "WebSite",
         "name": "Mauve",
         "url": "https://mauve.world/",
-        "description": "Free Minecraft Java (1.18.2–26.4+), Native Bedrock with direct MCPB Virtual LevelDB terrain offload, and Java + Bedrock cross-play (1.18.2–26.3) hosting with WebAssembly chunk generation and a live Field Book companion."
+        "description": "Free Minecraft Java (1.18–26.4+), Native Bedrock with direct MCPB Virtual LevelDB terrain offload, and Java + Bedrock cross-play (1.18–26.3) hosting with WebAssembly chunk generation and a live Field Book companion."
       },
       {
         "@type": "SoftwareApplication",
@@ -146,6 +146,13 @@
     .ver-dot.ready { background: #22c55e; border-color: #16a34a; }
     .ver-dot.prep { background: #f59e0b; border-color: #d97706; }
     .ver-select-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .ver-sub-label { font-size: 11.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+    .ver-sub-select {
+      width: auto; min-width: 215px; max-width: 100%; flex: 0 1 290px;
+      font-family: var(--mono); font-size: 12px; font-weight: 600;
+      padding: 5px 10px; border-radius: 6px;
+    }
+    .ver-sub-meta { font-family: var(--mono); font-size: 11px; color: var(--subtle); white-space: nowrap; }
     .ver-note-banner {
       padding: 8px 11px; border-radius: 7px; font-size: 11.5px; line-height: 1.45;
       border: 1px solid var(--border-strong); background: var(--content); color: var(--muted);
@@ -1159,23 +1166,40 @@
 
   <script>
     const CURATED_QUICK_PICKS = new Set([
-      "26.4", "26.3", "26.1.2", "1.21.11", "1.21.5", "1.21.1", "1.20.6", "1.20.4", "1.19.4", "1.18.2"
+      "26.4.1", "26.4", "26.3", "26.2", "26.1.2", "1.21.11", "1.21.5", "1.21.1", "1.20.6", "1.20.4", "1.19.4", "1.18.2"
     ]);
     const DEFAULT_VERSION_CATALOG = [
-      { id: "26.4",    label: "26.4 · Latest Release",     era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: false, geyser_cached: false },
-      { id: "26.3",    label: "26.3 · Native Fast-Path",   era: "native",    recommended: true,  quick_pick: true,  installed: true,  bundle_ready: true,  ready: true,  geyser_supported: true,  geyser_cached: true  },
-      { id: "26.2",    label: "26.2 · Universal",          era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
-      { id: "26.1.2",  label: "26.1 Drop · Universal",     era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
-      { id: "1.21.11", label: "1.21.11 · Universal",       era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
-      { id: "1.21.8",  label: "1.21.8 · Universal",        era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
-      { id: "1.21.5",  label: "Spring to Life",            era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
-      { id: "1.21.4",  label: "The Garden Awakens",        era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
-      { id: "1.21.1",  label: "Tricky Trials · Popular",   era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
-      { id: "1.20.6",  label: "Armored Paws",              era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
-      { id: "1.20.4",  label: "Trails & Tales · Popular",  era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
-      { id: "1.20.1",  label: "Trails & Tales · Classic",  era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
-      { id: "1.19.4",  label: "The Wild Update",           era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
-      { id: "1.18.2",  label: "Caves & Cliffs II",         era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false }
+      { id: "26.4.1",  major: "26.4", label: "26.4.1 · Latest Release",   era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: false, geyser_cached: false },
+      { id: "26.4",    major: "26.4", label: "26.4 · Deep Freeze",        era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: false, geyser_cached: false },
+      { id: "26.3",    major: "26.3", label: "26.3 · Native Fast-Path",   era: "native",    recommended: true,  quick_pick: true,  installed: true,  bundle_ready: true,  ready: true,  geyser_supported: true,  geyser_cached: true  },
+      { id: "26.2",    major: "26.2", label: "26.2 · Chaos Cubed",        era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "26.1.2",  major: "26.1", label: "26.1.2 · Tiny Takeover",    era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "26.1.1",  major: "26.1", label: "26.1.1 · Tiny Takeover",    era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.21.11", major: "1.21", label: "1.21.11 · Latest 1.21",     era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.21.10", major: "1.21", label: "1.21.10 · Universal",       era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.21.9",  major: "1.21", label: "1.21.9 · Universal",        era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.21.8",  major: "1.21", label: "1.21.8 · Universal",        era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.21.7",  major: "1.21", label: "1.21.7 · Universal",        era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.21.6",  major: "1.21", label: "1.21.6 · Universal",        era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.21.5",  major: "1.21", label: "Spring to Life",            era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.21.4",  major: "1.21", label: "The Garden Awakens",        era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.21.3",  major: "1.21", label: "Bundles of Bravery",        era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.21.1",  major: "1.21", label: "Tricky Trials · Popular",   era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.21",    major: "1.21", label: "Tricky Trials",             era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.20.6",  major: "1.20", label: "Armored Paws",              era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.20.5",  major: "1.20", label: "Armored Paws",              era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.20.4",  major: "1.20", label: "Trails & Tales · Popular",  era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.20.2",  major: "1.20", label: "Trails & Tales",            era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.20.1",  major: "1.20", label: "Trails & Tales · Classic",  era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.20",    major: "1.20", label: "Trails & Tales",            era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.19.4",  major: "1.19", label: "The Wild Update",           era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.19.3",  major: "1.19", label: "The Wild Update",           era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.19.2",  major: "1.19", label: "The Wild Update",           era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.19.1",  major: "1.19", label: "The Wild Update",           era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.19",    major: "1.19", label: "The Wild Update",           era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.18.2",  major: "1.18", label: "Caves & Cliffs II",         era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.18.1",  major: "1.18", label: "Caves & Cliffs II",         era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "1.18",    major: "1.18", label: "Caves & Cliffs II",         era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false }
     ];
 
     const VANILLA_DEFAULTS = {
@@ -1853,6 +1877,7 @@
       app.worldPacksError = "";
       app.editionSwitchHint = "";
       Object.assign(draft, VANILLA_DEFAULTS);
+      draft._lastSubByMajor = {};
       draft.privacy = priv === "public" ? "public" : "private";
       draft.slug = makeSlug();
       app.configCat = "core";
@@ -1873,6 +1898,7 @@
         app.worldPacksError = "";
         app.editionSwitchHint = "";
         Object.assign(draft, VANILLA_DEFAULTS);
+        draft._lastSubByMajor = {};
         draft.slug = makeSlug();
         app.showAdvanced = false;
         if (app.configCat === "console") app.configCat = "core";
@@ -1935,6 +1961,7 @@
           loader: resolvedEd === "bedrock" ? "bedrock" : normalizedLoader(c.loader),
           mcVersion: c.mc_version || (resolvedEd === "bedrock" ? "stable" : "26.3"),
           _lastJavaVersion: resolvedEd === "bedrock" ? "26.3" : (c.mc_version || "26.3"),
+          _lastSubByMajor: {},
           customVersionMode: false,
           slug: c.slug || makeSlug(),
           gamemode: c.gamemode || "survival",
@@ -2146,7 +2173,7 @@
                   ${archTag}
                   ${ownerTag}
                   ${privTag}
-                  ${crackedTag}
+                  ${offlineTag}
                 </div>
                 <div class="muted" style="font-size:12px;margin-top:3px;text-transform:capitalize;">
                   ${esc(w.hardcore ? "Hardcore" : w.gamemode)} &middot; ${esc(w.difficulty)}${esc(terrainTag)} &middot; ${w.render_distance || 12}ch${extraMetaHtml}
@@ -2215,7 +2242,7 @@
             <div class="muted" style="font-size:12.5px;max-width:460px;margin:0 auto 16px;">
               ${isFiltered
                 ? "Switch the filter above to view your other worlds, or create a new one."
-                : `Create up to ${app.maxWorldsPerUser || 12} private or public Java (1.18.2–26.4), Native Bedrock, or Cross-Play (up to 26.3) worlds, or explore ${app.publicTotalCount || 0} public community world${app.publicTotalCount === 1 ? "" : "s"}.`}
+                : `Create up to ${app.maxWorldsPerUser || 12} private or public Java (1.18–26.4), Native Bedrock, or Cross-Play (up to 26.3) worlds, or explore ${app.publicTotalCount || 0} public community world${app.publicTotalCount === 1 ? "" : "s"}.`}
             </div>
             <div class="row-gap" style="justify-content:center;">
               <button type="button" class="mc-btn" style="padding:8px 18px;" onclick="openCreateWithPrivacy('${app.myPrivacyFilter === "public" ? "public" : "private"}')">${MauveUI.iconSvg("plus")} New World</button>
@@ -2631,10 +2658,43 @@
         const keepSlug = draft.slug || makeSlug();
         app.editionSwitchHint = "";
         app.pendingPackFiles = [];
-        Object.assign(draft, VANILLA_DEFAULTS, { slug: keepSlug });
+        Object.assign(draft, VANILLA_DEFAULTS, { slug: keepSlug, _lastSubByMajor: {} });
       }
       showToast(`Reset to ${draft.edition === "bedrock" ? "Bedrock" : ("Vanilla " + draft.mcVersion)} defaults.`);
       renderCreatePage();
+    }
+    function majorGroupOf(ver) {
+      const s = String(ver || "").trim();
+      const parts = s.split(".");
+      return parts.length >= 2 ? `${parts[0]}.${parts[1]}` : s;
+    }
+    function buildMajorVersionGroups(catalog) {
+      const groups = [];
+      const byMajor = new Map();
+      for (const v of (catalog || [])) {
+        if (!v || !v.id) continue;
+        const maj = (v.major && String(v.major).trim()) || majorGroupOf(v.id);
+        let g = byMajor.get(maj);
+        if (!g) {
+          g = { major: maj, versions: [] };
+          byMajor.set(maj, g);
+          groups.push(g);
+        }
+        g.versions.push(v);
+      }
+      return groups;
+    }
+    function formatSubversionOption(v, isBoth) {
+      const id = String(v.id || "");
+      let desc = String(v.label || "").trim();
+      const prefixDot = `${id} · `;
+      if (desc.startsWith(prefixDot)) desc = desc.slice(prefixDot.length).trim();
+      else if (desc === id) desc = "";
+      if (desc === "Universal") desc = "";
+      const readyTag = isBoth ? (v.geyser_cached ? " (Ready)" : "") : (v.ready ? " (Ready)" : "");
+      const recTag = v.recommended ? " (Recommended)" : "";
+      const main = desc ? `${id} — ${desc}` : id;
+      return `${main}${recTag}${readyTag}`;
     }
     function isValidMc118Version(raw) {
       const s = String(raw || "").trim();
@@ -2652,10 +2712,36 @@
         return;
       }
       draft.mcVersion = ver;
-      if (ed !== "bedrock") draft._lastJavaVersion = ver;
+      if (ed !== "bedrock") {
+        draft._lastJavaVersion = ver;
+        if (!draft._lastSubByMajor || typeof draft._lastSubByMajor !== "object") draft._lastSubByMajor = {};
+        draft._lastSubByMajor[majorGroupOf(ver)] = ver;
+      }
       draft.customVersionMode = false;
       app.editionSwitchHint = "";
       renderCreatePage();
+    }
+    function selectMajorVersion(major) {
+      const ed = currentDraftEdition();
+      const isBoth = ed === "both";
+      const catalog = (app.versions && app.versions.length) ? app.versions : DEFAULT_VERSION_CATALOG;
+      const groups = buildMajorVersionGroups(catalog);
+      const group = groups.find((g) => g.major === major);
+      if (!group || !group.versions.length) return;
+      const eligible = isBoth ? group.versions.filter((v) => isGeyserVersionSupported(v.id)) : group.versions;
+      if (!eligible.length) {
+        showToast(`Geyser cross-play is supported up to MC ${app.geyserMaxVersion || "26.3"}.`);
+        return;
+      }
+      const curVer = String(draft.mcVersion || "").trim();
+      if (majorGroupOf(curVer) === major && eligible.some((v) => v.id === curVer)) {
+        return;
+      }
+      const remembered = draft._lastSubByMajor && draft._lastSubByMajor[major];
+      const chosen = (remembered && eligible.find((v) => v.id === remembered))
+        || eligible.find((v) => v.recommended)
+        || eligible[0];
+      if (chosen) selectVersionPreset(chosen.id);
     }
     function onBedrockCustomVersionInput(val) {
       draft.mcVersion = String(val || "").trim();
@@ -2707,7 +2793,7 @@
             <button type="button" class="edition-card ${ed === "java" ? "active" : ""}" role="radio" aria-checked="${ed === "java"}" data-action="pick-edition" data-edition="java">
               <div class="edition-card-head">
                 <span class="edition-card-title">${MauveUI.iconSvg("monitor", "ico-sm")} Java</span>
-                <span class="edition-card-tag">1.18.2–26.4+</span>
+                <span class="edition-card-tag">1.18–26.4+</span>
               </div>
               <div class="edition-card-desc">Paper &middot; up to 64ch</div>
             </button>
@@ -2789,7 +2875,15 @@
           </div>`;
       }
       const catalog = (app.versions && app.versions.length) ? app.versions : DEFAULT_VERSION_CATALOG;
-      const quickPicks = catalog.filter((v) => v.quick_pick || CURATED_QUICK_PICKS.has(v.id));
+      const majorGroups = buildMajorVersionGroups(catalog);
+      const curMajor = majorGroupOf(curVer);
+      let activeGroup = majorGroups.find((g) => g.major === curMajor);
+      if (!activeGroup) {
+        activeGroup = majorGroups.find((g) => (!isBoth || g.versions.some((v) => isGeyserVersionSupported(v.id)))) || majorGroups[0];
+      }
+      const activeSubs = activeGroup
+        ? (isBoth ? activeGroup.versions.filter((v) => isGeyserVersionSupported(v.id)) : activeGroup.versions)
+        : [];
       const curMeta = findVersionMeta(curVer);
       let bannerHtml = "";
       if (isBoth) {
@@ -2797,7 +2891,7 @@
         if (app.editionSwitchHint) {
           bannerHtml = `<div class="ver-note-banner geyser-cap-banner">${esc(app.editionSwitchHint)}${esc(viaNote)}</div>`;
         } else {
-          bannerHtml = `<div class="ver-note-banner geyser-cap-banner">Geyser cross-play supports <strong>1.18.2–${esc(maxGeyser)}</strong>${esc(viaNote)} &middot; 26.4+ is Java-only.</div>`;
+          bannerHtml = `<div class="ver-note-banner geyser-cap-banner">Geyser cross-play supports <strong>1.18–${esc(maxGeyser)}</strong>${esc(viaNote)} &middot; 26.4+ is Java-only.</div>`;
         }
       } else if (!isGeyserVersionSupported(curVer)) {
         bannerHtml = `<div class="ver-note-banner">MC ${esc(curVer)} is Java-only. Use <strong>Both</strong> (&le;${esc(maxGeyser)}) or <strong>Bedrock</strong> for mobile/console.</div>`;
@@ -2805,19 +2899,31 @@
       return `
         <div class="ver-picker">
           <div style="font-size:12.5px;font-weight:700;">Version</div>
-          <div class="ver-pill-row" role="radiogroup" aria-label="Minecraft version">
-            ${quickPicks.map((v) => {
-              const geyserOk = isGeyserVersionSupported(v.id);
+          <div class="ver-pill-row" role="radiogroup" aria-label="Minecraft major version">
+            ${majorGroups.map((g) => {
+              const geyserOk = g.versions.some((v) => isGeyserVersionSupported(v.id));
               const capped = isBoth && !geyserOk;
-              const active = !capped && curVer === v.id;
-              const dotCls = isBoth ? (v.geyser_cached ? "ready" : "") : (v.ready ? "ready" : "");
-              return `<button type="button" class="ver-pill ${active ? "active" : ""} ${capped ? "is-capped" : ""}" role="radio" aria-checked="${active}" ${capped ? `disabled title="Geyser cross-play is supported up to MC ${esc(maxGeyser)}"` : ""} data-action="pick-ver" data-ver="${esc(v.id)}">
+              const active = !capped && activeGroup && activeGroup.major === g.major;
+              const ready = isBoth
+                ? g.versions.some((v) => v.geyser_cached)
+                : g.versions.some((v) => v.ready);
+              const dotCls = ready ? "ready" : "";
+              return `<button type="button" class="ver-pill ${active ? "active" : ""} ${capped ? "is-capped" : ""}" role="radio" aria-checked="${active}" ${capped ? `disabled title="Geyser cross-play is supported up to MC ${esc(maxGeyser)}"` : ""} data-action="pick-major" data-major="${esc(g.major)}">
                 ${dotCls ? `<span class="ver-dot ${dotCls}"></span>` : ""}
-                <span>${esc(v.id)}</span>
+                <span>${esc(g.major)}</span>
                 ${capped ? `<span class="ver-pill-cap-tag">Java only</span>` : ""}
               </button>`;
             }).join("")}
           </div>
+          ${activeSubs.length ? `
+            <div class="ver-select-row">
+              <label for="mcSubversionSelect" class="ver-sub-label">Subversion</label>
+              <select id="mcSubversionSelect" class="wt-inset mc-input ver-sub-select" aria-label="Minecraft subversion">
+                ${activeSubs.map((v) => `<option value="${esc(v.id)}" ${v.id === curVer ? "selected" : ""}>${esc(formatSubversionOption(v, isBoth))}</option>`).join("")}
+                ${!activeSubs.some((v) => v.id === curVer) ? `<option value="${esc(curVer)}" selected>${esc(curVer)}</option>` : ""}
+              </select>
+              <span class="ver-sub-meta">${activeSubs.length === 1 ? "1 release" : `${activeSubs.length} releases`}</span>
+            </div>` : ""}
           ${bannerHtml}
         </div>`;
     }
@@ -3409,6 +3515,7 @@
       if (!el || el.disabled) return;
       const act = el.dataset.action;
       if (act === "pick-edition") selectEdition(el.dataset.edition);
+      else if (act === "pick-major") selectMajorVersion(el.dataset.major);
       else if (act === "pick-ver") selectVersionPreset(el.dataset.ver);
       else if (act === "toggle-bedrock-custom") {
         draft.customVersionMode = true;
@@ -3429,6 +3536,12 @@
           app.pendingPackFiles.splice(idx, 1);
           renderCreatePage();
         }
+      }
+    });
+    document.getElementById("workbenchControls").addEventListener("change", (ev) => {
+      const sel = ev.target.closest("#mcSubversionSelect");
+      if (sel && sel.value) {
+        selectVersionPreset(sel.value);
       }
     });
     document.getElementById("workbenchControls").addEventListener("dragover", (ev) => {
@@ -4420,6 +4533,7 @@
         if (d && d.ok && Array.isArray(d.versions) && d.versions.length) {
           app.versions = d.versions.map((v) => ({
             ...v,
+            major: v.major || majorGroupOf(v.id),
             quick_pick: Boolean(v.quick_pick || CURATED_QUICK_PICKS.has(v.id)),
           }));
           app.versionsApiAvailable = true;
@@ -4436,7 +4550,7 @@
           }
           if (app.page === "create" && app.configCat === "core" && !app.editingWorldId) {
             const focused = document.activeElement && document.activeElement.id;
-            if (focused !== "customMcVersionInput" && focused !== "bedrockCustomVersionInput" && focused !== "worldNameInput" && focused !== "seedInput") {
+            if (focused !== "mcSubversionSelect" && focused !== "customMcVersionInput" && focused !== "bedrockCustomVersionInput" && focused !== "worldNameInput" && focused !== "seedInput") {
               renderCreatePage();
             }
           }
