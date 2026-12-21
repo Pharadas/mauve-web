@@ -2299,7 +2299,7 @@
         document.getElementById("childWorldBannerName").textContent = `Inspecting Portal World: ${wTitle}`;
         document.getElementById("childWorldBannerText").textContent = t.sleeping
           ? "Currently sleeping (0 MB RAM). Click Start / Wake to bring online, or inspect logs, files, access, and backups from disk."
-          : `Live on ${currentMcAddr} · ${Number(t.server?.pss_mb || 0).toFixed(0)} MB PSS · ${(t.players || []).length} player(s)`;
+          : `Live on ${currentMcAddr} · ${Number(t.server?.pss_mb || t.server?.rss_mb || 0).toFixed(0)} MB PSS · ${(t.players || []).length} player(s)`;
         document.getElementById("childWorldStatsBtn").href = `/stats?world=${encodeURIComponent(selectedAdminWorld)}`;
         cwBanner.classList.remove("hidden");
       } else {
@@ -2433,12 +2433,13 @@
         : "Zero-tick standby";
       drawSparkline("sparkMspt", srv.mspt_history || [], "#10b981", 50);
 
-      document.getElementById("kpiMem").textContent = `${srv.pss_mb || srv.heap_used_mb || 0} MB`;
+      const memMbVal = srv.pss_mb || srv.rss_mb || srv.heap_used_mb || 0;
+      document.getElementById("kpiMem").textContent = `${memMbVal} MB`;
       const softTag = (srv.soft_max_heap_mb && srv.soft_max_heap_mb < srv.heap_max_mb)
         ? `${srv.soft_max_heap_mb}M elastic (max ${srv.heap_max_mb}M)`
         : `${srv.heap_max_mb || 0}M`;
       document.getElementById("kpiMemSub").textContent = (isNativeBedrock && !(srv.heap_max_mb > 0))
-        ? `Native BDS · Sim ${srv.resident_chunks ?? 0} ch`
+        ? `Native BDS · RSS ${srv.rss_mb ?? memMbVal}M · Sim ${srv.resident_chunks ?? 0} ch`
         : `Heap ${srv.heap_used_mb ?? 0}/${softTag} · Old ${srv.old_gen_pct ?? 0}% · Sim ${srv.resident_chunks ?? 0} ch`;
 
       document.getElementById("kpiOffload").textContent = `${comp.applied_chunks ?? 0} ch`;
