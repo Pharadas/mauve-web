@@ -731,8 +731,10 @@ fn classify_biome_tint(name: &str, json: &str) -> BiomeMapTint {
         _ => BiomeMapTint::default(),
     };
 
-    // Respect explicit overrides in the bundle's Mojang biome JSON (great for future biomes!)
-    if let Some(wc) = parse_json_color_field(json, "water_color") {
+    // Respect explicit overrides in the bundle's Mojang or datapack biome JSON
+    if let Some(wc) = parse_json_color_field(json, "water_color")
+        .or_else(|| parse_json_color_field(json, "minecraft:visual/water_color"))
+    {
         tint.water = wc;
     }
     if let Some(gc) = parse_json_color_field(json, "grass_color") {
@@ -755,9 +757,9 @@ pub fn build_biome_map_tints(data: &GeneratorData) -> Vec<BiomeMapTint> {
     tints
 }
 
-/// Format `"minecraft:cherry_grove"` -> `"Cherry Grove"`.
+/// Format `"minecraft:cherry_grove"` -> `"Cherry Grove"`, `"terralith:alpine_grove"` -> `"Alpine Grove"`.
 pub fn format_biome_display_name(raw: &str) -> String {
-    let short = raw.strip_prefix("minecraft:").unwrap_or(raw);
+    let short = raw.split_once(':').map_or(raw, |(_, path)| path);
     let mut out = String::with_capacity(short.len());
     let mut cap = true;
     for ch in short.chars() {
@@ -939,12 +941,12 @@ pub fn render_map_tile_v2_from_proto(
     out: &mut [u8; 2048],
 ) -> u32 {
     let min_y = proto.terrain.min_y();
-    let num_sections = (proto.terrain.height() / 16).clamp(1, 24) as usize;
+    let num_sections = (proto.terrain.height() / 16).clamp(1, 128) as usize;
     let max_y = min_y + (num_sections as i32) * 16 - 1;
 
     // Precompute section occupancy so empty sky sections are skipped in O(1).
     let block_states = bundle.data.block_states();
-    let mut sec_has_non_air = [false; 24];
+    let mut sec_has_non_air = [false; 128];
     let mut top_non_air_sec: isize = -1;
     for (sec, has_solid_slot) in sec_has_non_air.iter_mut().enumerate().take(num_sections) {
         if let Some(s) = proto.terrain.section(sec) {

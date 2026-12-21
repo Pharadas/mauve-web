@@ -102,6 +102,58 @@ function readWasmLastError(wasm) {
   return "";
 }
 
+function initWasmWithDatapacks(wasm, bundleView, datapackBufs, biomeRegistry) {
+  if (typeof wasm.wasm_clear_datapacks === "function") {
+    wasm.wasm_clear_datapacks();
+  }
+  if (Array.isArray(datapackBufs) && datapackBufs.length > 0) {
+    if (typeof wasm.wasm_alloc_datapack !== "function" || typeof wasm.wasm_add_datapack !== "function") {
+      throw new Error("Loaded mauve-worldgen.wasm does not support datapacks (rebuild WASM)");
+    }
+    for (let i = 0; i < datapackBufs.length; i++) {
+      const raw = datapackBufs[i];
+      if (!raw) continue;
+      const dpView = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+      if (dpView.byteLength === 0) continue;
+      const dpPtr = wasm.wasm_alloc_datapack(dpView.byteLength) >>> 0;
+      if (dpPtr === 0) {
+        const detail = readWasmLastError(wasm);
+        throw new Error(detail || `wasm_alloc_datapack(${dpView.byteLength}) failed`);
+      }
+      new Uint8Array(wasm.memory.buffer, dpPtr, dpView.byteLength).set(dpView);
+      const dpOk = wasm.wasm_add_datapack(dpView.byteLength) >>> 0;
+      if (dpOk !== 1) {
+        const detail = readWasmLastError(wasm);
+        throw new Error(detail ? `wasm_add_datapack failed: ${detail}` : "wasm_add_datapack failed");
+      }
+    }
+  }
+  if (
+    Array.isArray(biomeRegistry) &&
+    biomeRegistry.length > 0 &&
+    typeof wasm.wasm_set_biome_registry_json === "function" &&
+    typeof wasm.wasm_alloc_query === "function"
+  ) {
+    const enc = new TextEncoder().encode(JSON.stringify(biomeRegistry));
+    const qp = wasm.wasm_alloc_query(enc.byteLength) >>> 0;
+    if (qp !== 0) {
+      new Uint8Array(wasm.memory.buffer, qp, enc.byteLength).set(enc);
+      const bOk = wasm.wasm_set_biome_registry_json(enc.byteLength) >>> 0;
+      if (bOk !== 1) {
+        const detail = readWasmLastError(wasm);
+        throw new Error(detail ? `wasm_set_biome_registry_json failed: ${detail}` : "wasm_set_biome_registry_json failed");
+      }
+    }
+  }
+  const dstPtr = wasm.wasm_alloc_bundle(bundleView.byteLength) >>> 0;
+  new Uint8Array(wasm.memory.buffer, dstPtr, bundleView.byteLength).set(bundleView);
+  const ok = wasm.wasm_init_worldgen_bundle(bundleView.byteLength) >>> 0;
+  if (ok !== 1) {
+    const detail = readWasmLastError(wasm);
+    throw new Error(detail ? `wasm_init_worldgen_bundle failed: ${detail}` : "wasm_init_worldgen_bundle failed");
+  }
+}
+
 /**
  * Matches MauveChunkCodec.computeCanonicalChunkSha256 (Java 0x2E: excludes MCPL light trailer;
  * keeps MCPE & MCPS) and MauveBedrockCodec (Bedrock MCPB v1: hashes payload before MCBA trailer).
@@ -261,13 +313,7 @@ if (isComputeThread) {
         const inst = await WebAssembly.instantiate(m.wasmModule, {});
         wasm = inst.exports;
         const bView = new Uint8Array(m.bundleBuf);
-        const dstPtr = wasm.wasm_alloc_bundle(bView.byteLength) >>> 0;
-        new Uint8Array(wasm.memory.buffer, dstPtr, bView.byteLength).set(bView);
-        const ok = wasm.wasm_init_worldgen_bundle(bView.byteLength) >>> 0;
-        if (ok !== 1) {
-          const detail = readWasmLastError(wasm);
-          throw new Error(detail ? `wasm_init_worldgen_bundle failed: ${detail}` : "wasm_init_worldgen_bundle failed");
-        }
+        initWasmWithDatapacks(wasm, bView, m.datapackBufs, m.biomeRegistry);
         // Pre-warm seed state during parallel worker boot when spawn is already known
         // (Bedrock & returning Java worlds), avoiding redundant NoiseSpawnFinder runs!
         if (m.prewarmSeed === true && typeof m.spawnX === "number" && typeof m.spawnZ === "number") {
@@ -281,14 +327,24 @@ if (isComputeThread) {
           );
         }
         let biomeNamesJson = null;
-        if (m.workerId === 0 && typeof wasm.wasm_biome_names_json === "function" && typeof wasm.wasm_query_out_ptr === "function") {
-          const blen = wasm.wasm_biome_names_json() >>> 0;
-          if (blen > 0 && blen <= 131072) {
-            const bptr = wasm.wasm_query_out_ptr() >>> 0;
-            biomeNamesJson = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, bptr, blen));
+        let datapackInfoJson = null;
+        if (m.workerId === 0 && typeof wasm.wasm_query_out_ptr === "function") {
+          if (typeof wasm.wasm_biome_names_json === "function") {
+            const blen = wasm.wasm_biome_names_json() >>> 0;
+            if (blen > 0 && blen <= 131072) {
+              const bptr = wasm.wasm_query_out_ptr() >>> 0;
+              biomeNamesJson = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, bptr, blen));
+            }
+          }
+          if (typeof wasm.wasm_datapack_info_json === "function") {
+            const dlen = wasm.wasm_datapack_info_json() >>> 0;
+            if (dlen > 0 && dlen <= 131072) {
+              const dptr = wasm.wasm_query_out_ptr() >>> 0;
+              datapackInfoJson = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, dptr, dlen));
+            }
           }
         }
-        self.postMessage({ type: "READY", workerId: m.workerId, biomeNamesJson });
+        self.postMessage({ type: "READY", workerId: m.workerId, biomeNamesJson, datapackInfoJson });
       } catch (err) {
         self.postMessage({ type: "INIT_ERROR", workerId: m.workerId, error: String(err) });
       }
@@ -468,15 +524,26 @@ if (isComputeThread) {
   let wasmModule = null;
   let wasmBytes = 0;
   let bundleTemplate = null;
+  let datapackTemplates = [];
+  let localDatapacks = [];
+  let localDatapacksEpoch = 0;
   let bootPromise = null;
   let bootEpoch = 0;
   let sessionEpoch = 0;
   let wasmVersion = "";
   let worldgenVersion = "";
   let worldgenUrl = "/mauve-worldgen.bin";
+  let datapacksUrl = "";
+  let datapacksVersion = "";
+  let biomeRegistry = null;
+  let biomeRegistryKey = "";
   let bootedWasmVersion = null;
   let bootedWorldgenVersion = null;
   let bootedWorldgenUrl = null;
+  let bootedDatapacksUrl = null;
+  let bootedDatapacksVersion = null;
+  let bootedBiomeRegistryKey = null;
+  let bootedLocalDatapacksEpoch = -1;
   let pool = [];
   const slotRespawnCounts = new Map();
   let inlineWasm = null;
@@ -721,10 +788,15 @@ if (isComputeThread) {
     inlineBusy = false;
     wasmModule = null;
     bundleTemplate = null;
+    datapackTemplates = [];
     bootPromise = null;
     bootedWasmVersion = null;
     bootedWorldgenVersion = null;
     bootedWorldgenUrl = null;
+    bootedDatapacksUrl = null;
+    bootedDatapacksVersion = null;
+    bootedBiomeRegistryKey = null;
+    bootedLocalDatapacksEpoch = -1;
     biomeNamesEpochSent = -1;
     clearMapTileQueues();
     clearAllQueuesAndCaches();
@@ -849,6 +921,11 @@ if (isComputeThread) {
             biomeNamesEpochSent = myEpoch;
             try {
               self.postMessage({ type: "BIOME_NAMES", names: JSON.parse(m.biomeNamesJson) });
+            } catch (_) {}
+          }
+          if (m.datapackInfoJson && m.workerId === 0) {
+            try {
+              self.postMessage({ type: "DATAPACK_INFO", info: JSON.parse(m.datapackInfoJson) });
             } catch (_) {}
           }
           if (!settled) { settled = true; resolve(); }
@@ -988,7 +1065,21 @@ if (isComputeThread) {
         }
       };
       const copy = bundleTemplate.slice().buffer;
-      const initMsg = { type: "INIT", workerId: idx, wasmModule, bundleBuf: copy };
+      const dpCopies = [];
+      const transfers = [copy];
+      for (const dp of datapackTemplates) {
+        const dpAb = dp.slice().buffer;
+        dpCopies.push(dpAb);
+        transfers.push(dpAb);
+      }
+      const initMsg = {
+        type: "INIT",
+        workerId: idx,
+        wasmModule,
+        bundleBuf: copy,
+        datapackBufs: dpCopies,
+        biomeRegistry,
+      };
       if (seedReady && knownSpawnX !== null && knownSpawnZ !== null) {
         initMsg.prewarmSeed = true;
         initMsg.seedLo = seedLo;
@@ -998,7 +1089,7 @@ if (isComputeThread) {
         initMsg.spawnX = knownSpawnX;
         initMsg.spawnZ = knownSpawnZ;
       }
-      w.postMessage(initMsg, [copy]);
+      w.postMessage(initMsg, transfers);
     });
   }
 
@@ -1008,15 +1099,32 @@ if (isComputeThread) {
     const reqWasmV = wasmVersion;
     const reqBundleV = worldgenVersion;
     const reqBundleUrl = worldgenUrl || "/mauve-worldgen.bin";
+    const reqDpUrl = datapacksUrl || "";
+    const reqDpV = datapacksVersion || "";
+    const reqBioKey = biomeRegistryKey || "";
+    const reqLocalEpoch = localDatapacksEpoch;
     bootedWasmVersion = reqWasmV;
     bootedWorldgenVersion = reqBundleV;
     bootedWorldgenUrl = reqBundleUrl;
+    bootedDatapacksUrl = reqDpUrl;
+    bootedDatapacksVersion = reqDpV;
+    bootedBiomeRegistryKey = reqBioKey;
+    bootedLocalDatapacksEpoch = reqLocalEpoch;
     const p = (async () => {
-      emitStatus("loading", "Downloading WASM engine & worldgen bundle...");
+      emitStatus("loading", reqDpUrl ? "Downloading WASM engine, worldgen bundle & datapacks..." : "Downloading WASM engine & worldgen bundle...");
       const bundleUrl = versionedUrl(reqBundleUrl, reqBundleV);
-      const [mod, bundleResp] = await Promise.all([
+      const dpFetchPromise = reqDpUrl
+        ? fetch(versionedUrl(reqDpUrl, reqDpV)).then(async (resp) => {
+            if (resp.status === 204 || resp.status === 404) return null;
+            if (!resp.ok) throw new Error(`Failed to fetch datapacks ${reqDpUrl} (${resp.status})`);
+            const buf = new Uint8Array(await resp.arrayBuffer());
+            return buf.byteLength > 0 ? buf : null;
+          })
+        : Promise.resolve(null);
+      const [mod, bundleResp, serverDpBuf] = await Promise.all([
         compileWasm(reqWasmV),
         fetch(bundleUrl),
+        dpFetchPromise,
       ]);
       if (!bundleResp.ok) {
         throw new Error(`Failed to fetch ${bundleUrl} (${bundleResp.status})`);
@@ -1025,6 +1133,11 @@ if (isComputeThread) {
       if (myEpoch !== bootEpoch) throw new Error("WASM boot superseded by reload");
       wasmModule = mod;
       bundleTemplate = bundleBuf;
+      datapackTemplates = [];
+      if (serverDpBuf) datapackTemplates.push(serverDpBuf);
+      for (const ldp of localDatapacks) {
+        if (ldp && ldp.byteLength > 0) datapackTemplates.push(ldp);
+      }
 
       let nestedOk = false;
       if (typeof Worker === "function") {
@@ -1080,12 +1193,11 @@ if (isComputeThread) {
       if (!nestedOk) {
         const inst = await WebAssembly.instantiate(wasmModule, {});
         inlineWasm = inst.exports;
-        const dstPtr = inlineWasm.wasm_alloc_bundle(bundleTemplate.byteLength) >>> 0;
-        new Uint8Array(inlineWasm.memory.buffer, dstPtr, bundleTemplate.byteLength).set(bundleTemplate);
-        if ((inlineWasm.wasm_init_worldgen_bundle(bundleTemplate.byteLength) >>> 0) !== 1) {
-          const detail = readWasmLastError(inlineWasm);
+        try {
+          initWasmWithDatapacks(inlineWasm, bundleTemplate, datapackTemplates, biomeRegistry);
+        } catch (err) {
           inlineWasm = null;
-          throw new Error(detail ? `inline wasm_init_worldgen_bundle failed: ${detail}` : "inline wasm_init_worldgen_bundle failed");
+          throw new Error(`inline ${err.message || err}`);
         }
         if (biomeNamesEpochSent !== myEpoch && typeof inlineWasm.wasm_biome_names_json === "function" && typeof inlineWasm.wasm_query_out_ptr === "function") {
           const blen = inlineWasm.wasm_biome_names_json() >>> 0;
@@ -1094,6 +1206,15 @@ if (isComputeThread) {
             try {
               const str = new TextDecoder().decode(new Uint8Array(inlineWasm.memory.buffer, inlineWasm.wasm_query_out_ptr() >>> 0, blen));
               self.postMessage({ type: "BIOME_NAMES", names: JSON.parse(str) });
+            } catch (_) {}
+          }
+        }
+        if (typeof inlineWasm.wasm_datapack_info_json === "function" && typeof inlineWasm.wasm_query_out_ptr === "function") {
+          const dlen = inlineWasm.wasm_datapack_info_json() >>> 0;
+          if (dlen > 0 && dlen <= 131072) {
+            try {
+              const dstr = new TextDecoder().decode(new Uint8Array(inlineWasm.memory.buffer, inlineWasm.wasm_query_out_ptr() >>> 0, dlen));
+              self.postMessage({ type: "DATAPACK_INFO", info: JSON.parse(dstr) });
             } catch (_) {}
           }
         }
@@ -1118,6 +1239,10 @@ if (isComputeThread) {
         bootedWasmVersion = null;
         bootedWorldgenVersion = null;
         bootedWorldgenUrl = null;
+        bootedDatapacksUrl = null;
+        bootedDatapacksVersion = null;
+        bootedBiomeRegistryKey = null;
+        bootedLocalDatapacksEpoch = -1;
       }
       throw err;
     });
@@ -2047,6 +2172,10 @@ if (isComputeThread) {
         reconnectDelayMs = 250;
         const nextWasmV = typeof msg.wasm_v === "string" ? msg.wasm_v : "";
         const nextBundleV = typeof msg.worldgen_v === "string" ? msg.worldgen_v : "";
+        const nextDpUrl = (typeof msg.datapacks_url === "string" && msg.datapacks_url.startsWith("/")) ? msg.datapacks_url : "";
+        const nextDpV = typeof msg.datapacks_v === "string" ? msg.datapacks_v : "";
+        const nextBiomeReg = Array.isArray(msg.biome_registry) && msg.biome_registry.length > 0 ? msg.biome_registry : null;
+        const nextBioKey = nextBiomeReg ? nextBiomeReg.join(",") : "";
         let nextBundleUrl = "/mauve-worldgen.bin";
         if (typeof msg.worldgen_url === "string" && msg.worldgen_url.startsWith("/")) {
           nextBundleUrl = msg.worldgen_url;
@@ -2061,13 +2190,20 @@ if (isComputeThread) {
         if (bootPromise && (
           (nextWasmV && bootedWasmVersion !== nextWasmV) ||
           (nextBundleV && bootedWorldgenVersion !== nextBundleV) ||
-          (bootedWorldgenUrl && bootedWorldgenUrl !== nextBundleUrl)
+          (bootedWorldgenUrl && bootedWorldgenUrl !== nextBundleUrl) ||
+          (bootedDatapacksUrl !== nextDpUrl) ||
+          (bootedDatapacksVersion !== nextDpV) ||
+          (bootedBiomeRegistryKey !== nextBioKey)
         )) {
           resetWasmPoolForReload();
         }
         if (nextWasmV) wasmVersion = nextWasmV;
         if (nextBundleV) worldgenVersion = nextBundleV;
         worldgenUrl = nextBundleUrl;
+        datapacksUrl = nextDpUrl;
+        datapacksVersion = nextDpV;
+        biomeRegistry = nextBiomeReg;
+        biomeRegistryKey = nextBioKey;
         seedLo = msg.seed_lo >>> 0;
         seedHi = msg.seed_hi >>> 0;
         levelTypeCode = levelTypeToCode(msg.level_type);
@@ -2245,6 +2381,21 @@ if (isComputeThread) {
         threads: targetThreads,
       };
       connectWs();
+    } else if (m.type === "SET_DATAPACKS") {
+      const incoming = Array.isArray(m.datapacks) ? m.datapacks : [];
+      localDatapacks = incoming
+        .filter((b) => b && (b.byteLength > 0))
+        .map((b) => (b instanceof Uint8Array ? b : new Uint8Array(b)));
+      localDatapacksEpoch++;
+      if (bootPromise) {
+        resetWasmPoolForReload();
+        ensureWasmBooted().then(() => {
+          self.postMessage({ type: "DATAPACKS_RELOADED", count: localDatapacks.length });
+          drain();
+        }).catch((err) => {
+          self.postMessage({ type: "WASM_ERROR", error: err?.message || String(err) });
+        });
+      }
     } else if (m.type === "BOOT_EXPLORER") {
       if (typeof m.isMobile === "boolean") isMobile = m.isMobile;
       if (typeof m.hidden === "boolean") pageHidden = m.hidden;
@@ -2253,19 +2404,39 @@ if (isComputeThread) {
       const nextBundleUrl = (typeof m.worldgenUrl === "string" && m.worldgenUrl.startsWith("/"))
         ? m.worldgenUrl
         : "/mauve-worldgen.bin";
+      const nextDpUrl = (typeof m.datapacksUrl === "string" && m.datapacksUrl.startsWith("/"))
+        ? m.datapacksUrl
+        : "";
+      const nextDpV = typeof m.datapacksVersion === "string" ? m.datapacksVersion : "";
+      const nextBiomeReg = Array.isArray(m.biomeRegistry) && m.biomeRegistry.length > 0 ? m.biomeRegistry : null;
+      const nextBioKey = nextBiomeReg ? nextBiomeReg.join(",") : "";
+      if (Array.isArray(m.datapacks)) {
+        localDatapacks = m.datapacks
+          .filter((b) => b && b.byteLength > 0)
+          .map((b) => (b instanceof Uint8Array ? b : new Uint8Array(b)));
+        localDatapacksEpoch++;
+      }
       const wsActive = Boolean(ws && ws.readyState === WebSocket.OPEN);
       if (!wsActive) {
         inGameLocked = false;
         if (bootPromise && (
           (nextWasmV && bootedWasmVersion !== nextWasmV) ||
           (nextBundleV && bootedWorldgenVersion !== nextBundleV) ||
-          (bootedWorldgenUrl && bootedWorldgenUrl !== nextBundleUrl)
+          (bootedWorldgenUrl && bootedWorldgenUrl !== nextBundleUrl) ||
+          (bootedDatapacksUrl !== nextDpUrl) ||
+          (bootedDatapacksVersion !== nextDpV) ||
+          (bootedBiomeRegistryKey !== nextBioKey) ||
+          (bootedLocalDatapacksEpoch !== localDatapacksEpoch)
         )) {
           resetWasmPoolForReload();
         }
         if (nextWasmV) wasmVersion = nextWasmV;
         if (nextBundleV) worldgenVersion = nextBundleV;
         worldgenUrl = nextBundleUrl;
+        datapacksUrl = nextDpUrl;
+        datapacksVersion = nextDpV;
+        biomeRegistry = nextBiomeReg;
+        biomeRegistryKey = nextBioKey;
         seedLo = m.seedLo >>> 0;
         seedHi = m.seedHi >>> 0;
         knownSpawnX = (typeof m.spawnX === "number" && Number.isFinite(m.spawnX)) ? (m.spawnX | 0) : null;

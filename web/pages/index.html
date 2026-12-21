@@ -6010,6 +6010,9 @@
           wasmVersion: data.wasm_v || "",
           worldgenVersion: data.worldgen_v || "",
           worldgenUrl: data.worldgen_url || "/mauve-worldgen.bin",
+          datapacksUrl: data.datapacks_url || "",
+          datapacksVersion: data.datapacks_v || "",
+          biomeRegistry: Array.isArray(data.biome_registry) ? data.biome_registry : null,
           isMobile: isMobileDevice,
           hidden: Boolean(document.hidden),
         });
@@ -6045,6 +6048,10 @@
         if (m.names && typeof m.names === "object") {
           wasmBiomeNames = m.names;
           if (hoverWorld) updateHoverReadout(hoverWorld.bx, hoverWorld.bz);
+        }
+      } else if (m.type === "DATAPACK_INFO") {
+        if (m.info && Array.isArray(m.info.packs) && m.info.packs.length > 0) {
+          addLog("#c084fc", "DATAPACK", `Loaded ${m.info.packs.join(", ")} (${m.info.custom_biomes || 0} custom biomes, ${m.info.total_biomes || 0} total)`);
         }
       } else if (m.type === "EXPLORER_READY") {
         explorerReady = true;

@@ -101,11 +101,194 @@ pub fn java_biome_to_bedrock_id(name: &str) -> i32 {
     }
 }
 
+/// Climate- and name-aware fallback mapping for custom datapack biomes (Terralith, Incendium,
+/// Stellarity, CliffTree, WWOO, etc.) so Bedrock clients receive authentic sky/grass/weather
+/// and passive mob spawns instead of mapping every custom biome to plains.
+pub fn custom_java_biome_to_bedrock_id(name: &str, biome_json: &str) -> i32 {
+    if name.starts_with("minecraft:") || !name.contains(':') {
+        return java_biome_to_bedrock_id(name);
+    }
+    let path = name
+        .split_once(':')
+        .map_or(name, |(_, p)| p)
+        .to_ascii_lowercase();
+
+    // Dimension-specific custom biomes first
+    if path.contains("nether")
+        || path.contains("infernal")
+        || path.contains("ash_barrens")
+        || path.contains("withered")
+        || path.contains("toxic_heap")
+        || path.contains("quartz_flats")
+        || path.contains("crimson")
+        || path.contains("warped")
+        || path.contains("soul_")
+        || path.contains("basalt")
+        || path.contains("magma")
+    {
+        if path.contains("crimson") || path.contains("scarlet") || path.contains("weeping") {
+            return 179; // crimson_forest
+        }
+        if path.contains("warped") || path.contains("toxic") {
+            return 180; // warped_forest
+        }
+        if path.contains("soul") || path.contains("withered") || path.contains("ash") {
+            return 178; // soul_sand_valley
+        }
+        if path.contains("basalt") || path.contains("volcan") || path.contains("magma") {
+            return 181; // basalt_deltas
+        }
+        return 8; // nether_wastes
+    }
+    if path.contains("end_")
+        || path.contains("_end")
+        || path.contains("void")
+        || path.contains("chorus")
+        || path.contains("astral")
+        || path.contains("starlight")
+        || path.contains("crystal_crags")
+        || path.contains("shadow")
+    {
+        return 9; // the_end
+    }
+
+    // Caves & underground
+    if path.contains("deep_dark") || path.contains("sculk") {
+        return 190;
+    }
+    if path.contains("lush") || path.contains("underground_jungle") {
+        return 187;
+    }
+    if path.contains("dripstone") || path.contains("mantle") || path.contains("cave") || path.contains("granite") || path.contains("diorite") || path.contains("andesite") || path.contains("tuff") {
+        return 188;
+    }
+
+    // Oceans, rivers, beaches
+    if path.contains("ocean") || path.contains("sea") || path.contains("coral") || path.contains("reef") || path.contains("lagoon") {
+        if path.contains("frozen") || path.contains("ice") || path.contains("glacial") {
+            return 47;
+        }
+        if path.contains("warm") || path.contains("coral") || path.contains("tropical") {
+            return 40;
+        }
+        if path.contains("cold") {
+            return 44;
+        }
+        return if path.contains("deep") { 24 } else { 0 };
+    }
+    if path.contains("river") || path.contains("creek") || path.contains("stream") {
+        return if path.contains("frozen") || path.contains("ice") { 11 } else { 7 };
+    }
+    if path.contains("beach") || path.contains("shore") || path.contains("coast") || path.contains("cove") {
+        if path.contains("snow") || path.contains("frozen") {
+            return 26;
+        }
+        if path.contains("stony") || path.contains("gravel") || path.contains("rock") || path.contains("cliff") {
+            return 25;
+        }
+        return 16;
+    }
+
+    // Distinct Overworld biome families
+    if path.contains("cherry") || path.contains("sakura") || path.contains("blossom") {
+        return 192; // cherry_grove
+    }
+    if path.contains("pale") {
+        return 193; // pale_garden
+    }
+    if path.contains("mangrove") || path.contains("bayou") {
+        return 191; // mangrove_swamp
+    }
+    if path.contains("swamp") || path.contains("marsh") || path.contains("bog") || path.contains("mire") || path.contains("fen") || path.contains("wetland") {
+        return 6; // swamp
+    }
+    if path.contains("mushroom") || path.contains("fungal") || path.contains("mycel") {
+        return 14; // mushroom_fields
+    }
+    if path.contains("badlands") || path.contains("mesa") || path.contains("bryce") || path.contains("canyon") || path.contains("red_rock") || path.contains("terracotta") || path.contains("painted") {
+        return if path.contains("wooded") { 38 } else { 37 };
+    }
+    if path.contains("desert") || path.contains("dune") || path.contains("oasis") || path.contains("sand") || path.contains("arid") {
+        return 2; // desert
+    }
+    if path.contains("jungle") || path.contains("rainforest") || path.contains("tropical") {
+        return if path.contains("bamboo") { 48 } else { 21 };
+    }
+    if path.contains("savanna") || path.contains("steppe") || path.contains("brushland") || path.contains("shrub") || path.contains("outback") {
+        return if path.contains("plateau") || path.contains("highland") { 36 } else { 35 };
+    }
+    if path.contains("ice") || path.contains("glacier") || path.contains("glacial") || path.contains("frozen") {
+        return if path.contains("peak") || path.contains("mountain") { 183 } else { 140 };
+    }
+    if path.contains("snow") || path.contains("winter") || path.contains("tundra") || path.contains("frost") || path.contains("siberian") || path.contains("arctic") {
+        if path.contains("taiga") || path.contains("pine") || path.contains("spruce") || path.contains("forest") {
+            return 30; // snowy_taiga
+        }
+        if path.contains("slope") || path.contains("peak") || path.contains("mountain") || path.contains("alpine") {
+            return 184; // snowy_slopes
+        }
+        return 12; // snowy_plains
+    }
+    if path.contains("volcan") || path.contains("caldera") || path.contains("stony_peak") || path.contains("crag") || path.contains("slate") {
+        return 189; // stony_peaks
+    }
+    if path.contains("peak") || path.contains("alpine") || path.contains("mountain") || path.contains("cliff") {
+        return 182; // jagged_peaks
+    }
+    if path.contains("birch") || path.contains("aspen") {
+        return 27; // birch_forest
+    }
+    if path.contains("dark") || path.contains("spooky") || path.contains("haunted") || path.contains("moonlight") {
+        return 29; // dark_forest
+    }
+    if path.contains("taiga") || path.contains("pine") || path.contains("spruce") || path.contains("redwood") || path.contains("sequoia") || path.contains("shield") || path.contains("boreal") {
+        return 5; // taiga
+    }
+    if path.contains("meadow") || path.contains("lavender") || path.contains("blooming") || path.contains("flower") || path.contains("valley") || path.contains("orchard") {
+        return 186; // meadow
+    }
+    if path.contains("grove") {
+        return 185; // grove
+    }
+    if path.contains("forest") || path.contains("wood") || path.contains("autumn") || path.contains("maple") || path.contains("thicket") {
+        return 4; // forest
+    }
+    if path.contains("hill") || path.contains("highland") || path.contains("ridge") || path.contains("plateau") {
+        return 3; // windswept_hills
+    }
+
+    // Climate-based fallback parsed directly from biome JSON `temperature` & `has_precipitation`
+    if let Ok(v) = serde_json::from_str::<serde_json::Value>(biome_json) {
+        let temp = v.get("temperature").and_then(|t| t.as_f64()).unwrap_or(0.8);
+        let precip = v
+            .get("has_precipitation")
+            .and_then(|p| p.as_bool())
+            .unwrap_or(true);
+        if temp <= 0.15 {
+            return 12; // snowy_plains
+        }
+        if temp <= 0.35 {
+            return 5; // taiga
+        }
+        if !precip && temp >= 1.5 {
+            return 2; // desert
+        }
+        if !precip && temp >= 1.0 {
+            return 35; // savanna
+        }
+    }
+    1 // plains
+}
+
 /// Precomputes `gen_biome_id -> bedrock_biome_id` for every biome registered in `GeneratorData`.
 pub fn build_gen_biome_to_bedrock(data: &GeneratorData) -> Vec<i32> {
     data.biome_names()
         .iter()
-        .map(|name| java_biome_to_bedrock_id(name))
+        .enumerate()
+        .map(|(i, name)| {
+            let json = data.biome_json(horizon_world::worldgen::biome::BiomeId(i as u32));
+            custom_java_biome_to_bedrock_id(name, json)
+        })
         .collect()
 }
 

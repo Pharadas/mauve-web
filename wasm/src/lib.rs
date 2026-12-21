@@ -17,7 +17,7 @@ pub mod java;
 pub mod locate;
 pub mod map;
 
-pub use java::{bundle, decorate, light, wire};
+pub use java::{bundle, datapack, decorate, light, wire};
 
 pub use bundle::{
     WIRE_FLAG_BIOMES_4096, WIRE_FLAG_FIXED_SIZE_LONGS, WIRE_FLAG_NBT_NAMED_ROOT,
@@ -471,7 +471,7 @@ impl WasmSeedState {
         })
     }
 
-    fn ensure_dim_initialized(&mut self, dim: u8) {
+    fn ensure_dim_initialized(&mut self, dim: u8) -> Result<(), String> {
         match dim {
             1 if self.nether_worker.is_none() => {
                 let g = OverworldGenerator::for_world_with_settings(
@@ -482,7 +482,7 @@ impl WasmSeedState {
                     self.generate_structures,
                     None,
                 )
-                .expect("Nether generator init failed");
+                .map_err(|e| format!("Nether generator init failed: {e}"))?;
                 let mut w = g.worker();
                 w.set_structure_mobs(self.structure_mobs.clone());
                 self.nether_gen = Some(g);
@@ -497,7 +497,7 @@ impl WasmSeedState {
                     self.generate_structures,
                     None,
                 )
-                .expect("End generator init failed");
+                .map_err(|e| format!("End generator init failed: {e}"))?;
                 let mut w = g.worker();
                 w.set_structure_mobs(self.structure_mobs.clone());
                 self.end_gen = Some(g);
@@ -505,11 +505,12 @@ impl WasmSeedState {
             }
             _ => {}
         }
+        Ok(())
     }
 
     fn worker_for_dim(&mut self, dim: u8) -> &mut GeneratorWorker {
         debug_assert!(dim <= 2);
-        self.ensure_dim_initialized(dim);
+        let _ = self.ensure_dim_initialized(dim);
         match dim {
             1 => self.nether_worker.as_mut().unwrap(),
             2 => self.end_worker.as_mut().unwrap(),
@@ -634,7 +635,10 @@ impl WasmSeedState {
             return 0;
         }
         let dim_idx = dim as usize;
-        self.ensure_dim_initialized(dim);
+        if self.ensure_dim_initialized(dim).is_err() {
+            out.fill(0);
+            return 0;
+        }
         if let Some((proto, ts)) = self.decorated_caches[dim_idx].get_mut(&(cx, cz)) {
             self.access_clock += 1;
             *ts = self.access_clock;
@@ -814,7 +818,9 @@ impl WasmSeedState {
 
         let pos = ChunkPos::new(cx, cz);
         let dim_idx = dim as usize;
-        self.ensure_dim_initialized(dim);
+        if self.ensure_dim_initialized(dim).is_err() {
+            return 0;
+        }
 
         let mut decorated_in_wasm = false;
         let mut save_decorated_for_light = false;
@@ -1565,7 +1571,9 @@ impl WasmSeedState {
         }
         let pos = ChunkPos::new(cx, cz);
         let dim_idx = dim as usize;
-        self.ensure_dim_initialized(dim);
+        if self.ensure_dim_initialized(dim).is_err() {
+            return 0;
+        }
 
         let mut decorated_in_wasm = false;
         let mut save_decorated = false;
@@ -1876,6 +1884,12 @@ impl WasmSeedState {
 #[cfg(target_arch = "wasm32")]
 static mut BUNDLE_UPLOAD_BUF: Vec<u8> = Vec::new();
 #[cfg(target_arch = "wasm32")]
+static mut DATAPACK_UPLOAD_BUF: Vec<u8> = Vec::new();
+#[cfg(target_arch = "wasm32")]
+static mut STAGED_DATAPACK_BLOBS: Vec<Vec<u8>> = Vec::new();
+#[cfg(target_arch = "wasm32")]
+static mut STAGED_BIOME_REGISTRY: Option<Vec<String>> = None;
+#[cfg(target_arch = "wasm32")]
 static mut CACHED_BUNDLE: Option<Arc<WasmWorldgenBundle>> = None;
 #[cfg(target_arch = "wasm32")]
 static mut CACHED_SEED_STATE: Option<WasmSeedState> = None;
@@ -1996,11 +2010,123 @@ pub extern "C" fn wasm_alloc_bundle(len: usize) -> *mut u8 {
 
 #[cfg(target_arch = "wasm32")]
 #[unsafe(no_mangle)]
+pub extern "C" fn wasm_clear_datapacks() {
+    clear_wasm_error();
+    unsafe {
+        DATAPACK_UPLOAD_BUF = Vec::new();
+        STAGED_DATAPACK_BLOBS.clear();
+        STAGED_BIOME_REGISTRY = None;
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn wasm_alloc_datapack(len: usize) -> *mut u8 {
+    clear_wasm_error();
+    if len == 0 || len > MAX_WASM_BUNDLE_BYTES {
+        record_wasm_error("datapack allocation size out of bounds");
+        return std::ptr::null_mut();
+    }
+    unsafe {
+        DATAPACK_UPLOAD_BUF = vec![0u8; len];
+        DATAPACK_UPLOAD_BUF.as_mut_ptr()
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn wasm_add_datapack(len: usize) -> u32 {
+    clear_wasm_error();
+    unsafe {
+        let mut blob = std::mem::take(&mut DATAPACK_UPLOAD_BUF);
+        blob.truncate(len);
+        if blob.len() < 4 {
+            record_wasm_error("datapack payload too short");
+            return 0;
+        }
+        STAGED_DATAPACK_BLOBS.push(blob);
+        1
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn wasm_set_biome_registry_json(len: usize) -> u32 {
+    clear_wasm_error();
+    unsafe {
+        let slice = &QUERY_IN_BUF[..len.min(QUERY_IN_BUF.len())];
+        let Ok(json) = std::str::from_utf8(slice) else {
+            record_wasm_error("biome registry JSON is not valid UTF-8");
+            return 0;
+        };
+        match datapack::parse_biome_registry_json(json) {
+            Ok(list) => {
+                STAGED_BIOME_REGISTRY = if list.is_empty() { None } else { Some(list) };
+                1
+            }
+            Err(err) => {
+                record_wasm_error(&err);
+                0
+            }
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn wasm_datapack_info_json() -> usize {
+    unsafe {
+        QUERY_OUT_BUF.clear();
+        if let Some(bundle) = CACHED_BUNDLE.as_ref() {
+            QUERY_OUT_BUF.extend_from_slice(bundle.datapack_info_json.as_bytes());
+        } else {
+            QUERY_OUT_BUF.extend_from_slice(
+                b"{\"packs\":[],\"files_read\":0,\"templates_read\":0,\"custom_biomes\":0,\"total_biomes\":0,\"warnings\":[]}",
+            );
+        }
+        QUERY_OUT_BUF.len()
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
 pub extern "C" fn wasm_init_worldgen_bundle(len: usize) -> u32 {
     clear_wasm_error();
     unsafe {
         let slice = &BUNDLE_UPLOAD_BUF[..len.min(BUNDLE_UPLOAD_BUF.len())];
-        let parsed = WasmWorldgenBundle::from_bundle_bytes(slice);
+        let staged_blobs = std::mem::take(&mut STAGED_DATAPACK_BLOBS);
+        let biome_order = STAGED_BIOME_REGISTRY.take();
+        let target_pack_format = bundle::peek_bundle_pack_format(slice);
+        let mut overrides = horizon_world::worldgen::overrides::WorldgenOverrides::default();
+        let mut dp_stats = datapack::DatapackLoadStats::default();
+        let mut dp_err: Option<String> = None;
+        for (idx, blob) in staged_blobs.iter().enumerate() {
+            let label = format!("datapack_{}", idx + 1);
+            if let Err(err) = datapack::load_datapack_bytes_for_format(
+                &label,
+                blob,
+                target_pack_format,
+                &mut overrides,
+                &mut dp_stats,
+            ) {
+                dp_err = Some(err);
+                break;
+            }
+        }
+        drop(staged_blobs);
+        if let Some(err) = dp_err {
+            BUNDLE_UPLOAD_BUF = Vec::new();
+            CACHED_BUNDLE = None;
+            CACHED_SEED_STATE = None;
+            record_wasm_error(&err);
+            return 0;
+        }
+        let parsed = WasmWorldgenBundle::from_bundle_bytes_with_datapacks(
+            slice,
+            &overrides,
+            biome_order.as_deref(),
+            &dp_stats,
+        );
         BUNDLE_UPLOAD_BUF = Vec::new();
         match parsed {
             Ok(bundle) => {
@@ -2041,7 +2167,10 @@ pub extern "C" fn wasm_bundle_wire_flags() -> u32 {
 #[cfg(target_arch = "wasm32")]
 #[unsafe(no_mangle)]
 pub extern "C" fn wasm_init_seed(seed_lo: u32, seed_hi: u32) {
-    let _ = ensure_wasm_seed_state(seed_lo, seed_hi);
+    clear_wasm_error();
+    if let Err(err) = try_ensure_wasm_seed_state_with_spawn(seed_lo, seed_hi, None) {
+        record_wasm_error(&err);
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2052,11 +2181,14 @@ pub extern "C" fn wasm_init_world_settings(
     level_type: u32,
     generate_structures: u32,
 ) {
+    clear_wasm_error();
     unsafe {
         TARGET_LEVEL_TYPE = level_type.min(LEVEL_TYPE_AMPLIFIED);
         TARGET_GEN_STRUCTURES = generate_structures != 0;
     }
-    let _ = ensure_wasm_seed_state(seed_lo, seed_hi);
+    if let Err(err) = try_ensure_wasm_seed_state_with_spawn(seed_lo, seed_hi, None) {
+        record_wasm_error(&err);
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2067,7 +2199,10 @@ pub extern "C" fn wasm_init_seed_with_spawn(
     spawn_x: i32,
     spawn_z: i32,
 ) {
-    let _ = ensure_wasm_seed_state_with_spawn(seed_lo, seed_hi, Some([spawn_x, spawn_z]));
+    clear_wasm_error();
+    if let Err(err) = try_ensure_wasm_seed_state_with_spawn(seed_lo, seed_hi, Some([spawn_x, spawn_z])) {
+        record_wasm_error(&err);
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2080,11 +2215,14 @@ pub extern "C" fn wasm_init_world_settings_with_spawn(
     spawn_x: i32,
     spawn_z: i32,
 ) {
+    clear_wasm_error();
     unsafe {
         TARGET_LEVEL_TYPE = level_type.min(LEVEL_TYPE_AMPLIFIED);
         TARGET_GEN_STRUCTURES = generate_structures != 0;
     }
-    let _ = ensure_wasm_seed_state_with_spawn(seed_lo, seed_hi, Some([spawn_x, spawn_z]));
+    if let Err(err) = try_ensure_wasm_seed_state_with_spawn(seed_lo, seed_hi, Some([spawn_x, spawn_z])) {
+        record_wasm_error(&err);
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -3208,5 +3346,241 @@ mod tests {
             air_carved >= 4,
             "crevasse must carve air gap below brittle_ice, got {air_carved}"
         );
+    }
+
+    #[test]
+    fn terralith_datapack_loads_and_generates_custom_biomes() {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        use std::path::Path;
+
+        let Ok(zip_path) = std::env::var("MAUVE_TEST_TERRALITH_ZIP") else {
+            return;
+        };
+        if !Path::new(&zip_path).is_file() {
+            return;
+        }
+        let bundle_candidates = [
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../cache/mauve-worldgen.bin.gz"),
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../mauve-server/cache/mauve-worldgen.bin.gz"
+            ),
+        ];
+        let Some(bundle_path) = bundle_candidates.iter().find(|p| Path::new(p).is_file()) else {
+            panic!("missing base mauve-worldgen.bin.gz bundle for Terralith test");
+        };
+
+        let mut dec = GzDecoder::new(std::fs::File::open(bundle_path).unwrap());
+        let mut raw_bundle = Vec::new();
+        dec.read_to_end(&mut raw_bundle).unwrap();
+
+        let zip_bytes = std::fs::read(&zip_path).unwrap();
+        let mut ov = horizon_world::worldgen::overrides::WorldgenOverrides::default();
+        let mut stats = datapack::DatapackLoadStats::default();
+        datapack::load_datapack_bytes("terralith", &zip_bytes, &mut ov, &mut stats)
+            .expect("Terralith ZIP load failed");
+        eprintln!(
+            "[TERRALITH] Loaded {} worldgen JSONs, {} NBT templates ({:.2} MiB uncompressed)",
+            stats.files_read,
+            stats.templates_read,
+            stats.total_bytes as f64 / (1024.0 * 1024.0)
+        );
+        assert!(stats.files_read > 1000);
+        assert!(stats.templates_read > 100);
+
+        let bundle = WasmWorldgenBundle::from_bundle_bytes_with_datapacks(
+            &raw_bundle,
+            &ov,
+            None,
+            &stats,
+        )
+        .expect("WasmWorldgenBundle with Terralith failed");
+        let custom_biomes: Vec<_> = bundle
+            .data
+            .biome_names()
+            .iter()
+            .filter(|b| b.starts_with("terralith:"))
+            .collect();
+        eprintln!(
+            "[TERRALITH] Total biomes={}, custom terralith biomes={}, warnings={}",
+            bundle.data.biome_names().len(),
+            custom_biomes.len(),
+            bundle.data.warnings().len()
+        );
+        if !bundle.data.warnings().is_empty() {
+            for w in bundle.data.warnings().iter().take(10) {
+                eprintln!("[TERRALITH WARN] {w}");
+            }
+        }
+        assert!(
+            custom_biomes.len() >= 80,
+            "expected >= 80 Terralith custom biomes, got {}",
+            custom_biomes.len()
+        );
+
+        let mut state = WasmSeedState::new_with_spawn(bundle.clone(), 424242, Some([0, 0]))
+            .expect("OverworldGenerator with Terralith failed");
+
+        let mut sec_buf = Vec::new();
+        let mut mcp2_buf = Vec::new();
+        let mut raw_pkt = Vec::new();
+        let mut mcpz = Vec::new();
+        let mut tile512 = [0u8; 512];
+        let mut tile_v2 = [0u8; 2048];
+        let mut seen_biomes = HashSet::new();
+        let mut custom_hits = 0usize;
+
+        // Sample chunks across a wider grid to hit diverse Terralith biomes & verify decoration + lighting + MCPZ + map tiles
+        for &(cx, cz) in &[
+            (0, 0),
+            (1, 0),
+            (0, 1),
+            (16, 16),
+            (-24, 32),
+            (48, -16),
+            (-64, -48),
+            (80, 40),
+        ] {
+            let fnv = state.generate_mcpz_upload_frame_dim(
+                cx,
+                cz,
+                true,
+                0,
+                &mut sec_buf,
+                &mut mcp2_buf,
+                &mut raw_pkt,
+                &mut mcpz,
+                Some(&mut tile512),
+            );
+            assert!(fnv != 0 && mcpz.len() > 280, "chunk ({cx},{cz}) failed");
+            let flags = state.render_map_tile_v2(0, cx, cz, i32::MIN, &mut tile_v2);
+            assert!((flags & map::MAP_TILE_FLAG_DECORATED) != 0, "chunk ({cx},{cz}) not decorated!");
+            for &bnet in &tile512[256..] {
+                if let Some(name) = bundle.data.biome_names().get(bnet as usize) {
+                    if name.starts_with("terralith:") {
+                        custom_hits += 1;
+                    }
+                    seen_biomes.insert(name.to_string());
+                }
+            }
+        }
+        eprintln!(
+            "[TERRALITH] Sampled {} unique biomes ({} custom columns): {:?}",
+            seen_biomes.len(),
+            custom_hits,
+            seen_biomes
+        );
+        assert!(
+            custom_hits > 0,
+            "expected at least one Terralith custom biome column across sampled chunks!"
+        );
+
+        // Locate a Terralith custom biome & custom structure, and generate the structure chunk!
+        let loc_bio = state.locate_biome_json(
+            0,
+            "terralith:alpine_grove,terralith:forested_highlands,terralith:volcanic_crater,terralith:sakura_grove",
+            [0, 80, 0],
+            4096,
+            32,
+            64,
+        );
+        eprintln!("[TERRALITH] locate_biome -> {loc_bio}");
+        assert!(loc_bio.contains("\"found\":true"), "locate_biome failed: {loc_bio}");
+
+        let loc_struct = state.locate_structure_json(
+            0,
+            "terralith:fortified_village,terralith:spire,terralith:underground_cabin,terralith:fortified_desert_village,terralith:glacial_hut",
+            [0, 64, 0],
+            64,
+        );
+        eprintln!("[TERRALITH] locate_structure -> {loc_struct}");
+        assert!(
+            loc_struct.contains("\"found\":true"),
+            "locate_structure failed: {loc_struct}"
+        );
+        // Extract x/z of the located Terralith structure and generate its decorated chunk!
+        let parse_coord = |key: &str| -> i32 {
+            let pat = format!("\"{key}\":");
+            let idx = loc_struct.find(&pat).unwrap() + pat.len();
+            let rest = &loc_struct[idx..];
+            let end = rest
+                .find(|c: char| !c.is_ascii_digit() && c != '-')
+                .unwrap_or(rest.len());
+            rest[..end].parse::<i32>().unwrap()
+        };
+        let sx = parse_coord("x") >> 4;
+        let sz = parse_coord("z") >> 4;
+        let sfnv = state.generate_mcpz_upload_frame_dim(
+            sx,
+            sz,
+            true,
+            0,
+            &mut sec_buf,
+            &mut mcp2_buf,
+            &mut raw_pkt,
+            &mut mcpz,
+            Some(&mut tile512),
+        );
+        assert!(sfnv != 0 && mcpz.len() > 280, "Terralith structure chunk ({sx},{sz}) failed");
+        let sjson = state.chunk_structures_json(0, sx, sz);
+        eprintln!("[TERRALITH] chunk ({sx},{sz}) structures -> {sjson}");
+
+        // Verify Nether & End still work cleanly with Terralith loaded
+        for dim in [1u8, 2u8] {
+            let dfnv = state.generate_mcpz_upload_frame_dim(
+                0,
+                0,
+                true,
+                dim,
+                &mut sec_buf,
+                &mut mcp2_buf,
+                &mut raw_pkt,
+                &mut mcpz,
+                None,
+            );
+            assert!(dfnv != 0 && mcpz.len() > 280, "dim {dim} failed under Terralith");
+        }
+
+        // Verify Bedrock MCPB encoding works cleanly on a Terralith Overworld chunk
+        let mut mcpb_raw = Vec::new();
+        let mut mcpb_frame = Vec::new();
+        let bfnv = state.generate_bedrock_upload_frame_dim(
+            0,
+            0,
+            true,
+            0,
+            &mut mcpb_raw,
+            &mut mcpb_frame,
+            Some(&mut tile512),
+        );
+        assert!(bfnv != 0 && mcpb_frame.len() > 280 && &mcpb_frame[12..16] == b"MCPB");
+
+        // Verify server_biome_order remapping maps Terralith biomes to exact server network IDs
+        let mut reversed_order: Vec<String> = bundle
+            .data
+            .biome_names()
+            .iter()
+            .rev()
+            .map(|s| s.to_string())
+            .collect();
+        let last_name = reversed_order[0].clone();
+        reversed_order.push("custom:extra_dummy".to_owned());
+        let remapped = WasmWorldgenBundle::from_bundle_bytes_with_datapacks(
+            &raw_bundle,
+            &ov,
+            Some(&reversed_order),
+            &stats,
+        )
+        .expect("remapped Terralith bundle failed");
+        let gen_idx = remapped
+            .data
+            .biome_names()
+            .iter()
+            .position(|b| b.as_ref() == last_name.as_str())
+            .unwrap();
+        assert_eq!(remapped.gen_biome_to_net[gen_idx], 0);
+        let names_json = map::build_biome_names_json(&remapped);
+        assert!(names_json.contains("\"0\":"));
     }
 }

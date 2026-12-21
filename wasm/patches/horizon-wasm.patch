@@ -1913,7 +1913,7 @@ index 014ea3f..d9a90f0 100644
              Self::SculkPatch(feature) => feature.place(world, random, origin),
              Self::EndSpike(feature) => feature.place(world, random, origin),
 diff --git a/horizon-world/src/worldgen/generator.rs b/horizon-world/src/worldgen/generator.rs
-index 968df28..76c1606 100644
+index 968df28..0e0f05c 100644
 --- a/horizon-world/src/worldgen/generator.rs
 +++ b/horizon-world/src/worldgen/generator.rs
 @@ -195,6 +195,9 @@ pub struct GeneratorData {
@@ -1926,7 +1926,93 @@ index 968df28..76c1606 100644
      /// Templates, processor lists and per-state template transforms.
      pub(super) structures: Option<Arc<super::structure::StructureResources>>,
      pub(super) structure_resources: Option<StructureBundles>,
-@@ -333,6 +336,7 @@ pub(crate) fn quantize_parameter_report(json: &str) -> Result<String, GeneratorE
+@@ -287,6 +290,85 @@ fn build_tags(
+     }
+     Ok(built.tags)
+ }
++/// Merge data-pack tag files over an already-expanded HWGB tag map.
++/// Fast-paths to a clone when no pack supplies tags for `name`.
++fn build_tags_over_expanded(
++    base: &BTreeMap<String, Vec<String>>,
++    overrides: &WorldgenOverrides,
++    name: &str,
++    dropped: &mut Vec<String>,
++    known: impl Fn(&str) -> bool,
++) -> Result<BTreeMap<String, Vec<String>>, GeneratorError> {
++    if overrides.tags(name).next().is_none() {
++        return Ok(base.clone());
++    }
++    let mut definitions = TagDefinitions::default();
++    for (tag_name, vals) in base {
++        let file = super::tags::TagFile {
++            replace: false,
++            entries: vals
++                .iter()
++                .map(|id| super::tags::TagEntry {
++                    id: id.clone(),
++                    tag: false,
++                    required: false,
++                })
++                .collect(),
++        };
++        let _ = definitions.add(tag_name, "vanilla", file);
++    }
++    for (id, pack, json) in overrides.tags(name) {
++        if let Err(e) = definitions.apply_json(id, pack, json) {
++            dropped.push(format!("{name}: {pack}: tag {id}: {e}"));
++        }
++    }
++    let built = definitions
++        .build(|id, _| known(id).then(|| id.to_owned()))
++        .map_err(|e| resource(format!("tags: {e:?}")))?;
++    for (tag, entries) in &built.missing {
++        dropped.push(format!(
++            "{name}: tag {tag} names what is missing: {}",
++            entries
++                .iter()
++                .map(|e| format!("{:?} ({})", e.entry, e.source))
++                .collect::<Vec<_>>()
++                .join(", ")
++        ));
++    }
++    Ok(built.tags)
++}
++
++/// Merge data-pack feature tag JSONs (`tags/worldgen/feature`) over base raw tag JSONs.
++fn merge_feature_tags(
++    mut base: BTreeMap<String, String>,
++    overrides: &WorldgenOverrides,
++) -> BTreeMap<String, String> {
++    for (id, _pack, json) in overrides.tags("feature_tags") {
++        let Ok(next_val) = serde_json::from_str::<Value>(json) else {
++            continue;
++        };
++        let replace = next_val
++            .get("replace")
++            .and_then(Value::as_bool)
++            .unwrap_or(false);
++        if replace || !base.contains_key(id) {
++            base.insert(id.to_owned(), json.to_owned());
++            continue;
++        }
++        if let Some(prev_json) = base.get(id)
++            && let Ok(mut prev_val) = serde_json::from_str::<Value>(prev_json)
++            && let Some(prev_arr) = prev_val.get_mut("values").and_then(Value::as_array_mut)
++            && let Some(next_arr) = next_val.get("values").and_then(Value::as_array)
++        {
++            prev_arr.extend(next_arr.iter().cloned());
++            base.insert(id.to_owned(), prev_val.to_string());
++        } else {
++            base.insert(id.to_owned(), json.to_owned());
++        }
++    }
++    base
++}
++
+ /// Convert a data-generator `biome_parameters` report into the quantized
+ /// preset table format, using vanilla's float `quantizeCoord`.
+ pub(crate) fn quantize_parameter_report(json: &str) -> Result<String, GeneratorError> {
+@@ -333,6 +415,7 @@ pub(crate) fn quantize_parameter_report(json: &str) -> Result<String, GeneratorE
      Ok(Value::Array(entries).to_string())
  }
  /// `load` on a thread of its own ("Worldgen loader").
@@ -1934,7 +2020,7 @@ index 968df28..76c1606 100644
  fn loading<T: Send + 'static>(
      load: impl FnOnce() -> T + Send + 'static,
  ) -> io::Result<std::thread::JoinHandle<T>> {
-@@ -341,11 +345,20 @@ fn loading<T: Send + 'static>(
+@@ -341,11 +424,20 @@ fn loading<T: Send + 'static>(
          .spawn(load)
  }
  /// A loading thread's result; its panic goes on in this thread.
@@ -1955,7 +2041,7 @@ index 968df28..76c1606 100644
  impl GeneratorData {
      /// Load a worldgen bundle directory. Required files are JSON objects mapping
      /// resource identifiers to the resource's JSON text: `noises`, `densities`,
-@@ -561,6 +574,7 @@ impl GeneratorData {
+@@ -561,6 +653,7 @@ impl GeneratorData {
              block_tags,
              biome_tags,
              feature_resources,
@@ -1963,7 +2049,7 @@ index 968df28..76c1606 100644
              ring_cache: Mutex::new(Vec::new()),
              decorations: Mutex::new(Vec::new()),
              old_chunk_facts: OnceLock::new(),
-@@ -776,6 +790,472 @@ impl GeneratorData {
+@@ -776,6 +869,586 @@ impl GeneratorData {
          };
          FeatureBlockBindings::with_bound_tags(self.registry, self.integers.clone(), bound)
      }
@@ -2155,6 +2241,17 @@ index 968df28..76c1606 100644
 +    pub fn from_wasm_bundle(
 +        bytes: &[u8],
 +    ) -> Result<(Arc<Self>, Vec<u16>, u8), GeneratorError> {
++        Self::from_wasm_bundle_with_overrides(bytes, &WorldgenOverrides::default(), None)
++    }
++
++    /// Decode a self-contained binary worldgen bundle (`HWGB` v1) with optional
++    /// data-pack overrides (`WorldgenOverrides`) and an optional live server biome
++    /// ID table (`server_biome_order[net_id] = "namespace:path"`).
++    pub fn from_wasm_bundle_with_overrides(
++        bytes: &[u8],
++        ov: &WorldgenOverrides,
++        server_biome_order: Option<&[String]>,
++    ) -> Result<(Arc<Self>, Vec<u16>, u8), GeneratorError> {
 +        fn take<'a>(cur: &mut &'a [u8], n: usize) -> Result<&'a [u8], GeneratorError> {
 +            if cur.len() < n {
 +                return Err(resource("truncated HWGB worldgen bundle"));
@@ -2251,24 +2348,54 @@ index 968df28..76c1606 100644
 +            None
 +        };
 +
-+        let block_tags = get_tags(&mut cur)?;
-+        let biome_tags = get_tags(&mut cur)?;
-+        let noises = get_bundle(&mut cur)?;
-+        let densities = get_bundle(&mut cur)?;
-+        let rules = get_bundle(&mut cur)?;
-+        let conditions_raw = get_bundle(&mut cur)?;
-+        let settings = get_bundle(&mut cur)?;
-+        let presets = get_bundle(&mut cur)?;
-+        let world_presets = get_bundle(&mut cur)?;
-+        let carvers_raw = get_bundle(&mut cur)?;
-+        let biomes = get_bundle(&mut cur)?;
++        let mut warnings = Vec::new();
++        let has_overrides = !ov.is_empty();
++
++        let base_block_tags = get_tags(&mut cur)?;
++        let base_biome_tags = get_tags(&mut cur)?;
++        let mut noises = get_bundle(&mut cur)?;
++        let mut densities = get_bundle(&mut cur)?;
++        let mut rules = get_bundle(&mut cur)?;
++        let mut conditions_raw = get_bundle(&mut cur)?;
++        let mut settings = get_bundle(&mut cur)?;
++        let mut presets = get_bundle(&mut cur)?;
++        let mut world_presets = get_bundle(&mut cur)?;
++        let mut carvers_raw = get_bundle(&mut cur)?;
++        let mut biomes = get_bundle(&mut cur)?;
++
++        if has_overrides {
++            noises = ov.apply("noises", noises);
++            densities = ov.apply("densities", densities);
++            rules = ov.apply("rules", rules);
++            conditions_raw = ov.apply("conditions", conditions_raw);
++            settings = ov.apply("settings", settings);
++            presets = ov.apply("presets", presets);
++            world_presets = ov.apply("world_presets", world_presets);
++            carvers_raw = ov.apply("carvers", carvers_raw);
++            biomes = ov.apply("biomes", biomes);
++        }
++
++        let block_tags = if has_overrides {
++            build_tags_over_expanded(&base_block_tags, ov, "block_tags", &mut warnings, |id| {
++                registry.default_state(id).is_some()
++            })?
++        } else {
++            base_block_tags
++        };
++        let biome_tags = if has_overrides {
++            build_tags_over_expanded(&base_biome_tags, ov, "biome_tags", &mut warnings, |id| {
++                biomes.contains_key(id)
++            })?
++        } else {
++            base_biome_tags
++        };
 +
 +        let (structures, structure_resources) = if take(&mut cur, 1)?[0] != 0 {
 +            let transforms = super::structure::StateTransforms::decode_binary(&mut cur, registry.len())?;
-+            let processor_lists = get_bundle(&mut cur)?;
-+            let structures_map = get_bundle(&mut cur)?;
-+            let sets_map = get_bundle(&mut cur)?;
-+            let pools_map = get_bundle(&mut cur)?;
++            let mut processor_lists = get_bundle(&mut cur)?;
++            let mut structures_map = get_bundle(&mut cur)?;
++            let mut sets_map = get_bundle(&mut cur)?;
++            let mut pools_map = get_bundle(&mut cur)?;
 +            let tcount = get_u32(&mut cur)? as usize;
 +            if tcount > cur.len() / 8 {
 +                return Err(resource("truncated HWGB structure template list"));
@@ -2279,6 +2406,15 @@ index 968df28..76c1606 100644
 +                let blen = get_u32(&mut cur)? as usize;
 +                let raw = take(&mut cur, blen)?;
 +                pack_templates.insert(id, Arc::<[u8]>::from(raw));
++            }
++            if has_overrides {
++                processor_lists = ov.apply("processor_lists", processor_lists);
++                structures_map = ov.apply("structures", structures_map);
++                sets_map = ov.apply("structure_sets", sets_map);
++                pools_map = ov.apply("template_pools", pools_map);
++                for (id, raw) in ov.templates() {
++                    pack_templates.insert(id.clone(), raw.clone());
++                }
 +            }
 +            let res = Arc::new(
 +                super::structure::StructureResources::new(
@@ -2300,7 +2436,7 @@ index 968df28..76c1606 100644
 +            (None, None)
 +        };
 +
-+        let net_biome_bits = take(&mut cur, 1)?[0];
++        let mut net_biome_bits = take(&mut cur, 1)?[0];
 +        let bmap_len = get_u32(&mut cur)? as usize;
 +        if bmap_len > cur.len() / 2 {
 +            return Err(resource("truncated HWGB biome map"));
@@ -2311,16 +2447,34 @@ index 968df28..76c1606 100644
 +        }
 +
 +        let feature_resources = if !cur.is_empty() && take(&mut cur, 1)?[0] != 0 {
-+            let features = get_bundle(&mut cur)?;
-+            let placed = get_bundle(&mut cur)?;
-+            let feature_tags = get_bundle(&mut cur)?;
-+            let state_providers = get_bundle(&mut cur)?;
-+            let fluid_tags = get_tags(&mut cur)?;
++            let mut features = get_bundle(&mut cur)?;
++            let mut placed = get_bundle(&mut cur)?;
++            let mut feature_tags = get_bundle(&mut cur)?;
++            let mut state_providers = get_bundle(&mut cur)?;
++            let base_fluid_tags = get_tags(&mut cur)?;
 +            let mut raw_files = Vec::with_capacity(6);
 +            for _ in 0..6 {
 +                let len = get_u32(&mut cur)? as usize;
 +                raw_files.push(take(&mut cur, len)?);
 +            }
++            let fluid_tags = if has_overrides {
++                features = ov.apply("features", features);
++                placed = ov.apply("placed_features", placed);
++                feature_tags = merge_feature_tags(feature_tags, ov);
++                state_providers = ov.apply("state_providers", state_providers);
++                build_tags_over_expanded(&base_fluid_tags, ov, "fluid_tags", &mut warnings, |id| {
++                    matches!(
++                        id,
++                        "minecraft:water"
++                            | "minecraft:flowing_water"
++                            | "minecraft:lava"
++                            | "minecraft:flowing_lava"
++                            | "minecraft:empty"
++                    )
++                })?
++            } else {
++                base_fluid_tags
++            };
 +            let blocks = super::generator_blocks::BlockBehavior::from_bytes(
 +                raw_files[0],
 +                raw_files[1],
@@ -2398,6 +2552,52 @@ index 968df28..76c1606 100644
 +        )
 +        .map_err(|e| resource(format!("carving blocks: {e}")))?;
 +
++        if let Some(order) = server_biome_order.filter(|o| !o.is_empty()) {
++            let mut net_by_name: HashMap<String, u16> = HashMap::with_capacity(order.len());
++            for (idx, raw) in order.iter().enumerate() {
++                if let Ok(net_id) = u16::try_from(idx) {
++                    let norm = if raw.contains(':') {
++                        raw.clone()
++                    } else {
++                        format!("minecraft:{raw}")
++                    };
++                    net_by_name.insert(norm, net_id);
++                }
++            }
++            let fallback_id = net_by_name.get("minecraft:plains").copied().unwrap_or(0);
++            gen_biome_to_net = biome_names
++                .iter()
++                .map(|name| net_by_name.get(name.as_ref()).copied().unwrap_or(fallback_id))
++                .collect();
++            let reg_count = order.len().max(1);
++            net_biome_bits = if reg_count <= 1 {
++                4
++            } else {
++                ((usize::BITS - (reg_count - 1).leading_zeros()) as u8).clamp(4, 16)
++            };
++        } else if biome_names.len() != gen_biome_to_net.len() {
++            gen_biome_to_net = (0..biome_names.len())
++                .map(|i| u16::try_from(i).unwrap_or(0))
++                .collect();
++            let reg_count = biome_names.len().max(1);
++            net_biome_bits = if reg_count <= 1 {
++                4
++            } else {
++                ((usize::BITS - (reg_count - 1).leading_zeros()) as u8).clamp(4, 16)
++            };
++        }
++
++        let dimensions = if has_overrides {
++            ov.apply(overrides::DIMENSIONS, BTreeMap::new())
++        } else {
++            BTreeMap::new()
++        };
++        let dimension_types = if has_overrides {
++            ov.apply(overrides::DIMENSION_TYPES, BTreeMap::new())
++        } else {
++            BTreeMap::new()
++        };
++
 +        let data = Arc::new(Self {
 +            behaviours: None,
 +            structure_resources,
@@ -2410,9 +2610,9 @@ index 968df28..76c1606 100644
 +            rules,
 +            settings,
 +            world_presets,
-+            dimensions: BTreeMap::new(),
-+            dimension_types: BTreeMap::new(),
-+            warnings: Vec::new(),
++            dimensions,
++            dimension_types,
++            warnings,
 +            presets,
 +            conditions,
 +            source_catalog,
@@ -2436,7 +2636,7 @@ index 968df28..76c1606 100644
  }
  
  /// A generated chunk with its quart biomes. Blocks and heightmaps live in
-@@ -783,6 +1263,7 @@ impl GeneratorData {
+@@ -783,6 +1456,7 @@ impl GeneratorData {
  /// WORLD_SURFACE(_WG), OCEAN_FLOOR(_WG) and MOTION_BLOCKING(_NO_LEAVES)
  /// heightmaps primed. Fluid positions scheduled for postprocessing are kept in
  /// `terrain.postprocessing()`.
@@ -2444,7 +2644,7 @@ index 968df28..76c1606 100644
  pub struct ProtoChunk {
      pub terrain: TerrainChunk<'static, GenBlockStates>,
      biomes: BiomeChunk<BiomeId>,
-@@ -897,6 +1378,70 @@ impl ProtoChunk {
+@@ -897,6 +1571,70 @@ impl ProtoChunk {
              .and_then(|map| map.first_available(x & 15, z & 15).ok())
              .unwrap_or(self.terrain.min_y())
      }
@@ -2515,10 +2715,20 @@ index 968df28..76c1606 100644
  }
  
  /// Per-noise-settings values resolved from the dimension's generator JSON.
-@@ -1048,6 +1593,27 @@ where
-     R::Positional: Clone + Send + Sync,
- {
-     fn new(
+@@ -1043,11 +1781,32 @@ fn state(
+         .map_err(|e| resource(format!("block state {raw}: {e}")))
+ }
+ 
+-impl<R: RandomSource + 'static> Pipeline<R>
+-where
+-    R::Positional: Clone + Send + Sync,
+-{
+-    fn new(
++impl<R: RandomSource + 'static> Pipeline<R>
++where
++    R::Positional: Clone + Send + Sync,
++{
++    fn new(
 +        data: Arc<GeneratorData>,
 +        seed: i64,
 +        random: R,
@@ -2543,7 +2753,7 @@ index 968df28..76c1606 100644
          data: Arc<GeneratorData>,
          seed: i64,
          mut random: R,
-@@ -1055,6 +1621,7 @@ where
+@@ -1055,6 +1814,7 @@ where
          settings_json: &Value,
          with_structures: bool,
          level: Option<(i32, i32)>,
@@ -2551,7 +2761,47 @@ index 968df28..76c1606 100644
      ) -> Result<Self, GeneratorError> {
          let registry = data.registry;
          let noise = &settings_json["noise"];
-@@ -1243,7 +1810,13 @@ where
+@@ -1116,8 +1876,21 @@ where
+             .filter(|v| !v.is_null())
+             .map(|v| AquiferConfig::from_json(&v.to_string(), &mut densities))
+             .transpose()?;
++        let inline_rule_json = settings_json
++            .get("material_rule")
++            .filter(|v| v.is_object())
++            .map(|v| v.to_string());
++        let rules_owned;
++        let rules_ref: &BTreeMap<String, String> = if let Some(ref raw_rule) = inline_rule_json {
++            let mut m = data.rules.clone();
++            m.insert("mauve:inline_material_rule".to_owned(), raw_rule.clone());
++            rules_owned = m;
++            &rules_owned
++        } else {
++            &data.rules
++        };
+         let mut library = MaterialRuleLibrary::from_json(
+-            &data.rules,
++            rules_ref,
+             &data.conditions,
+             &codec,
+             densities,
+@@ -1133,9 +1906,13 @@ where
+             .map(|config| library.compile_aquifer(config))
+             .transpose()?
+             .map(|samplers| AquiferField::ALL.map(|field| samplers.get(field).clone()));
+-        let rule_name = settings_json["material_rule"]
+-            .as_str()
+-            .ok_or_else(|| resource("material_rule"))?;
++        let rule_name = if inline_rule_json.is_some() {
++            "mauve:inline_material_rule"
++        } else {
++            settings_json["material_rule"]
++                .as_str()
++                .ok_or_else(|| resource("material_rule"))?
++        };
+         let rule = library.rule(rule_name)?;
+         let preliminary = router.get(RouterField::ChunkSurfaceLevel).clone();
+         let spawn_target = match settings_json.get("spawn_target") {
+@@ -1243,7 +2020,13 @@ where
              spawn_target,
              old_world: std::sync::OnceLock::new(),
              debug_density,
@@ -2566,7 +2816,7 @@ index 968df28..76c1606 100644
              flat: None,
              dimension: "minecraft:overworld".to_owned(),
          };
-@@ -1551,7 +2124,7 @@ where
+@@ -1551,7 +2334,7 @@ where
              self.settings.noise_height,
              self.settings.sea_level,
          );
@@ -2575,7 +2825,7 @@ index 968df28..76c1606 100644
          let mut neighbors = Vec::with_capacity(9);
          // The biome ids present, as a bitset: ascending like a sorted set. The
          // registry's ordinary ids fit in the stack array; retain a spill only
-@@ -2458,12 +3031,29 @@ impl<R: RandomSource> MaterialSurfaceQueries for SurfaceQueries<'_, '_, R> {
+@@ -2458,12 +3241,29 @@ impl<R: RandomSource> MaterialSurfaceQueries for SurfaceQueries<'_, '_, R> {
      }
  }
  
@@ -2606,7 +2856,7 @@ index 968df28..76c1606 100644
  /// Cumulative wall time spent by one worker in each proto-chunk stage.
  #[derive(Clone, Copy, Debug, Default)]
  pub struct StageTimings {
-@@ -2540,6 +3130,8 @@ trait SeededPipeline: Send + Sync {
+@@ -2540,6 +3340,8 @@ trait SeededPipeline: Send + Sync {
      }
      /// Empty the caches that only spare work ([`OverworldGenerator::release_caches`]).
      fn release_caches(&self) {}
@@ -2615,7 +2865,7 @@ index 968df28..76c1606 100644
      /// The exact `end_island_decorated` origins in a chunk, without terrain.
      fn end_island_origins(&self, chunk: ChunkPos) -> Vec<[i32; 3]>;
      fn sea_level(&self) -> i32;
-@@ -2564,6 +3156,15 @@ trait SeededPipeline: Send + Sync {
+@@ -2564,6 +3366,15 @@ trait SeededPipeline: Send + Sync {
          side: usize,
          approximate: bool,
      ) -> Result<Vec<LodColumn>, GeneratorError>;
@@ -2631,7 +2881,7 @@ index 968df28..76c1606 100644
      fn structure_starts(
          &self,
          worker: &mut WorkerState,
-@@ -2609,6 +3210,9 @@ trait SeededPipeline: Send + Sync {
+@@ -2609,6 +3420,9 @@ trait SeededPipeline: Send + Sync {
      ) -> Option<(String, [i32; 3])>;
      /// The chunks an older version generated, for `Blender.of`.
      fn set_old_world(&self, world: Arc<dyn super::blending::OldWorld>);
@@ -2641,7 +2891,7 @@ index 968df28..76c1606 100644
      /// `NoiseBasedChunkGenerator.addDebugScreenInfo`.
      fn debug_density_line(&self, feet: [i32; 3]) -> Option<String>;
      fn find_closest_biome(
-@@ -2623,6 +3227,15 @@ trait SeededPipeline: Send + Sync {
+@@ -2623,6 +3437,15 @@ trait SeededPipeline: Send + Sync {
          worker: &mut WorkerState,
          query: &JigsawQuery<'_>,
      ) -> Option<JigsawPieces>;
@@ -2657,7 +2907,7 @@ index 968df28..76c1606 100644
  }
  impl<R: RandomSource + 'static> SeededPipeline for Pipeline<R>
  where
-@@ -2668,6 +3281,11 @@ where
+@@ -2668,6 +3491,11 @@ where
          let carvers = std::mem::take(&mut *self.carver_cache.lock().unwrap());
          drop((biomes, carvers));
      }
@@ -2669,7 +2919,7 @@ index 968df28..76c1606 100644
      fn cache_census(&self) -> CacheCensus {
          let biomes = self.biome_cache.lock().unwrap();
          let (start_chunks, start_lists) = self
-@@ -2830,6 +3448,12 @@ where
+@@ -2830,6 +3658,12 @@ where
      fn set_old_world(&self, world: Arc<dyn super::blending::OldWorld>) {
          let _ = self.old_world.set(world);
      }
@@ -2682,7 +2932,7 @@ index 968df28..76c1606 100644
      /// `NoiseBasedChunkGenerator.addDebugScreenInfo`: the labelled values of
      /// the settings' `debug_functions` at `feet`, three decimals each.
      fn debug_density_line(&self, feet: [i32; 3]) -> Option<String> {
-@@ -3308,6 +3932,172 @@ where
+@@ -3308,6 +4142,172 @@ where
          }
          Ok(result)
      }
@@ -2855,7 +3105,7 @@ index 968df28..76c1606 100644
      fn noise_biomes(&self, worker: &mut WorkerState, quarts: &[[i32; 3]]) -> Vec<Option<String>> {
          let mut resolver = self.source.resolver(
              &self.climate,
-@@ -3366,6 +4156,454 @@ where
+@@ -3366,6 +4366,454 @@ where
              resources: structures.resources.clone(),
          })
      }
@@ -3310,7 +3560,7 @@ index 968df28..76c1606 100644
  }
  
  /// A `JigsawPlacement.generateJigsaw` request (`/place jigsaw`).
-@@ -3478,15 +4716,39 @@ impl OverworldGenerator {
+@@ -3478,15 +4926,39 @@ impl OverworldGenerator {
      pub fn release_caches(&self) {
          self.pipeline.release_caches();
      }
@@ -3350,7 +3600,7 @@ index 968df28..76c1606 100644
      /// The overworld without structures (no starts, terrain adaptation or
      /// structure pieces), as in a world with structure generation disabled.
      pub fn without_structures(data: Arc<GeneratorData>, seed: i64) -> Result<Self, GeneratorError> {
-@@ -3636,6 +4898,25 @@ impl OverworldGenerator {
+@@ -3636,6 +5108,25 @@ impl OverworldGenerator {
          dimension: &str,
          with_structures: bool,
          saved_stem: Option<&Value>,
@@ -3376,7 +3626,7 @@ index 968df28..76c1606 100644
      ) -> Result<Self, GeneratorError> {
          let stem = if let Some(json) = data.dimensions.get(dimension) {
              serde_json::from_str(json)?
-@@ -3688,7 +4969,7 @@ impl OverworldGenerator {
+@@ -3688,7 +5179,7 @@ impl OverworldGenerator {
              .unwrap_or(false)
          {
              Arc::new(
@@ -3385,7 +3635,7 @@ index 968df28..76c1606 100644
                      data,
                      seed,
                      LegacyRandom::new(seed),
-@@ -3696,12 +4977,13 @@ impl OverworldGenerator {
+@@ -3696,12 +5187,13 @@ impl OverworldGenerator {
                      &settings_json,
                      with_structures,
                      level,
@@ -3400,7 +3650,7 @@ index 968df28..76c1606 100644
                      data,
                      seed,
                      XoroshiroRandom::new(seed),
-@@ -3709,6 +4991,7 @@ impl OverworldGenerator {
+@@ -3709,6 +5201,7 @@ impl OverworldGenerator {
                      &settings_json,
                      with_structures,
                      level,
@@ -3408,7 +3658,7 @@ index 968df28..76c1606 100644
                  )?
                  .in_dimension(dimension),
              )
-@@ -3909,6 +5192,26 @@ impl GeneratorWorker {
+@@ -3909,6 +5402,26 @@ impl GeneratorWorker {
          }
          Ok(columns)
      }
@@ -3435,7 +3685,7 @@ index 968df28..76c1606 100644
      pub fn noise_biomes(&mut self, quarts: &[[i32; 3]]) -> Vec<Option<String>> {
          self.pipeline.noise_biomes(&mut self.state, quarts)
      }
-@@ -4006,6 +5309,26 @@ impl GeneratorWorker {
+@@ -4006,6 +5519,26 @@ impl GeneratorWorker {
          state.structure_biomes = HashMap::new();
          state.heights = HashMap::new();
      }
@@ -3596,6 +3846,73 @@ index 51a13a2..cb8661a 100644
          }
          let zone_reach = registry.zone_reach();
          Ok(Some(Self {
+diff --git a/horizon-world/src/worldgen/overrides.rs b/horizon-world/src/worldgen/overrides.rs
+index fb703e0..d2f01b0 100644
+--- a/horizon-world/src/worldgen/overrides.rs
++++ b/horizon-world/src/worldgen/overrides.rs
+@@ -18,14 +18,16 @@ pub const DIMENSION_TYPES: &str = "dimension_types";
+ 
+ /// Pack folders (`data/<ns>/<kind>/`) the chunk generator reads, and the
+ /// bundle each joins.
+-const KINDS: [(&str, &str); 16] = [
++const KINDS: [(&str, &str); 19] = [
+     ("dimension", DIMENSIONS),
+     ("dimension_type", DIMENSION_TYPES),
+     ("worldgen/biome", "biomes"),
+     ("worldgen/block_state_provider", "state_providers"),
+-    // 26.3's names: 26.2 called them configured_carver and configured_feature.
++    // 26.3's names: 26.2 and earlier called them configured_carver and configured_feature.
+     ("worldgen/carver", "carvers"),
++    ("worldgen/configured_carver", "carvers"),
+     ("worldgen/feature", "features"),
++    ("worldgen/configured_feature", "features"),
+     ("worldgen/density_function", "densities"),
+     ("worldgen/material_condition", "conditions"),
+     ("worldgen/material_rule", "rules"),
+@@ -36,18 +38,25 @@ const KINDS: [(&str, &str); 16] = [
+     ("worldgen/structure", "structures"),
+     ("worldgen/structure_set", "structure_sets"),
+     ("worldgen/template_pool", "template_pools"),
++    ("worldgen/world_preset", "world_presets"),
+ ];
+ /// Tag folders the chunk generator reads, and the tag bundle each joins.
+-const TAG_KINDS: [(&str, &str); 3] = [
++const TAG_KINDS: [(&str, &str); 8] = [
+     ("tags/block", "block_tags"),
++    ("tags/blocks", "block_tags"),
+     ("tags/fluid", "fluid_tags"),
++    ("tags/fluids", "fluid_tags"),
+     ("tags/worldgen/biome", "biome_tags"),
++    ("tags/worldgen/feature", "feature_tags"),
++    ("tags/worldgen/configured_feature", "feature_tags"),
++    ("tags/worldgen/placed_feature", "feature_tags"),
+ ];
+ /// The pack folders `add_file` looks at, in walk order.
+-pub const PACK_KINDS: [&str; 5] = [
++pub const PACK_KINDS: [&str; 6] = [
+     "dimension",
+     "dimension_type",
+     "structure",
++    "structures",
+     "tags",
+     "worldgen",
+ ];
+@@ -62,10 +71,13 @@ fn resource_id(file: &str, kind: &str) -> Option<String> {
+     Some(format!("{ns}:{path}"))
+ }
+ 
+-/// `ns:path` for a pack's structure template `data/<ns>/structure/<path>.nbt`.
++/// `ns:path` for a pack's structure template `data/<ns>/structure(s)/<path>.nbt`.
+ pub fn template_id(file: &str) -> Option<String> {
+     let (ns, rest) = file.strip_prefix("data/")?.split_once('/')?;
+-    let path = rest.strip_prefix("structure/")?.strip_suffix(".nbt")?;
++    let path = rest
++        .strip_prefix("structure/")
++        .or_else(|| rest.strip_prefix("structures/"))?
++        .strip_suffix(".nbt")?;
+     Some(format!("{ns}:{path}"))
+ }
+ 
 diff --git a/horizon-world/src/worldgen/structure.rs b/horizon-world/src/worldgen/structure.rs
 index 983ab49..bf077fd 100644
 --- a/horizon-world/src/worldgen/structure.rs

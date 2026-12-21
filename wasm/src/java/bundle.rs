@@ -1,9 +1,10 @@
 //! Seed-independent Minecraft 26.3 worldgen bundle, exact Mojang lighting table (`MLGT` v2),
 //! `BLOCK_ENTITY_TYPE` network IDs, delta precedence classes, and leaf-distance lookup tables.
 
+use crate::java::datapack::DatapackLoadStats;
 use horizon_world::{
     registry::{BlockRegistry, BlockStateId},
-    worldgen::generator::GeneratorData,
+    worldgen::{generator::GeneratorData, overrides::WorldgenOverrides},
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -510,6 +511,20 @@ struct MlgtExt {
     wire_flags: u32,
 }
 
+/// Peeks the target Minecraft datapack `pack_format` directly from the `MLGT` v3 footer
+/// of a raw `HWGB` bundle without decoding the entire bundle yet.
+pub fn peek_bundle_pack_format(bytes: &[u8]) -> u32 {
+    if bytes.len() >= 17 && &bytes[bytes.len() - 5..] == b"MLGT\x03" {
+        let proto = u32::from_le_bytes(
+            bytes[bytes.len() - 17..bytes.len() - 13]
+                .try_into()
+                .unwrap_or([0; 4]),
+        );
+        return crate::java::datapack::pack_format_for_protocol(proto);
+    }
+    crate::java::datapack::DEFAULT_PACK_FORMAT_26_3
+}
+
 /// Parses Mauve's optional `MLGT` v2/v3 footer appended to HWGB bundles by `MauveWorldgenBuilder`.
 ///
 /// Returns `Ok(None)` when the bundle has no `MLGT` footer (legacy HWGB bundle), `Ok(Some(_))`
@@ -866,18 +881,42 @@ pub struct WasmWorldgenBundle {
     pub block_map_colors: Vec<[u8; 4]>,
     /// Precomputed grass, foliage, and water tints per generator `BiomeId`.
     pub biome_map_tints: Vec<crate::map::BiomeMapTint>,
+    /// JSON metadata summarizing any loaded datapacks (packs, custom biome count, warnings).
+    pub datapack_info_json: String,
 }
 
 impl WasmWorldgenBundle {
     pub fn from_bundle_bytes(bytes: &[u8]) -> Result<Arc<Self>, String> {
+        Self::from_bundle_bytes_with_datapacks(
+            bytes,
+            &WorldgenOverrides::default(),
+            None,
+            &DatapackLoadStats::default(),
+        )
+    }
+
+    pub fn from_bundle_bytes_with_datapacks(
+        bytes: &[u8],
+        overrides: &WorldgenOverrides,
+        server_biome_order: Option<&[String]>,
+        dp_stats: &DatapackLoadStats,
+    ) -> Result<Arc<Self>, String> {
         let (data, gen_biome_to_net, net_biome_bits) =
-            GeneratorData::from_wasm_bundle(bytes).map_err(|e| e.to_string())?;
+            GeneratorData::from_wasm_bundle_with_overrides(bytes, overrides, server_biome_order)
+                .map_err(|e| e.to_string())?;
         let mlgt = parse_mlgt_footer(bytes, data.registry().len())?;
+        let custom_biomes = data
+            .biome_names()
+            .iter()
+            .filter(|n| !n.starts_with("minecraft:"))
+            .count();
+        let dp_info = dp_stats.to_json(custom_biomes, data.biome_names().len(), data.warnings());
         Ok(Self::from_generator_data_with_ext(
             data,
             gen_biome_to_net,
             net_biome_bits,
             mlgt,
+            dp_info,
         ))
     }
 
@@ -886,7 +925,13 @@ impl WasmWorldgenBundle {
         gen_biome_to_net: Vec<u16>,
         net_biome_bits: u8,
     ) -> Arc<Self> {
-        Self::from_generator_data_with_ext(data, gen_biome_to_net, net_biome_bits, None)
+        Self::from_generator_data_with_ext(
+            data,
+            gen_biome_to_net,
+            net_biome_bits,
+            None,
+            DatapackLoadStats::default().to_json(0, 0, &[]),
+        )
     }
 
     fn from_generator_data_with_ext(
@@ -894,6 +939,7 @@ impl WasmWorldgenBundle {
         gen_biome_to_net: Vec<u16>,
         net_biome_bits: u8,
         mlgt: Option<MlgtExt>,
+        datapack_info_json: String,
     ) -> Arc<Self> {
         let mut seen_net = HashSet::with_capacity(gen_biome_to_net.len());
         let net_biome_is_injective = gen_biome_to_net.iter().all(|&id| seen_net.insert(id));
@@ -949,6 +995,7 @@ impl WasmWorldgenBundle {
             leaf_table,
             block_map_colors,
             biome_map_tints,
+            datapack_info_json,
         })
     }
 }

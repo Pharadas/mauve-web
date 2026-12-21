@@ -1203,6 +1203,53 @@
       { id: "1.18",    major: "1.18", label: "Caves & Cliffs II",         era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false }
     ];
 
+    const DEFAULT_DATAPACK_CATALOG = [
+      // Overworld Overhauls
+      { id: "terralith", name: "Terralith", category: "Overworld Overhauls", description: "Over 95 custom biomes, dramatic canyons, skylights, and realistic terrain", dimensions: "Overworld" },
+      { id: "terratonic", name: "Terratonic (Terralith + Tectonic)", category: "Overworld Overhauls", description: "Combines Terralith's 95+ biomes with Tectonic's towering mountains and deep oceans", dimensions: "Overworld" },
+      { id: "tectonic", name: "Tectonic", category: "Overworld Overhauls", description: "Massive mountain ranges, deep oceans, winding rivers, and subterranean rivers", dimensions: "Overworld" },
+      { id: "tectonic-geophilic", name: "Tectonic + Geophilic", category: "Overworld Overhauls", description: "Tectonic's dramatic landscape paired with Geophilic's vanilla biome details", dimensions: "Overworld" },
+      { id: "geophilic", name: "Geophilic", category: "Overworld Overhauls", description: "Vanilla-friendly biome polish with boulders, fallen logs, bushes, and lush ground cover", dimensions: "Overworld" },
+      { id: "clifftree", name: "CliffTree", category: "Overworld Overhauls", description: "43 new biomes with dramatic coastal cliffs, lush forests, and vanilla-plus terrain", dimensions: "Overworld" },
+      { id: "cliffbranch", name: "Cliff under a Branch", category: "Overworld Overhauls", description: "33 stylized biomes featuring sweeping cliffs, valleys, and refreshed vanilla terrain", dimensions: "Overworld" },
+      { id: "continents", name: "Continents", category: "Overworld Overhauls", description: "Reshapes the Overworld into large distinct continents separated by vast oceans", dimensions: "Overworld" },
+      { id: "wwwoo", name: "William Wythers' Overhauled Overworld", category: "Overworld Overhauls", description: "44 realistic biomes with natural flora, eroded cliffs, and atmospheric landscapes", dimensions: "Overworld" },
+      { id: "cascades", name: "Cascades (Hybrid Beta)", category: "Overworld Overhauls", description: "Blends modern Minecraft terrain with nostalgic Beta-era overhangs and dramatic cliffs", dimensions: "Overworld" },
+      { id: "arboria", name: "Arboria", category: "Overworld Overhauls", description: "Lush reworked woodlands with towering trees and richer forest ecosystems", dimensions: "Overworld" },
+      // All-Dimension Bundles
+      { id: "stardust-trio", name: "Stardust Complete (Terralith + Incendium + Nullscape)", category: "All-Dimension Bundles", description: "Full 3-dimension overhaul with 107+ biomes across the Overworld, Nether, and End", dimensions: "Overworld · Nether · End" },
+      { id: "terratonic-complete", name: "Terratonic Complete (+ Incendium & Nullscape)", category: "All-Dimension Bundles", description: "Terralith + Tectonic Overworld paired with Incendium Nether and Nullscape End", dimensions: "Overworld · Nether · End" },
+      // Biomes & Surface
+      { id: "improved-more-biomes", name: "Improved More Biomes", category: "Biomes & Surface", description: "22 additional vanilla-styled biomes expanding plains, forests, and mountains", dimensions: "Overworld" },
+      { id: "terrabiomes", name: "TerraBiomes", category: "Biomes & Surface", description: "7 scenic new Overworld biomes designed to fit naturally beside vanilla terrain", dimensions: "Overworld" },
+      { id: "landahoy", name: "Land Ahoy!", category: "Biomes & Surface", description: "Enhanced coastlines, sandy beaches, island chains, and ocean archipelagos", dimensions: "Overworld" },
+      { id: "larger-biomes", name: "Larger Biomes", category: "Biomes & Surface", description: "Expands biome scale with smoother transitions and grander exploration", dimensions: "Overworld" },
+      { id: "better-trees", name: "Better Trees", category: "Biomes & Surface", description: "Richer, taller, and more natural tree shapes across Overworld forests", dimensions: "Overworld" },
+      { id: "better-snowy-biome", name: "Better Snowy Biomes", category: "Biomes & Surface", description: "Upgrades snowy plains, frozen peaks, and wintry taigas with richer details", dimensions: "Overworld" },
+      { id: "snowy-weather", name: "Eternal Winter (Snowy World)", category: "Biomes & Surface", description: "Blankets the Overworld in snow and crisp winter landscapes", dimensions: "Overworld" },
+      { id: "no-more-glow-lichen", name: "No More Glow Lichen", category: "Biomes & Surface", description: "Removes glow lichen from caves for darker, classic underground exploration", dimensions: "Overworld" },
+      // Caves
+      { id: "no-caves", name: "No Caves", category: "Caves", description: "Solid underground with caves, ravines, and aquifers removed", dimensions: "Overworld" },
+      // Nether Overhauls
+      { id: "incendium", name: "Incendium", category: "Nether Overhauls", description: "8 new Nether biomes, towering fortresses, volcanic dunes, and dramatic 192-block height", dimensions: "Nether" },
+      { id: "incendium-biomes-only", name: "Incendium (Biomes Only)", category: "Nether Overhauls", description: "Incendium's 8 Nether biomes and dramatic terrain without custom items or mobs", dimensions: "Nether" },
+      { id: "amplified-nether", name: "Amplified Nether", category: "Nether Overhauls", description: "256-block tall amplified Nether caverns, jagged cliffs, and massive lava oceans", dimensions: "Nether" },
+      { id: "nightosphere", name: "Nightosphere", category: "Nether Overhauls", description: "Atmospheric dark Nether overhaul with eerie biomes and deep caverns", dimensions: "Nether" },
+      { id: "legacy-nether", name: "Legacy Nether", category: "Nether Overhauls", description: "Restores classic pre-1.16 Netherrack-dominant Nether generation", dimensions: "Nether" },
+      // End Overhauls
+      { id: "nullscape", name: "Nullscape", category: "End Overhauls", description: "3 eerie End biomes with shattered floating islands, crystalline peaks, and sky chasms", dimensions: "End" },
+      { id: "stellarity", name: "Stellarity", category: "End Overhauls", description: "28 vibrant End biomes, floating sanctuaries, prismarine islands, and full End overhaul", dimensions: "End" },
+      { id: "stellarity-nullscape", name: "Stellarity + Nullscape", category: "End Overhauls", description: "Stellarity's 28 End biomes generated across Nullscape's dramatic shattered terrain", dimensions: "End" },
+      { id: "stellarity-lite", name: "Stellarity Lite", category: "End Overhauls", description: "32 End biomes and terrain overhaul focused purely on world generation", dimensions: "End" },
+      { id: "endercon", name: "Endercon", category: "End Overhauls", description: "Expanded End ecosystems with custom outer island terrain and structures", dimensions: "End" },
+      { id: "alien-end", name: "Alien End", category: "End Overhauls", description: "Transforms the outer End islands into alien rock formations and spires", dimensions: "End" },
+      // Specialty Worlds
+      { id: "overworldify", name: "Overworldify", category: "Specialty Worlds", description: "Generates the Nether and End dimensions using Overworld-style terrain", dimensions: "Nether · End" },
+      { id: "skyblock-infinite", name: "Skyblock Infinite", category: "Specialty Worlds", description: "Infinite floating biome skyblock islands suspended over the void", dimensions: "Overworld" },
+      { id: "voidblock", name: "Voidblock Skyblock", category: "Specialty Worlds", description: "Modernized classic void skyblock with handcrafted floating starter islands", dimensions: "Overworld" },
+      { id: "flat-dimensions", name: "Flat Dimensions", category: "Specialty Worlds", description: "Superflat terrain generation applied across Overworld, Nether, and End", dimensions: "Overworld · Nether · End" }
+    ];
+
     const VANILLA_DEFAULTS = {
       name: "My Survival World",
       edition: "java",
@@ -1213,6 +1260,7 @@
       gamemode: "survival",
       difficulty: "normal",
       levelType: "normal",
+      datapack: "",
       seed: "",
       hardcore: false,
       generateStructures: true,
@@ -1301,6 +1349,7 @@
       publicWorlds: [],  // Current page of Public Worlds (strictly scope=public)
       worldsById: {},    // Lookup cache across both lists for Connect & Share / Edit / Console
       versions: DEFAULT_VERSION_CATALOG.map((v) => ({ ...v })),
+      datapacks: DEFAULT_DATAPACK_CATALOG.map((d) => ({ ...d })),
       versionsApiAvailable: false,
       allowVersionDownload: true,
       launchWorldId: "",
@@ -2026,6 +2075,7 @@
           gamemode: c.gamemode || "survival",
           difficulty: c.difficulty || "normal",
           levelType: c.level_type || "normal",
+          datapack: c.datapack || "",
           hardcore: !!c.hardcore,
           generateStructures: c.generate_structures !== false,
           allowNether: !!c.allow_nether,
@@ -2222,6 +2272,10 @@
           : `Bedrock :${bPortCard}`);
       }
       const extraMetaHtml = extraMetaParts.length ? ` &middot; ${esc(extraMetaParts.join(" · "))}` : "";
+      const dpLabel = w.datapack ? (w.datapack_name || getDatapackName(w.datapack)) : "";
+      const dpBadge = dpLabel
+        ? `<span class="badge st-info" title="Terrain datapack: ${esc(dpLabel)}">${esc(dpLabel)}</span>`
+        : "";
       const terrainTag = (w.level_type && w.level_type !== "normal") ? ` · ${w.level_type.replace("_", " ")}` : "";
       const addrChipValue = (isBedrock && bHostModeCard && bPortCard === 19132 && w.bedrock_host)
         ? w.bedrock_host
@@ -2242,6 +2296,7 @@
                   ${editionBadge}
                   <span class="badge mono">${esc(verBadgeText)}</span>
                   <span class="badge ${statusCls}">${statusLbl}</span>
+                  ${dpBadge}
                   ${prepTag}
                   ${archTag}
                   ${ownerTag}
@@ -3209,6 +3264,68 @@
         </div>`;
     }
 
+    function getDatapackEntry(id) {
+      if (!id) return null;
+      const list = Array.isArray(app.datapacks) && app.datapacks.length ? app.datapacks : DEFAULT_DATAPACK_CATALOG;
+      return list.find((d) => d.id === id) || null;
+    }
+
+    function getDatapackName(id) {
+      if (!id) return "Vanilla";
+      const entry = getDatapackEntry(id);
+      return entry ? entry.name : id;
+    }
+
+    function selectTerrainDatapack(val) {
+      draft.datapack = String(val || "").trim();
+      renderCreatePage();
+    }
+
+    function renderTerrainDatapackPicker(isEdit) {
+      const list = Array.isArray(app.datapacks) && app.datapacks.length ? app.datapacks : DEFAULT_DATAPACK_CATALOG;
+      const curId = String(draft.datapack || "").trim();
+      const curEntry = getDatapackEntry(curId);
+      if (isEdit) {
+        return `
+          <div class="ctrl-row" style="flex-wrap:wrap;">
+            <div style="min-width:0;">
+              <div style="font-size:12.5px;font-weight:700;">Terrain Datapack</div>
+              <div class="muted" style="font-size:11.5px;margin-top:1px;">${curEntry ? esc(curEntry.description) : "Locked after world creation"}</div>
+            </div>
+            <span class="badge ${curId ? "st-info" : "muted"} mono">${esc(curId ? getDatapackName(curId) : "Vanilla")}</span>
+          </div>`;
+      }
+      const groups = new Map();
+      for (const item of list) {
+        const cat = item.category || "Terrain";
+        if (!groups.has(cat)) groups.set(cat, []);
+        groups.get(cat).push(item);
+      }
+      let optHtml = `<option value="" ${!curId ? "selected" : ""}>Vanilla (Default Minecraft Terrain)</option>`;
+      for (const [cat, items] of groups.entries()) {
+        optHtml += `<optgroup label="${esc(cat)}">`;
+        for (const item of items) {
+          const sel = item.id === curId ? "selected" : "";
+          optHtml += `<option value="${esc(item.id)}" ${sel}>${esc(item.name)} — ${esc(item.dimensions || "Overworld")}</option>`;
+        }
+        optHtml += `</optgroup>`;
+      }
+      const descLine = curEntry
+        ? `${esc(curEntry.description)} &middot; <span class="mono">${esc(curEntry.dimensions || "Overworld")}</span> &middot; Works on Java &amp; Bedrock`
+        : `Choose from ${list.length} verified terrain &amp; biome datapacks &mdash; works on Java, Cross-Play, and Native Bedrock.`;
+      return `
+        <div style="padding:11px 0;">
+          <div class="row-between" style="margin-bottom:6px;gap:8px;flex-wrap:wrap;">
+            <label for="datapackSelect" style="font-size:12.5px;font-weight:700;">Terrain Datapack</label>
+            <span class="badge st-live" style="font-size:10.5px;">Java &amp; Bedrock &middot; ${list.length} packs</span>
+          </div>
+          <select id="datapackSelect" class="mc-input" style="width:100%;font-size:13px;font-weight:600;" onchange="selectTerrainDatapack(this.value)">
+            ${optHtml}
+          </select>
+          <div class="muted" style="font-size:11.5px;margin-top:6px;line-height:1.45;">${descLine}</div>
+        </div>`;
+    }
+
     function segRow(label, key, opts) {
       return `
         <div class="ctrl-row" style="flex-wrap:wrap;">
@@ -3525,6 +3642,7 @@
         box.innerHTML = `<div class="divide-rows">
           ${renderEditionSelector(isEdit)}
           ${renderVersionPicker(isEdit)}
+          ${renderTerrainDatapackPicker(isEdit)}
           ${editGeyserRowHtml}
           ${segRow("Gamemode", "gamemode", gmOpts)}
           ${segRow("Difficulty", "difficulty", [{ v: "peaceful", l: "Peaceful" }, { v: "easy", l: "Easy" }, { v: "normal", l: "Normal" }, { v: "hard", l: "Hard" }])}
@@ -4334,6 +4452,7 @@
         gamemode: (!isBedrock && draft.hardcore) ? "survival" : (isBedrock && draft.gamemode === "spectator" ? "survival" : draft.gamemode),
         difficulty: (!isBedrock && draft.hardcore) ? "hard" : draft.difficulty,
         level_type: isBedrock && draft.levelType !== "flat" ? "normal" : draft.levelType,
+        datapack: (draft.datapack || "").trim(),
         seed: (draft.seed || "").trim(),
         public_listed: draft.privacy === "public",
         auto_wake: !app.wakeOnJoinOnly,
@@ -4409,6 +4528,7 @@
       const rows = [
         ["Edition", edMeta.label],
         ["Version", isBedrock ? formatBedrockVerLabel(p.mc_version) : `MC ${p.mc_version}`],
+        ...(p.datapack ? [["Terrain Pack", getDatapackName(p.datapack)]] : []),
         ["Gamemode", p.hardcore ? "Hardcore" : capWords(p.gamemode)],
         ["Difficulty", capWords(p.difficulty)],
         ["Visibility", p.public_listed ? "Public" : "Private"],
@@ -4428,6 +4548,7 @@
       if (!p.online_mode) mods.push("Offline Mode");
       if (p.hardcore) mods.push("Hardcore");
       if (p.level_type && p.level_type !== "normal") mods.push(capWords(p.level_type));
+      if (p.datapack) mods.push(getDatapackName(p.datapack));
       if (p.seed) mods.push(`Seed ${p.seed}`);
       if (p.world_border > 0) mods.push(`Border ${p.world_border}m`);
       if (p.render_distance !== 12) mods.push(`${p.render_distance}ch view`);
@@ -4764,8 +4885,9 @@
         wakeHint.classList.toggle("hidden", !showHint);
       }
 
+      const launchDpName = w.datapack ? (w.datapack_name || getDatapackName(w.datapack)) : "";
       document.getElementById("launchMetaLine").textContent =
-        `${edMeta.label} · ${isBedrock ? "BDS " + mcVer : "MC " + mcVer} · ${w.hardcore ? "Hardcore" : w.gamemode} · ${w.difficulty} · ${(w.level_type || "normal").replace("_", " ")} · ${w.render_distance || 12} chunks`;
+        `${edMeta.label} · ${isBedrock ? "BDS " + mcVer : "MC " + mcVer}${launchDpName ? " · " + launchDpName : ""} · ${w.hardcore ? "Hardcore" : w.gamemode} · ${w.difficulty} · ${(w.level_type || "normal").replace("_", " ")} · ${w.render_distance || 12} chunks`;
       const dlEl = document.getElementById("launchDescLine");
       if (dlEl) {
         const dTxt = (w.description || "").trim();
@@ -4870,7 +4992,7 @@
         ...(hasGeyser ? [["Bedrock Port", gPort === 19132 ? "19132 (default)" : String(gPort)]] : []),
         ["Mode", w.hardcore ? "Hardcore" : capWords(w.gamemode)],
         ["Difficulty", capWords(w.difficulty)],
-        ["Terrain", capWords(w.level_type || "normal")],
+        ["Terrain", launchDpName ? `${launchDpName} (${capWords(w.level_type || "normal")})` : capWords(w.level_type || "normal")],
         ["View Distance", `${w.render_distance || 12} chunks`]
       ];
       document.getElementById("launchRulesGrid").innerHTML = rules.map(([k, v]) => `
@@ -5065,13 +5187,31 @@
           }
           if (app.page === "create" && app.configCat === "core" && !app.editingWorldId) {
             const focused = document.activeElement && document.activeElement.id;
-            if (focused !== "mcSubversionSelect" && focused !== "customMcVersionInput" && focused !== "bedrockCustomVersionInput" && focused !== "worldNameInput" && focused !== "seedInput") {
+            if (focused !== "mcSubversionSelect" && focused !== "customMcVersionInput" && focused !== "bedrockCustomVersionInput" && focused !== "worldNameInput" && focused !== "seedInput" && focused !== "datapackSelect") {
               renderCreatePage();
             }
           }
         }
       } catch {
         app.versionsApiAvailable = false;
+      }
+    }
+
+    async function loadDatapacks() {
+      try {
+        const res = await fetch("/api/worlds/datapacks", { credentials: "same-origin" });
+        if (!res.ok) return;
+        const d = await safeJson(res);
+        if (d && d.ok && Array.isArray(d.datapacks) && d.datapacks.length) {
+          app.datapacks = d.datapacks;
+          if (app.page === "create" && app.configCat === "core" && !app.editingWorldId) {
+            const focused = document.activeElement && document.activeElement.id;
+            if (focused !== "datapackSelect" && focused !== "worldNameInput" && focused !== "seedInput") {
+              renderCreatePage();
+            }
+          }
+        }
+      } catch {
       }
     }
 
@@ -5854,6 +5994,7 @@
       }
       MauveUI.initOnboarding({ autoShow: false, host: app.publicHost, maxWorlds: app.maxWorldsPerUser });
       loadVersions();
+      loadDatapacks();
       setInterval(() => {
         if (document.hidden) return;
         if (app.page === "public") loadPublicWorlds();

@@ -246,6 +246,7 @@ dependencies = [
  "flate2",
  "horizon-core",
  "horizon-world",
+ "serde_json",
 ]
 
 [[package]]
