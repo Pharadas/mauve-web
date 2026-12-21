@@ -477,6 +477,36 @@
       width: 100%; resize: vertical; min-height: 60px; max-height: 150px;
       font-family: var(--sans); font-size: 13px; line-height: 1.45;
     }
+    .slug-editor-box {
+      margin-top: 9px; padding: 9px 12px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .slug-input-row {
+      display: flex; align-items: stretch; gap: 8px; flex-wrap: nowrap;
+    }
+    .slug-input-group {
+      flex: 1; min-width: 0; display: flex; align-items: center;
+      background: var(--surface); border: 1.5px solid var(--border-strong); border-radius: 7px;
+      overflow: hidden; transition: border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .slug-input-group:focus-within { border-color: var(--accent); }
+    .slug-input-group.is-ok { border-color: var(--green-border, #16a34a); }
+    .slug-input-group.is-err { border-color: var(--red, #ef4444); }
+    .slug-input {
+      flex: 1; min-width: 72px; border: 0 !important; background: transparent !important;
+      outline: none !important; box-shadow: none !important;
+      color: var(--accent-fg); font-family: var(--mono); font-size: 13px; font-weight: 700;
+      padding: 6px 4px 6px 10px;
+    }
+    .slug-suffix {
+      padding: 6px 10px 6px 2px; font-family: var(--mono); font-size: 12.5px; font-weight: 600;
+      color: var(--muted); white-space: nowrap; user-select: none; flex-shrink: 0;
+    }
+    .slug-status {
+      font-size: 11.5px; line-height: 1.35; display: flex; align-items: center; gap: 5px;
+      min-height: 16px; color: var(--muted);
+    }
+    .slug-status.is-ok { color: var(--green, #16a34a); }
+    .slug-status.is-err { color: var(--red, #ef4444); font-weight: 600; }
     .bk-modal-backdrop {
       position: fixed; inset: 0; z-index: 1200;
       background: rgba(15, 12, 20, 0.62); backdrop-filter: blur(4px);
@@ -816,15 +846,22 @@
                   <button type="button" class="mc-btn-secondary btn-sm" onclick="resetVanillaDefaults()">Reset</button>
                 </div>
                 <input id="worldNameInput" type="text" maxlength="48" class="mc-input" style="width:100%;" placeholder="World name" oninput="onNameChange()" />
-                <div class="row-between wt-inset" style="margin-top:9px;padding:8px 12px;">
-                  <div style="min-width:0;">
-                    <div id="slugAddrLabel" class="subtle" style="font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Join Address</div>
-                    <code id="slugDisplay" class="mono wt-accent" style="font-size:13px;font-weight:600;word-break:break-all;">—</code>
+                <div class="wt-inset slug-editor-box">
+                  <div id="slugAddrLabel" class="subtle" style="font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Join Address</div>
+                  <div id="slugInputRow" class="slug-input-row">
+                    <div id="slugInputGroup" class="slug-input-group">
+                      <input id="slugInput" type="text" maxlength="40" autocomplete="off" spellcheck="false"
+                        class="slug-input" placeholder="my-world" aria-label="Custom world address prefix"
+                        oninput="onSlugInput(this.value)" />
+                      <span id="slugDomainSuffix" class="slug-suffix">.mauve.world</span>
+                    </div>
+                    <button type="button" id="rerollSlugBtn" class="mc-btn-secondary btn-sm" onclick="rerollSlug()" title="Generate a random available address">
+                      <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                      Reroll
+                    </button>
                   </div>
-                  <button type="button" id="rerollSlugBtn" class="mc-btn-secondary btn-sm" onclick="rerollSlug()">
-                    <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
-                    Reroll
-                  </button>
+                  <code id="slugDisplay" class="mono wt-accent hidden" style="font-size:13px;font-weight:600;word-break:break-all;">—</code>
+                  <div id="slugStatusLine" class="slug-status"></div>
                 </div>
               </div>
 
@@ -1350,6 +1387,7 @@
       worldsById: {},    // Lookup cache across both lists for Connect & Share / Edit / Console
       versions: DEFAULT_VERSION_CATALOG.map((v) => ({ ...v })),
       datapacks: DEFAULT_DATAPACK_CATALOG.map((d) => ({ ...d })),
+      slugCheck: { slug: "", state: "idle", reason: "", seq: 0, timer: null },
       versionsApiAvailable: false,
       allowVersionDownload: true,
       launchWorldId: "",
@@ -4424,11 +4462,148 @@
       }
       return (dom && draft.slug) ? `${draft.slug}.${dom}` : `${h}:<dedicated port>`;
     }
+    function normalizeCustomSlugInput(raw) {
+      let s = String(raw || "").trim().toLowerCase();
+      const dom = effectivePreviewDomain();
+      if (dom && s.endsWith("." + dom)) s = s.slice(0, -(dom.length + 1));
+      else if (s.endsWith(".mauve.world")) s = s.slice(0, -".mauve.world".length);
+      s = s.replace(/[\s_]+/g, "-").replace(/[^a-z0-9-]/g, "");
+      if (s.length > 40) s = s.slice(0, 40);
+      return s;
+    }
+    function isCustomSlugEditable() {
+      const dom = effectivePreviewDomain();
+      if (!dom) return false;
+      const isBedrock = normalizedLoader(draft.loader) === "bedrock";
+      return !isBedrock || isBedrockHostnameModeActive();
+    }
+    function renderSlugStatus() {
+      const grp = document.getElementById("slugInputGroup");
+      const stEl = document.getElementById("slugStatusLine");
+      const btn = document.getElementById("btnCreateSubmit");
+      if (!stEl || !grp) return;
+      if (!isCustomSlugEditable()) {
+        grp.classList.remove("is-ok", "is-err");
+        stEl.className = "slug-status";
+        stEl.textContent = "";
+        return;
+      }
+      const sc = app.slugCheck || {};
+      const dom = effectivePreviewDomain() || "mauve.world";
+      const curSlug = String(draft.slug || "").trim().toLowerCase();
+      grp.classList.remove("is-ok", "is-err");
+      stEl.className = "slug-status";
+      if (!curSlug) {
+        stEl.textContent = `Enter a custom address (3–40 letters, numbers, or hyphens) ending in .${dom}`;
+      } else if (sc.state === "checking") {
+        stEl.textContent = `Checking ${curSlug}.${dom}...`;
+      } else if (sc.state === "ok" && sc.slug === curSlug) {
+        grp.classList.add("is-ok");
+        stEl.classList.add("is-ok");
+        stEl.textContent = `✓ ${curSlug}.${dom} is available`;
+      } else if (sc.state === "current" && sc.slug === curSlug) {
+        grp.classList.add("is-ok");
+        stEl.classList.add("is-ok");
+        stEl.textContent = `✓ Current world address (${curSlug}.${dom})`;
+      } else if ((sc.state === "taken" || sc.state === "reserved" || sc.state === "invalid") && sc.slug === curSlug) {
+        grp.classList.add("is-err");
+        stEl.classList.add("is-err");
+        stEl.textContent = `✕ ${sc.reason || `${curSlug}.${dom} is not available.`}`;
+      } else {
+        stEl.textContent = `Type any custom prefix for .${dom} — checked automatically for collisions.`;
+      }
+      if (btn && !btn.dataset.submitting) {
+        const blocked = (sc.state === "taken" || sc.state === "reserved" || sc.state === "invalid") && sc.slug === curSlug;
+        btn.disabled = blocked;
+      }
+    }
+    function scheduleSlugCheck(slugVal, immediate = false) {
+      const sc = app.slugCheck;
+      if (sc.timer) { clearTimeout(sc.timer); sc.timer = null; }
+      const cand = String(slugVal || "").trim().toLowerCase();
+      if (!isCustomSlugEditable()) {
+        sc.slug = cand;
+        sc.state = "idle";
+        sc.reason = "";
+        renderSlugStatus();
+        return;
+      }
+      if (!cand) {
+        sc.slug = "";
+        sc.state = "invalid";
+        sc.reason = "Enter a custom address (3–40 characters).";
+        renderSlugStatus();
+        return;
+      }
+      if (cand.length < 3 || cand.length > 40) {
+        sc.slug = cand;
+        sc.state = "invalid";
+        sc.reason = "Address must be 3–40 characters long.";
+        renderSlugStatus();
+        return;
+      }
+      if (!/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(cand)) {
+        sc.slug = cand;
+        sc.state = "invalid";
+        sc.reason = "Use lowercase letters, numbers, and hyphens (start and end with a letter or number).";
+        renderSlugStatus();
+        return;
+      }
+      sc.slug = cand;
+      sc.state = "checking";
+      sc.reason = "";
+      renderSlugStatus();
+      const mySeq = ++sc.seq;
+      const run = async () => {
+        try {
+          const qs = new URLSearchParams({ slug: cand });
+          if (app.editingWorldId) qs.set("exclude", app.editingWorldId);
+          const res = await fetch(`/api/worlds/slug-check?${qs.toString()}`, { credentials: "same-origin" });
+          if (mySeq !== app.slugCheck.seq) return;
+          const d = await safeJson(res);
+          if (mySeq !== app.slugCheck.seq) return;
+          if (res.ok && d && d.ok) {
+            if (d.available) {
+              app.slugCheck.state = d.current ? "current" : "ok";
+              app.slugCheck.reason = "";
+            } else {
+              app.slugCheck.state = d.code || "taken";
+              app.slugCheck.reason = d.reason || `'${cand}' is not available.`;
+            }
+          } else {
+            app.slugCheck.state = "idle";
+            app.slugCheck.reason = "";
+          }
+        } catch {
+          if (mySeq !== app.slugCheck.seq) return;
+          app.slugCheck.state = "idle";
+          app.slugCheck.reason = "";
+        }
+        renderSlugStatus();
+      };
+      if (immediate) run();
+      else sc.timer = setTimeout(run, 220);
+    }
+    function onSlugInput(raw) {
+      const clean = normalizeCustomSlugInput(raw);
+      draft.slug = clean;
+      const inp = document.getElementById("slugInput");
+      if (inp && inp.value !== clean) inp.value = clean;
+      const previewAddr = formatDraftJoinPreview();
+      const sh = document.getElementById("sumHost");
+      if (sh) sh.textContent = previewAddr;
+      const sd = document.getElementById("slugDisplay");
+      if (sd) sd.textContent = previewAddr;
+      scheduleSlugCheck(clean, false);
+    }
     function rerollSlug() {
       draft.slug = makeSlug();
+      const inp = document.getElementById("slugInput");
+      if (inp) inp.value = draft.slug;
       const el = document.getElementById("slugDisplay");
       if (el) el.textContent = formatDraftJoinPreview();
       renderSummary();
+      scheduleSlugCheck(draft.slug, true);
     }
 
     function parseIntOr(raw, fallback) {
@@ -4506,22 +4681,39 @@
       const dom = effectivePreviewDomain();
       const bHostMode = Boolean(dom && isBedrockHostnameModeActive());
       const bp = Number(app.bedrockHostnamePort || 19132);
+      const editableSlug = isCustomSlugEditable();
+      const sRow = document.getElementById("slugInputRow");
+      const sInp = document.getElementById("slugInput");
+      const sSuf = document.getElementById("slugDomainSuffix");
+      if (sRow) sRow.classList.toggle("hidden", !editableSlug);
+      if (sd) sd.classList.toggle("hidden", editableSlug);
+      if (sInp && document.activeElement !== sInp && sInp.value !== (draft.slug || "")) {
+        sInp.value = draft.slug || "";
+      }
+      if (sSuf && dom) {
+        sSuf.textContent = (isBedrock && bp !== 19132) ? `.${dom}:${bp}` : `.${dom}`;
+      }
       const sal = document.getElementById("slugAddrLabel");
       if (sal) {
         if (isBedrock) {
           sal.textContent = bHostMode
-            ? (bp === 19132 ? "Bedrock Address · Default Port 19132" : `Bedrock Address · Port ${bp}`)
+            ? (bp === 19132 ? "Custom Bedrock Address · Default Port 19132" : `Custom Bedrock Address · Port ${bp}`)
             : "Bedrock Address (UDP / TCP)";
         } else if (p.edition === "both") {
           sal.textContent = bHostMode
-            ? `Shared Address · Java (:25565) & Bedrock (:${bp})`
-            : "Minecraft Java Address (+ Bedrock UDP port)";
+            ? `Custom Shared Address · Java (:25565) & Bedrock (:${bp})`
+            : "Custom Minecraft Address (+ Bedrock UDP port)";
         } else {
-          sal.textContent = "Minecraft Address";
+          sal.textContent = editableSlug ? "Custom Join Address" : "Minecraft Address";
         }
       }
       const rrb = document.getElementById("rerollSlugBtn");
-      if (rrb) rrb.classList.toggle("hidden", isBedrock && !bHostMode);
+      if (rrb) rrb.classList.toggle("hidden", !editableSlug);
+      if (editableSlug && draft.slug && app.slugCheck.slug !== String(draft.slug).trim().toLowerCase()) {
+        scheduleSlugCheck(draft.slug, true);
+      } else {
+        renderSlugStatus();
+      }
       const accessLbl = (p.access_mode === "allowlist"
         ? (p.allowlist.length ? `Allowlist (${p.allowlist.length})` : "Allowlist")
         : "Open") + (!p.online_mode ? " · Offline Mode" : "");
@@ -4565,6 +4757,24 @@
     }
 
     async function submitWorkbench() {
+      if (isCustomSlugEditable()) {
+        const clean = normalizeCustomSlugInput(draft.slug);
+        draft.slug = clean;
+        if (!clean || clean.length < 3 || !/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(clean)) {
+          const errBox = document.getElementById("createErrBox");
+          errBox.textContent = "Custom address must be 3–40 lowercase letters, numbers, or hyphens (starting and ending with a letter or number).";
+          errBox.classList.remove("hidden");
+          document.getElementById("slugInput")?.focus();
+          return;
+        }
+        if (app.slugCheck.slug === clean && (app.slugCheck.state === "taken" || app.slugCheck.state === "reserved" || app.slugCheck.state === "invalid")) {
+          const errBox = document.getElementById("createErrBox");
+          errBox.textContent = app.slugCheck.reason || `'${clean}' is not available.`;
+          errBox.classList.remove("hidden");
+          document.getElementById("slugInput")?.focus();
+          return;
+        }
+      }
       if (app.editingWorldId) return saveEditedWorld();
       return createWorld();
     }
@@ -4573,6 +4783,7 @@
       const btn = document.getElementById("btnCreateSubmit");
       const errBox = document.getElementById("createErrBox");
       errBox.classList.add("hidden");
+      btn.dataset.submitting = "1";
       btn.disabled = true; btn.textContent = "Saving Settings...";
       try {
         const payload = { id: app.editingWorldId, ...buildPayload() };
@@ -4593,7 +4804,9 @@
         errBox.textContent = e.message || "Failed to save settings";
         errBox.classList.remove("hidden");
       } finally {
+        delete btn.dataset.submitting;
         btn.disabled = false; btn.textContent = app.editingWorldId ? "Save World Settings" : (app.wakeOnJoinOnly ? "Create World" : "Create & Start World");
+        renderSlugStatus();
       }
     }
 
@@ -4629,6 +4842,7 @@
         }
       }
       const queuedPacks = payload.edition === "bedrock" ? [...(app.pendingPackFiles || [])] : [];
+      btn.dataset.submitting = "1";
       btn.disabled = true; btn.textContent = app.wakeOnJoinOnly ? "Creating World..." : "Creating & Starting World...";
       try {
         const res = await fetch("/api/worlds/create", {
@@ -4667,7 +4881,9 @@
         errBox.textContent = e.message || "Failed to create world";
         errBox.classList.remove("hidden");
       } finally {
+        delete btn.dataset.submitting;
         btn.disabled = false; btn.textContent = app.wakeOnJoinOnly ? "Create World" : "Create & Start World";
+        renderSlugStatus();
         if (window.turnstile && app.turnstileWidgetId != null) {
           try { window.turnstile.reset(app.turnstileWidgetId); } catch {}
           app.turnstileToken = "";
@@ -5187,7 +5403,7 @@
           }
           if (app.page === "create" && app.configCat === "core" && !app.editingWorldId) {
             const focused = document.activeElement && document.activeElement.id;
-            if (focused !== "mcSubversionSelect" && focused !== "customMcVersionInput" && focused !== "bedrockCustomVersionInput" && focused !== "worldNameInput" && focused !== "seedInput" && focused !== "datapackSelect") {
+            if (focused !== "mcSubversionSelect" && focused !== "customMcVersionInput" && focused !== "bedrockCustomVersionInput" && focused !== "worldNameInput" && focused !== "seedInput" && focused !== "datapackSelect" && focused !== "slugInput") {
               renderCreatePage();
             }
           }
@@ -5206,7 +5422,7 @@
           app.datapacks = d.datapacks;
           if (app.page === "create" && app.configCat === "core" && !app.editingWorldId) {
             const focused = document.activeElement && document.activeElement.id;
-            if (focused !== "datapackSelect" && focused !== "worldNameInput" && focused !== "seedInput") {
+            if (focused !== "datapackSelect" && focused !== "worldNameInput" && focused !== "seedInput" && focused !== "slugInput") {
               renderCreatePage();
             }
           }
