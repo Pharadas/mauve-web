@@ -1170,12 +1170,12 @@
       "26.4.1", "26.4", "26.3", "26.2", "26.1.2", "1.21.11", "1.21.5", "1.21.1", "1.20.6", "1.20.4", "1.19.4", "1.18.2"
     ]);
     const DEFAULT_VERSION_CATALOG = [
-      { id: "26.4.1",  major: "26.4", label: "26.4.1 · Latest Release",   era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: false, geyser_cached: false },
-      { id: "26.4",    major: "26.4", label: "26.4 · Deep Freeze",        era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: false, geyser_cached: false },
-      { id: "26.3",    major: "26.3", label: "26.3 · Native Fast-Path",   era: "native",    recommended: true,  quick_pick: true,  installed: true,  bundle_ready: true,  ready: true,  geyser_supported: true,  geyser_cached: true  },
-      { id: "26.2",    major: "26.2", label: "26.2 · Chaos Cubed",        era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
-      { id: "26.1.2",  major: "26.1", label: "26.1.2 · Tiny Takeover",    era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
-      { id: "26.1.1",  major: "26.1", label: "26.1.1 · Tiny Takeover",    era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "26.4.1",  major: "26",   label: "26.4.1 · Latest Release",   era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: false, geyser_cached: false },
+      { id: "26.4",    major: "26",   label: "26.4 · Deep Freeze",        era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: false, geyser_cached: false },
+      { id: "26.3",    major: "26",   label: "26.3 · Native Fast-Path",   era: "native",    recommended: true,  quick_pick: true,  installed: true,  bundle_ready: true,  ready: true,  geyser_supported: true,  geyser_cached: true  },
+      { id: "26.2",    major: "26",   label: "26.2 · Chaos Cubed",        era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "26.1.2",  major: "26",   label: "26.1.2 · Tiny Takeover",    era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
+      { id: "26.1.1",  major: "26",   label: "26.1.1 · Tiny Takeover",    era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
       { id: "1.21.11", major: "1.21", label: "1.21.11 · Latest 1.21",     era: "universal", recommended: false, quick_pick: true,  installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
       { id: "1.21.10", major: "1.21", label: "1.21.10 · Universal",       era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
       { id: "1.21.9",  major: "1.21", label: "1.21.9 · Universal",        era: "universal", recommended: false, quick_pick: false, installed: false, bundle_ready: false, ready: false, geyser_supported: true,  geyser_cached: false },
@@ -2804,6 +2804,9 @@
     function majorGroupOf(ver) {
       const s = String(ver || "").trim();
       const parts = s.split(".");
+      if (parts.length >= 1 && /^\d+$/.test(parts[0]) && parseInt(parts[0], 10) >= 26) {
+        return parts[0];
+      }
       return parts.length >= 2 ? `${parts[0]}.${parts[1]}` : s;
     }
     function buildMajorVersionGroups(catalog) {
@@ -2811,7 +2814,7 @@
       const byMajor = new Map();
       for (const v of (catalog || [])) {
         if (!v || !v.id) continue;
-        const maj = (v.major && String(v.major).trim()) || majorGroupOf(v.id);
+        const maj = majorGroupOf(v.id);
         let g = byMajor.get(maj);
         if (!g) {
           g = { major: maj, versions: [] };
@@ -3055,8 +3058,8 @@
           </div>
           ${activeSubs.length ? `
             <div class="ver-select-row">
-              <label for="mcSubversionSelect" class="ver-sub-label">Subversion</label>
-              <select id="mcSubversionSelect" class="wt-inset mc-input ver-sub-select" aria-label="Minecraft subversion">
+              <label for="mcSubversionSelect" class="ver-sub-label">Minor Version</label>
+              <select id="mcSubversionSelect" class="wt-inset mc-input ver-sub-select" aria-label="Minecraft minor version">
                 ${activeSubs.map((v) => `<option value="${esc(v.id)}" ${v.id === curVer ? "selected" : ""}>${esc(formatSubversionOption(v, isBoth))}</option>`).join("")}
                 ${!activeSubs.some((v) => v.id === curVer) ? `<option value="${esc(curVer)}" selected>${esc(curVer)}</option>` : ""}
               </select>
@@ -5169,7 +5172,7 @@
         if (d && d.ok && Array.isArray(d.versions) && d.versions.length) {
           app.versions = d.versions.map((v) => ({
             ...v,
-            major: v.major || majorGroupOf(v.id),
+            major: majorGroupOf(v.id),
             quick_pick: Boolean(v.quick_pick || CURATED_QUICK_PICKS.has(v.id)),
           }));
           app.versionsApiAvailable = true;
