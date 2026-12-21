@@ -402,6 +402,9 @@ if (isComputeThread) {
         }
         const len = wasm.wasm_last_len() >>> 0;
         const genUs = Math.max(1, Math.round((performance.now() - t0) * 1000));
+        if (ptr === 0 || len < 12) {
+          throw new Error(readWasmLastError(wasm) || `WASM returned empty chunk frame (len=${len})`);
+        }
         const upload = new Uint8Array(wasm.memory.buffer, ptr, len).slice();
         if (m.type === "AUDIT") {
           if (m.mode === "full") {
@@ -736,18 +739,16 @@ if (isComputeThread) {
     if (!resp.ok) throw new Error(`Failed to fetch ${url} (${resp.status})`);
     const cl = Number(resp.headers.get("content-length") || 0);
     if (typeof WebAssembly.compileStreaming === "function") {
+      const clone = resp.clone();
       try {
-        const clone = resp.clone();
-        try {
-          const mod = await WebAssembly.compileStreaming(resp);
-          wasmBytes = cl > 0 ? cl : 0;
-          return mod;
-        } catch (_) {
-          const ab = await clone.arrayBuffer();
-          wasmBytes = ab.byteLength;
-          return await WebAssembly.compile(ab);
-        }
-      } catch (_) {}
+        const mod = await WebAssembly.compileStreaming(resp);
+        wasmBytes = cl > 0 ? cl : 0;
+        return mod;
+      } catch (_) {
+        const ab = await clone.arrayBuffer();
+        wasmBytes = ab.byteLength;
+        return await WebAssembly.compile(ab);
+      }
     }
     const ab = await resp.arrayBuffer();
     wasmBytes = ab.byteLength;
@@ -801,7 +802,7 @@ if (isComputeThread) {
   function spawnSlot(idx) {
     const myEpoch = bootEpoch;
     const vParam = wasmVersion ? `&v=${encodeURIComponent(wasmVersion)}` : "";
-    const w = new Worker(`/worker.js?role=compute&id=${idx}${vParam}`);
+    const w = new Worker(`/scripts/worker.js?role=compute&id=${idx}${vParam}`);
     const slot = { id: idx, worker: w, ready: false, busy: false, cooldownUntil: 0, curKey: null, curChunk: null, curReqId: null, curEpoch: 0, curJob: null, lastDim: -1, lastCx: 0, lastCz: 0, hasLast: false, chunksDone: 0, lastMs: 0 };
     pool[idx] = slot;
     if (!sectorQueues[idx]) sectorQueues[idx] = [];
@@ -819,8 +820,14 @@ if (isComputeThread) {
           reject(err);
         } else {
           const { prevJob, sameEpoch } = clearSlotBusy(slot, slot.curReqId, slot.curEpoch);
-          if (sameEpoch && prevJob && !prevJob.isAudit && !prevJob.isMapTile) {
-            notifyChunkDropped(prevJob.dim, prevJob.cx, prevJob.cz);
+          if (sameEpoch && prevJob) {
+            if (prevJob.isLocate && ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: "LOCATE_RESULT", req_id: prevJob.reqId, found: false }));
+            } else if (prevJob.isFindSpawn) {
+              pendingVanillaSpawn = true;
+            } else if (!prevJob.isAudit && !prevJob.isMapTile) {
+              notifyChunkDropped(prevJob.dim, prevJob.cx, prevJob.cz);
+            }
           }
           if (prevJob && prevJob.isMapTile && prevJob.mqk) {
             mapTileQueuedKeys.delete(prevJob.mqk);
@@ -853,7 +860,7 @@ if (isComputeThread) {
           if (prevJob && prevJob.mqk) mapTileQueuedKeys.delete(prevJob.mqk);
           const mapCool = computeMobileCooldownMs(m.genMs || 25, false, true);
           if (mapCool > 0) slot.cooldownUntil = performance.now() + mapCool;
-          if (m.tileV2Buf) {
+          if (m.tileV2Buf && (m.mapEpoch == null || m.mapEpoch === mapTileEpoch)) {
             self.postMessage(
               {
                 type: "MAP_TILE_READY",
@@ -873,7 +880,7 @@ if (isComputeThread) {
         } else if (m.type === "MAP_TILE_ERROR") {
           const { prevJob } = clearSlotBusy(slot, m.reqId, slot.curEpoch);
           if (prevJob && prevJob.mqk) mapTileQueuedKeys.delete(prevJob.mqk);
-          if (prevJob && prevJob.isMapTile) {
+          if (prevJob && prevJob.isMapTile && (m.mapEpoch == null || m.mapEpoch === mapTileEpoch)) {
             self.postMessage({
               type: "MAP_TILE_FAILED",
               dim: prevJob.dim | 0,
@@ -1015,7 +1022,7 @@ if (isComputeThread) {
         throw new Error(`Failed to fetch ${bundleUrl} (${bundleResp.status})`);
       }
       const bundleBuf = new Uint8Array(await bundleResp.arrayBuffer());
-      if (myEpoch !== bootEpoch) return;
+      if (myEpoch !== bootEpoch) throw new Error("WASM boot superseded by reload");
       wasmModule = mod;
       bundleTemplate = bundleBuf;
 
@@ -1029,7 +1036,7 @@ if (isComputeThread) {
           const first = [];
           for (let i = 0; i < initial; i++) first.push(spawnSlot(i));
           await Promise.any(first);
-          if (myEpoch !== bootEpoch) return;
+          if (myEpoch !== bootEpoch) throw new Error("WASM boot superseded by reload");
           nestedOk = true;
           const readyNow = pool.filter((s) => s && s.ready).length;
           self.postMessage({
@@ -1054,6 +1061,7 @@ if (isComputeThread) {
                 try {
                   const pair = [];
                   for (let i = start; i < Math.min(start + 2, targetThreads); i++) {
+                    if (pool[i]) continue;
                     pair.push(spawnSlot(i));
                   }
                   await Promise.all(pair);
@@ -1158,13 +1166,15 @@ if (isComputeThread) {
         if (!isMobile) {
           const added = [];
           for (let i = prev; i < targetThreads; i++) {
-            if (manualStop || myEpoch !== bootEpoch || i >= targetThreads) break;
+            if (myEpoch !== bootEpoch || i >= targetThreads) break;
+            if (pool[i]) continue;
             added.push(spawnSlot(i).catch(() => {}));
           }
           await Promise.all(added);
         } else {
           for (let i = prev; i < targetThreads; i++) {
-            if (manualStop || myEpoch !== bootEpoch || i >= targetThreads) break;
+            if (myEpoch !== bootEpoch || i >= targetThreads) break;
+            if (pool[i]) continue;
             try { await spawnSlot(i); } catch (_) { break; }
           }
         }
@@ -1188,6 +1198,10 @@ if (isComputeThread) {
         headers: { "Content-Type": "application/octet-stream" },
         body: buf,
         credentials: "same-origin",
+      }).then((res) => {
+        if (!res.ok) {
+          self.postMessage({ type: "WORKER_ERROR", workerId: meta?.workerId ?? 0, error: `Sim chunk upload failed (HTTP ${res.status})` });
+        }
       }).catch(() => {});
     }
     chunksGenerated++;
@@ -1748,6 +1762,9 @@ if (isComputeThread) {
           const genUs = Math.max(1, Math.round(genMsInline * 1000));
           const coolInline = computeMobileCooldownMs(genMsInline, Boolean(job.urgent), false);
           if (coolInline > 0) inlineCooldownUntil = performance.now() + coolInline;
+          if (ptr === 0 || len < 12) {
+            throw new Error(readWasmLastError(inlineWasm) || `WASM returned empty chunk frame (len=${len})`);
+          }
           const upload = new Uint8Array(inlineWasm.memory.buffer, ptr, len).slice();
           if (mySessionEpoch === sessionEpoch) {
             queuedKeys.delete(job.qk);
@@ -1830,7 +1847,7 @@ if (isComputeThread) {
         slot.curKey = null;
         slot.curReqId = null;
         slot.curEpoch = sessionEpoch;
-        slot.curJob = null;
+        slot.curJob = { isFindSpawn: true };
         slot.curChunk = "spawn";
         dispatched = true;
         slot.worker.postMessage({
@@ -1849,7 +1866,7 @@ if (isComputeThread) {
         slot.curKey = null;
         slot.curReqId = null;
         slot.curEpoch = sessionEpoch;
-        slot.curJob = null;
+        slot.curJob = { isLocate: true, reqId: loc.reqId };
         slot.curChunk = loc.type === "LOCATE_BIOME" ? "biome" : "locate";
         dispatched = true;
         slot.worker.postMessage(loc);
@@ -2188,6 +2205,17 @@ if (isComputeThread) {
         // RFC 6455 private close code 4001 (browser JS WebSocket.close only allows 1000 or 3000-4999)
         detachAndCloseWs(old, 4001, "tab_closed");
       }
+    } else if (m.type === "PAUSE_WS") {
+      manualStop = true;
+      inGameLocked = false;
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+      if (ws) {
+        const old = ws;
+        ws = null;
+        detachAndCloseWs(old, 1000, "world_sleeping");
+      }
+      emitStatus("exploring", "World sleeping — offline map active");
     } else if (m.type === "STOP" || m.type === "SET_OFFLINE") {
       manualStop = m.offline !== false;
       if (manualStop) {
@@ -2227,6 +2255,7 @@ if (isComputeThread) {
         : "/mauve-worldgen.bin";
       const wsActive = Boolean(ws && ws.readyState === WebSocket.OPEN);
       if (!wsActive) {
+        inGameLocked = false;
         if (bootPromise && (
           (nextWasmV && bootedWasmVersion !== nextWasmV) ||
           (nextBundleV && bootedWorldgenVersion !== nextBundleV) ||

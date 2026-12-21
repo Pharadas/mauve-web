@@ -33,8 +33,12 @@ FORCE="false"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --horizon-dir) HORIZON_DIR="$2"; shift 2 ;;
-    --repo)        HORIZON_REPO_URL="$2"; shift 2 ;;
+    --horizon-dir)
+      [[ $# -ge 2 ]] || { echo "ERROR: --horizon-dir requires a path" >&2; exit 1; }
+      HORIZON_DIR="$2"; shift 2 ;;
+    --repo)
+      [[ $# -ge 2 ]] || { echo "ERROR: --repo requires a URL" >&2; exit 1; }
+      HORIZON_REPO_URL="$2"; shift 2 ;;
     --force|--repatch) FORCE="true"; shift ;;
     -h|--help)
       sed -n '2,18p' "${BASH_SOURCE[0]}"

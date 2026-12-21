@@ -8,7 +8,6 @@
 
 use horizon_world::{
     chunk::BlockState,
-    nbt::{Compound as JavaNbtCompound, Tag as JavaNbtTag},
     registry::{BlockRegistry, BlockStateId},
 };
 use std::collections::HashMap;
@@ -43,10 +42,14 @@ pub enum BedrockStateVal {
 
 #[inline]
 pub fn write_le_str(out: &mut Vec<u8>, s: &str) {
-    let bytes = s.as_bytes();
-    let len = bytes.len().min(u16::MAX as usize);
+    let max_len = u16::MAX as usize;
+    let len = if s.len() <= max_len {
+        s.len()
+    } else {
+        s.floor_char_boundary(max_len)
+    };
     out.extend_from_slice(&(len as u16).to_le_bytes());
-    out.extend_from_slice(&bytes[..len]);
+    out.extend_from_slice(&s.as_bytes()[..len]);
 }
 
 #[inline]
@@ -116,64 +119,6 @@ pub fn encode_bedrock_block_nbt(
     out.push(TAG_END); // end root compound
 }
 
-/// Writes a `horizon_world::nbt::Tag` payload in Little-Endian Bedrock NBT format.
-pub fn write_java_tag_payload_le(tag: &JavaNbtTag, out: &mut Vec<u8>) {
-    match tag {
-        JavaNbtTag::End => {}
-        JavaNbtTag::Byte(v) => out.push(*v as u8),
-        JavaNbtTag::Short(v) => out.extend_from_slice(&v.to_le_bytes()),
-        JavaNbtTag::Int(v) => out.extend_from_slice(&v.to_le_bytes()),
-        JavaNbtTag::Long(v) => out.extend_from_slice(&v.to_le_bytes()),
-        JavaNbtTag::Float(bits) => out.extend_from_slice(&bits.to_le_bytes()),
-        JavaNbtTag::Double(bits) => out.extend_from_slice(&bits.to_le_bytes()),
-        JavaNbtTag::ByteArray(arr) => {
-            out.extend_from_slice(&(arr.len() as i32).to_le_bytes());
-            out.extend_from_slice(arr);
-        }
-        JavaNbtTag::String(s) => {
-            let utf8 = s.to_string_lossy();
-            write_le_str(out, &utf8);
-        }
-        JavaNbtTag::List(items) => {
-            if items.is_empty() {
-                out.push(TAG_END);
-                out.extend_from_slice(&0i32.to_le_bytes());
-            } else {
-                let elem_id = items[0].id();
-                out.push(elem_id);
-                out.extend_from_slice(&(items.len() as i32).to_le_bytes());
-                for it in items {
-                    write_java_tag_payload_le(it, out);
-                }
-            }
-        }
-        JavaNbtTag::Compound(map) => {
-            write_java_compound_entries_le(map, out);
-            out.push(TAG_END);
-        }
-        JavaNbtTag::IntArray(arr) => {
-            out.extend_from_slice(&(arr.len() as i32).to_le_bytes());
-            for &v in arr {
-                out.extend_from_slice(&v.to_le_bytes());
-            }
-        }
-        JavaNbtTag::LongArray(arr) => {
-            out.extend_from_slice(&(arr.len() as i32).to_le_bytes());
-            for &v in arr {
-                out.extend_from_slice(&v.to_le_bytes());
-            }
-        }
-    }
-}
-
-pub fn write_java_compound_entries_le(map: &JavaNbtCompound, out: &mut Vec<u8>) {
-    for (k, v) in map {
-        let key_utf8 = k.to_string_lossy();
-        write_le_tag_header(out, v.id(), &key_utf8);
-        write_java_tag_payload_le(v, out);
-    }
-}
-
 /// Pre-serialized Bedrock `minecraft:air` NBT compound.
 pub fn air_block_nbt() -> Vec<u8> {
     let mut out = Vec::with_capacity(48);
@@ -204,7 +149,10 @@ pub fn simple_block_nbt(name: &str) -> Vec<u8> {
 pub fn snow_layer_block_nbt(height: i32, covered: bool) -> Vec<u8> {
     let mut out = Vec::with_capacity(80);
     let mut states = vec![
-        ("covered_bit", BedrockStateVal::Byte(if covered { 1 } else { 0 })),
+        (
+            "covered_bit",
+            BedrockStateVal::Byte(if covered { 1 } else { 0 }),
+        ),
         ("height", BedrockStateVal::Int(height.clamp(0, 7))),
     ];
     encode_bedrock_block_nbt("minecraft:snow_layer", &mut states, &mut out);
@@ -215,8 +163,14 @@ pub fn snow_layer_block_nbt(height: i32, covered: bool) -> Vec<u8> {
 pub fn frame_block_nbt(is_glow: bool, facing_direction: i32, is_map: bool) -> Vec<u8> {
     let mut out = Vec::with_capacity(112);
     let mut states = vec![
-        ("facing_direction", BedrockStateVal::Int(facing_direction.clamp(0, 5))),
-        ("item_frame_map_bit", BedrockStateVal::Byte(if is_map { 1 } else { 0 })),
+        (
+            "facing_direction",
+            BedrockStateVal::Int(facing_direction.clamp(0, 5)),
+        ),
+        (
+            "item_frame_map_bit",
+            BedrockStateVal::Byte(if is_map { 1 } else { 0 }),
+        ),
         ("item_frame_photo_bit", BedrockStateVal::Byte(0)),
     ];
     let name = if is_glow {
@@ -259,7 +213,10 @@ pub fn vine_block_nbt(dir_bits: i32) -> Vec<u8> {
 /// `minecraft:brown_mushroom_block`) with `huge_mushroom_bits` (`0..=15`).
 pub fn huge_mushroom_block_nbt(name: &str, huge_bits: i32) -> Vec<u8> {
     let mut out = Vec::with_capacity(96);
-    let mut states = vec![("huge_mushroom_bits", BedrockStateVal::Int(huge_bits.clamp(0, 15)))];
+    let mut states = vec![(
+        "huge_mushroom_bits",
+        BedrockStateVal::Int(huge_bits.clamp(0, 15)),
+    )];
     encode_bedrock_block_nbt(name, &mut states, &mut out);
     out
 }
@@ -326,7 +283,11 @@ fn get_prop<'a>(props: &'a [(String, String)], key: &str) -> Option<&'a str> {
 
 #[inline]
 fn prop_bool(props: &[(String, String)], key: &str) -> i8 {
-    if get_prop(props, key) == Some("true") { 1 } else { 0 }
+    if get_prop(props, key) == Some("true") {
+        1
+    } else {
+        0
+    }
 }
 
 #[inline]
@@ -477,7 +438,10 @@ fn rail_shape_to_int(v: Option<&str>) -> i32 {
 
 /// Translates any Java `(name, properties)` pair into its Bedrock persistent NBT compound
 /// (`{name, states, version: 18168865}`) plus Layer-1 `waterlogged` flag.
-pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) -> MappedBedrockBlock {
+pub fn map_java_state_to_bedrock(
+    java_name: &str,
+    props: &[(String, String)],
+) -> MappedBedrockBlock {
     let audit_class = classify_audit_block(java_name);
     let short = java_name.strip_prefix("minecraft:").unwrap_or(java_name);
     let mut waterlogged = get_prop(props, "waterlogged") == Some("true");
@@ -559,11 +523,17 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
         "lily_pad" => "minecraft:waterlily".to_owned(),
         "dead_bush" => "minecraft:deadbush".to_owned(),
         "sugar_cane" => {
-            states.push(("age", BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 15))));
+            states.push((
+                "age",
+                BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 15)),
+            ));
             "minecraft:reeds".to_owned()
         }
         "cactus" => {
-            states.push(("age", BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 15))));
+            states.push((
+                "age",
+                BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 15)),
+            ));
             "minecraft:cactus".to_owned()
         }
         "melon" => "minecraft:melon_block".to_owned(),
@@ -583,7 +553,11 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
         // ── Double-Tall Plants & Flowers ─────────────────────────────────────
         "tall_grass" | "large_fern" | "sunflower" | "lilac" | "rose_bush" | "peony"
         | "pitcher_plant" => {
-            let upper = if get_prop(props, "half") == Some("upper") { 1 } else { 0 };
+            let upper = if get_prop(props, "half") == Some("upper") {
+                1
+            } else {
+                0
+            };
             states.push(("upper_block_bit", BedrockStateVal::Byte(upper)));
             format!("minecraft:{short}")
         }
@@ -635,7 +609,11 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "pale_moss_carpet_side_west",
                 BedrockStateVal::Str(wall_conn_type(get_prop(props, "west"))),
             ));
-            let upper = if get_prop(props, "bottom") == Some("false") { 1 } else { 0 };
+            let upper = if get_prop(props, "bottom") == Some("false") {
+                1
+            } else {
+                0
+            };
             states.push(("upper_block_bit", BedrockStateVal::Byte(upper)));
             "minecraft:pale_moss_carpet".to_owned()
         }
@@ -650,8 +628,14 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 Some("awake") => "awake",
                 _ => "uprooted",
             };
-            states.push(("creaking_heart_state", BedrockStateVal::Str(hstate.to_owned())));
-            states.push(("natural", BedrockStateVal::Byte(prop_bool(props, "natural"))));
+            states.push((
+                "creaking_heart_state",
+                BedrockStateVal::Str(hstate.to_owned()),
+            ));
+            states.push((
+                "natural",
+                BedrockStateVal::Byte(prop_bool(props, "natural")),
+            ));
             states.push(("pillar_axis", BedrockStateVal::Str(axis.to_owned())));
             "minecraft:creaking_heart".to_owned()
         }
@@ -663,7 +647,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 Some("continuous") => "continuous",
                 _ => "dry",
             };
-            states.push(("potent_sulfur_state", BedrockStateVal::Str(pstate.to_owned())));
+            states.push((
+                "potent_sulfur_state",
+                BedrockStateVal::Str(pstate.to_owned()),
+            ));
             "minecraft:potent_sulfur".to_owned()
         }
 
@@ -685,7 +672,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
         }
         "melon_stem" | "pumpkin_stem" => {
             states.push(("facing_direction", BedrockStateVal::Int(0)));
-            states.push(("growth", BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 7))));
+            states.push((
+                "growth",
+                BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 7)),
+            ));
             format!("minecraft:{short}")
         }
         "attached_melon_stem" | "attached_pumpkin_stem" => {
@@ -701,17 +691,30 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             }
         }
         "pitcher_crop" => {
-            states.push(("growth", BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 4))));
-            let upper = if get_prop(props, "half") == Some("upper") { 1 } else { 0 };
+            states.push((
+                "growth",
+                BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 4)),
+            ));
+            let upper = if get_prop(props, "half") == Some("upper") {
+                1
+            } else {
+                0
+            };
             states.push(("upper_block_bit", BedrockStateVal::Byte(upper)));
             "minecraft:pitcher_crop".to_owned()
         }
         "torchflower_crop" => {
-            states.push(("growth", BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 1))));
+            states.push((
+                "growth",
+                BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 1)),
+            ));
             "minecraft:torchflower_crop".to_owned()
         }
         "mangrove_propagule" => {
-            states.push(("hanging", BedrockStateVal::Byte(prop_bool(props, "hanging"))));
+            states.push((
+                "hanging",
+                BedrockStateVal::Byte(prop_bool(props, "hanging")),
+            ));
             states.push((
                 "propagule_stage",
                 BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 4)),
@@ -719,16 +722,37 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             "minecraft:mangrove_propagule".to_owned()
         }
         "chorus_flower" => {
-            states.push(("age", BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 5))));
+            states.push((
+                "age",
+                BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 5)),
+            ));
             "minecraft:chorus_flower".to_owned()
         }
         "chorus_plant" => {
-            states.push(("minecraft:connection_down", BedrockStateVal::Byte(prop_bool(props, "down"))));
-            states.push(("minecraft:connection_east", BedrockStateVal::Byte(prop_bool(props, "east"))));
-            states.push(("minecraft:connection_north", BedrockStateVal::Byte(prop_bool(props, "north"))));
-            states.push(("minecraft:connection_south", BedrockStateVal::Byte(prop_bool(props, "south"))));
-            states.push(("minecraft:connection_up", BedrockStateVal::Byte(prop_bool(props, "up"))));
-            states.push(("minecraft:connection_west", BedrockStateVal::Byte(prop_bool(props, "west"))));
+            states.push((
+                "minecraft:connection_down",
+                BedrockStateVal::Byte(prop_bool(props, "down")),
+            ));
+            states.push((
+                "minecraft:connection_east",
+                BedrockStateVal::Byte(prop_bool(props, "east")),
+            ));
+            states.push((
+                "minecraft:connection_north",
+                BedrockStateVal::Byte(prop_bool(props, "north")),
+            ));
+            states.push((
+                "minecraft:connection_south",
+                BedrockStateVal::Byte(prop_bool(props, "south")),
+            ));
+            states.push((
+                "minecraft:connection_up",
+                BedrockStateVal::Byte(prop_bool(props, "up")),
+            ));
+            states.push((
+                "minecraft:connection_west",
+                BedrockStateVal::Byte(prop_bool(props, "west")),
+            ));
             "minecraft:chorus_plant".to_owned()
         }
         "twisting_vines" => {
@@ -759,7 +783,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             "minecraft:nether_wart".to_owned()
         }
         "cocoa" => {
-            states.push(("age", BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 2))));
+            states.push((
+                "age",
+                BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 2)),
+            ));
             states.push((
                 "direction",
                 BedrockStateVal::Int(horizontal_dir_swne(get_prop(props, "facing"))),
@@ -768,21 +795,41 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
         }
         "vine" => {
             let mut bits = 0i32;
-            if get_prop(props, "south") == Some("true") { bits |= 1; }
-            if get_prop(props, "west") == Some("true") { bits |= 2; }
-            if get_prop(props, "north") == Some("true") { bits |= 4; }
-            if get_prop(props, "east") == Some("true") { bits |= 8; }
+            if get_prop(props, "south") == Some("true") {
+                bits |= 1;
+            }
+            if get_prop(props, "west") == Some("true") {
+                bits |= 2;
+            }
+            if get_prop(props, "north") == Some("true") {
+                bits |= 4;
+            }
+            if get_prop(props, "east") == Some("true") {
+                bits |= 8;
+            }
             states.push(("vine_direction_bits", BedrockStateVal::Int(bits)));
             "minecraft:vine".to_owned()
         }
         "glow_lichen" | "sculk_vein" | "resin_clump" => {
             let mut bits = 0i32;
-            if get_prop(props, "down") == Some("true") { bits |= 1; }
-            if get_prop(props, "up") == Some("true") { bits |= 2; }
-            if get_prop(props, "north") == Some("true") { bits |= 4; }
-            if get_prop(props, "south") == Some("true") { bits |= 8; }
-            if get_prop(props, "west") == Some("true") { bits |= 16; }
-            if get_prop(props, "east") == Some("true") { bits |= 32; }
+            if get_prop(props, "down") == Some("true") {
+                bits |= 1;
+            }
+            if get_prop(props, "up") == Some("true") {
+                bits |= 2;
+            }
+            if get_prop(props, "north") == Some("true") {
+                bits |= 4;
+            }
+            if get_prop(props, "south") == Some("true") {
+                bits |= 8;
+            }
+            if get_prop(props, "west") == Some("true") {
+                bits |= 16;
+            }
+            if get_prop(props, "east") == Some("true") {
+                bits |= 32;
+            }
             states.push(("multi_face_direction_bits", BedrockStateVal::Int(bits)));
             format!("minecraft:{short}")
         }
@@ -813,8 +860,15 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 Some("base") => "base",
                 _ => "tip",
             };
-            let hanging = if get_prop(props, "vertical_direction") == Some("down") { 1 } else { 0 };
-            states.push(("dripstone_thickness", BedrockStateVal::Str(thick.to_owned())));
+            let hanging = if get_prop(props, "vertical_direction") == Some("down") {
+                1
+            } else {
+                0
+            };
+            states.push((
+                "dripstone_thickness",
+                BedrockStateVal::Str(thick.to_owned()),
+            ));
             states.push(("hanging", BedrockStateVal::Byte(hanging)));
             format!("minecraft:{short}")
         }
@@ -824,10 +878,20 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 Some("large") => "large_leaves",
                 _ => "no_leaves",
             };
-            let stalk = if get_prop(props, "age") == Some("1") { "thick" } else { "thin" };
-            states.push(("age_bit", BedrockStateVal::Byte(prop_int(props, "stage", 0).clamp(0, 1) as i8)));
+            let stalk = if get_prop(props, "age") == Some("1") {
+                "thick"
+            } else {
+                "thin"
+            };
+            states.push((
+                "age_bit",
+                BedrockStateVal::Byte(prop_int(props, "stage", 0).clamp(0, 1) as i8),
+            ));
             states.push(("bamboo_leaf_size", BedrockStateVal::Str(leaves.to_owned())));
-            states.push(("bamboo_stalk_thickness", BedrockStateVal::Str(stalk.to_owned())));
+            states.push((
+                "bamboo_stalk_thickness",
+                BedrockStateVal::Str(stalk.to_owned()),
+            ));
             "minecraft:bamboo".to_owned()
         }
         "big_dripleaf" | "big_dripleaf_stem" => {
@@ -845,20 +909,30 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "minecraft:cardinal_direction",
                 BedrockStateVal::Str(cardinal_str(get_prop(props, "facing"))),
             ));
-            let upper = if get_prop(props, "half") == Some("upper") { 1 } else { 0 };
+            let upper = if get_prop(props, "half") == Some("upper") {
+                1
+            } else {
+                0
+            };
             states.push(("upper_block_bit", BedrockStateVal::Byte(upper)));
             "minecraft:small_dripleaf_block".to_owned()
         }
         "sea_pickle" => {
             let count = prop_int(props, "pickles", 1).clamp(1, 4);
             states.push(("cluster_count", BedrockStateVal::Int(count - 1)));
-            states.push(("dead_bit", BedrockStateVal::Byte(if waterlogged { 0 } else { 1 })));
+            states.push((
+                "dead_bit",
+                BedrockStateVal::Byte(if waterlogged { 0 } else { 1 }),
+            ));
             "minecraft:sea_pickle".to_owned()
         }
 
         // ── Torches, Lanterns, Campfires ─────────────────────────────────────
         "torch" => {
-            states.push(("torch_facing_direction", BedrockStateVal::Str("top".to_owned())));
+            states.push((
+                "torch_facing_direction",
+                BedrockStateVal::Str("top".to_owned()),
+            ));
             "minecraft:torch".to_owned()
         }
         "wall_torch" => {
@@ -869,7 +943,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             "minecraft:torch".to_owned()
         }
         "soul_torch" => {
-            states.push(("torch_facing_direction", BedrockStateVal::Str("top".to_owned())));
+            states.push((
+                "torch_facing_direction",
+                BedrockStateVal::Str("top".to_owned()),
+            ));
             "minecraft:soul_torch".to_owned()
         }
         "soul_wall_torch" => {
@@ -906,7 +983,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             || short == "copper_lantern"
             || short.ends_with("_copper_lantern") =>
         {
-            states.push(("hanging", BedrockStateVal::Byte(prop_bool(props, "hanging"))));
+            states.push((
+                "hanging",
+                BedrockStateVal::Byte(prop_bool(props, "hanging")),
+            ));
             format!("minecraft:{short}")
         }
         "campfire" | "soul_campfire" => {
@@ -914,7 +994,11 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "minecraft:cardinal_direction",
                 BedrockStateVal::Str(cardinal_str(get_prop(props, "facing"))),
             ));
-            let ext = if get_prop(props, "lit") == Some("false") { 1 } else { 0 };
+            let ext = if get_prop(props, "lit") == Some("false") {
+                1
+            } else {
+                0
+            };
             states.push(("extinguished", BedrockStateVal::Byte(ext)));
             format!("minecraft:{short}")
         }
@@ -932,7 +1016,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "rail_direction",
                 BedrockStateVal::Int(rail_shape_to_int(get_prop(props, "shape")).clamp(0, 5)),
             ));
-            states.push(("rail_data_bit", BedrockStateVal::Byte(prop_bool(props, "powered"))));
+            states.push((
+                "rail_data_bit",
+                BedrockStateVal::Byte(prop_bool(props, "powered")),
+            ));
             if short == "powered_rail" {
                 "minecraft:golden_rail".to_owned()
             } else {
@@ -968,12 +1055,24 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
         }
         "chiseled_bookshelf" => {
             let mut mask = 0i32;
-            if get_prop(props, "slot_0_occupied") == Some("true") { mask |= 1; }
-            if get_prop(props, "slot_1_occupied") == Some("true") { mask |= 2; }
-            if get_prop(props, "slot_2_occupied") == Some("true") { mask |= 4; }
-            if get_prop(props, "slot_3_occupied") == Some("true") { mask |= 8; }
-            if get_prop(props, "slot_4_occupied") == Some("true") { mask |= 16; }
-            if get_prop(props, "slot_5_occupied") == Some("true") { mask |= 32; }
+            if get_prop(props, "slot_0_occupied") == Some("true") {
+                mask |= 1;
+            }
+            if get_prop(props, "slot_1_occupied") == Some("true") {
+                mask |= 2;
+            }
+            if get_prop(props, "slot_2_occupied") == Some("true") {
+                mask |= 4;
+            }
+            if get_prop(props, "slot_3_occupied") == Some("true") {
+                mask |= 8;
+            }
+            if get_prop(props, "slot_4_occupied") == Some("true") {
+                mask |= 16;
+            }
+            if get_prop(props, "slot_5_occupied") == Some("true") {
+                mask |= 32;
+            }
             states.push(("books_stored", BedrockStateVal::Int(mask)));
             states.push((
                 "direction",
@@ -993,20 +1092,38 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             "minecraft:dried_ghast".to_owned()
         }
         "brewing_stand" => {
-            states.push(("brewing_stand_slot_a_bit", BedrockStateVal::Byte(prop_bool(props, "has_bottle_0"))));
-            states.push(("brewing_stand_slot_b_bit", BedrockStateVal::Byte(prop_bool(props, "has_bottle_1"))));
-            states.push(("brewing_stand_slot_c_bit", BedrockStateVal::Byte(prop_bool(props, "has_bottle_2"))));
+            states.push((
+                "brewing_stand_slot_a_bit",
+                BedrockStateVal::Byte(prop_bool(props, "has_bottle_0")),
+            ));
+            states.push((
+                "brewing_stand_slot_b_bit",
+                BedrockStateVal::Byte(prop_bool(props, "has_bottle_1")),
+            ));
+            states.push((
+                "brewing_stand_slot_c_bit",
+                BedrockStateVal::Byte(prop_bool(props, "has_bottle_2")),
+            ));
             "minecraft:brewing_stand".to_owned()
         }
         "cake" => {
-            states.push(("bite_counter", BedrockStateVal::Int(prop_int(props, "bites", 0).clamp(0, 6))));
+            states.push((
+                "bite_counter",
+                BedrockStateVal::Int(prop_int(props, "bites", 0).clamp(0, 6)),
+            ));
             "minecraft:cake".to_owned()
         }
         "crafter" => {
             let orient = get_prop(props, "orientation").unwrap_or("north_up");
-            states.push(("crafting", BedrockStateVal::Byte(prop_bool(props, "crafting"))));
+            states.push((
+                "crafting",
+                BedrockStateVal::Byte(prop_bool(props, "crafting")),
+            ));
             states.push(("orientation", BedrockStateVal::Str(orient.to_owned())));
-            states.push(("triggered_bit", BedrockStateVal::Byte(prop_bool(props, "triggered"))));
+            states.push((
+                "triggered_bit",
+                BedrockStateVal::Byte(prop_bool(props, "triggered")),
+            ));
             "minecraft:crafter".to_owned()
         }
         "sculk_catalyst" => {
@@ -1036,8 +1153,14 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             "minecraft:calibrated_sculk_sensor".to_owned()
         }
         "sculk_shrieker" => {
-            states.push(("active", BedrockStateVal::Byte(prop_bool(props, "shrieking"))));
-            states.push(("can_summon", BedrockStateVal::Byte(prop_bool(props, "can_summon"))));
+            states.push((
+                "active",
+                BedrockStateVal::Byte(prop_bool(props, "shrieking")),
+            ));
+            states.push((
+                "can_summon",
+                BedrockStateVal::Byte(prop_bool(props, "can_summon")),
+            ));
             "minecraft:sculk_shrieker".to_owned()
         }
         "sniffer_egg" => {
@@ -1082,12 +1205,30 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             "minecraft:scaffolding".to_owned()
         }
         "fire" => {
-            states.push(("age", BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 15))));
-            states.push(("minecraft:connection_east", BedrockStateVal::Byte(prop_bool(props, "east"))));
-            states.push(("minecraft:connection_north", BedrockStateVal::Byte(prop_bool(props, "north"))));
-            states.push(("minecraft:connection_south", BedrockStateVal::Byte(prop_bool(props, "south"))));
-            states.push(("minecraft:connection_up", BedrockStateVal::Byte(prop_bool(props, "up"))));
-            states.push(("minecraft:connection_west", BedrockStateVal::Byte(prop_bool(props, "west"))));
+            states.push((
+                "age",
+                BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 15)),
+            ));
+            states.push((
+                "minecraft:connection_east",
+                BedrockStateVal::Byte(prop_bool(props, "east")),
+            ));
+            states.push((
+                "minecraft:connection_north",
+                BedrockStateVal::Byte(prop_bool(props, "north")),
+            ));
+            states.push((
+                "minecraft:connection_south",
+                BedrockStateVal::Byte(prop_bool(props, "south")),
+            ));
+            states.push((
+                "minecraft:connection_up",
+                BedrockStateVal::Byte(prop_bool(props, "up")),
+            ));
+            states.push((
+                "minecraft:connection_west",
+                BedrockStateVal::Byte(prop_bool(props, "west")),
+            ));
             "minecraft:fire".to_owned()
         }
         "soul_fire" => {
@@ -1095,7 +1236,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             "minecraft:soul_fire".to_owned()
         }
         "frosted_ice" => {
-            states.push(("age", BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 3))));
+            states.push((
+                "age",
+                BedrockStateVal::Int(prop_int(props, "age", 0).clamp(0, 3)),
+            ));
             "minecraft:frosted_ice".to_owned()
         }
         "daylight_detector" => {
@@ -1122,7 +1266,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
         }
         "moving_piston" => "minecraft:moving_block".to_owned(),
         "test_block" | "test_instance_block" => {
-            states.push(("structure_block_type", BedrockStateVal::Str("data".to_owned())));
+            states.push((
+                "structure_block_type",
+                BedrockStateVal::Str("data".to_owned()),
+            ));
             "minecraft:structure_block".to_owned()
         }
         "furnace" | "blast_furnace" | "smoker" => {
@@ -1152,7 +1299,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "minecraft:cardinal_direction",
                 BedrockStateVal::Str(cardinal_str(get_prop(props, "facing"))),
             ));
-            states.push(("powered_bit", BedrockStateVal::Byte(prop_bool(props, "powered"))));
+            states.push((
+                "powered_bit",
+                BedrockStateVal::Byte(prop_bool(props, "powered")),
+            ));
             "minecraft:lectern".to_owned()
         }
         "end_portal_frame" => {
@@ -1160,7 +1310,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "minecraft:cardinal_direction",
                 BedrockStateVal::Str(cardinal_str(get_prop(props, "facing"))),
             ));
-            states.push(("end_portal_eye_bit", BedrockStateVal::Byte(prop_bool(props, "eye"))));
+            states.push((
+                "end_portal_eye_bit",
+                BedrockStateVal::Byte(prop_bool(props, "eye")),
+            ));
             "minecraft:end_portal_frame".to_owned()
         }
         "anvil" | "chipped_anvil" | "damaged_anvil" => {
@@ -1182,7 +1335,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "direction",
                 BedrockStateVal::Int(horizontal_dir_swne(get_prop(props, "facing"))),
             ));
-            states.push(("toggle_bit", BedrockStateVal::Byte(prop_bool(props, "powered"))));
+            states.push((
+                "toggle_bit",
+                BedrockStateVal::Byte(prop_bool(props, "powered")),
+            ));
             "minecraft:bell".to_owned()
         }
         "composter" => {
@@ -1286,7 +1442,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 _ => 0,
             };
             states.push(("trial_spawner_state", BedrockStateVal::Int(st)));
-            states.push(("ominous", BedrockStateVal::Byte(prop_bool(props, "ominous"))));
+            states.push((
+                "ominous",
+                BedrockStateVal::Byte(prop_bool(props, "ominous")),
+            ));
             "minecraft:trial_spawner".to_owned()
         }
         "vault" => {
@@ -1294,7 +1453,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "minecraft:cardinal_direction",
                 BedrockStateVal::Str(cardinal_str(get_prop(props, "facing"))),
             ));
-            states.push(("ominous", BedrockStateVal::Byte(prop_bool(props, "ominous"))));
+            states.push((
+                "ominous",
+                BedrockStateVal::Byte(prop_bool(props, "ominous")),
+            ));
             let vst = get_prop(props, "vault_state").unwrap_or("inactive");
             states.push(("vault_state", BedrockStateVal::Str(vst.to_owned())));
             "minecraft:vault".to_owned()
@@ -1329,7 +1491,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "facing_direction",
                 BedrockStateVal::Int(facing_6_to_int(get_prop(props, "facing"))),
             ));
-            states.push(("triggered_bit", BedrockStateVal::Byte(prop_bool(props, "triggered"))));
+            states.push((
+                "triggered_bit",
+                BedrockStateVal::Byte(prop_bool(props, "triggered")),
+            ));
             format!("minecraft:{short}")
         }
         "hopper" => {
@@ -1337,7 +1502,11 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "facing_direction",
                 BedrockStateVal::Int(facing_6_to_int(get_prop(props, "facing"))),
             ));
-            let disabled = if get_prop(props, "enabled") == Some("false") { 1 } else { 0 };
+            let disabled = if get_prop(props, "enabled") == Some("false") {
+                1
+            } else {
+                0
+            };
             states.push(("toggle_bit", BedrockStateVal::Byte(disabled)));
             "minecraft:hopper".to_owned()
         }
@@ -1353,13 +1522,21 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "minecraft:facing_direction",
                 BedrockStateVal::Str(facing_6_str(get_prop(props, "facing"))),
             ));
-            states.push(("powered_bit", BedrockStateVal::Byte(prop_bool(props, "powered"))));
+            states.push((
+                "powered_bit",
+                BedrockStateVal::Byte(prop_bool(props, "powered")),
+            ));
             "minecraft:observer".to_owned()
         }
-        "amethyst_cluster" | "large_amethyst_bud" | "medium_amethyst_bud"
+        "amethyst_cluster"
+        | "large_amethyst_bud"
+        | "medium_amethyst_bud"
         | "small_amethyst_bud" => {
             let face = get_prop(props, "facing").unwrap_or("up");
-            states.push(("minecraft:block_face", BedrockStateVal::Str(face.to_owned())));
+            states.push((
+                "minecraft:block_face",
+                BedrockStateVal::Str(face.to_owned()),
+            ));
             format!("minecraft:{short}")
         }
         "lever" => {
@@ -1372,7 +1549,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 _ => "up_north_south",
             };
             states.push(("lever_direction", BedrockStateVal::Str(dir.to_owned())));
-            states.push(("open_bit", BedrockStateVal::Byte(prop_bool(props, "powered"))));
+            states.push((
+                "open_bit",
+                BedrockStateVal::Byte(prop_bool(props, "powered")),
+            ));
             "minecraft:lever".to_owned()
         }
         "repeater" => {
@@ -1396,9 +1576,16 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "minecraft:cardinal_direction",
                 BedrockStateVal::Str(cardinal_str(get_prop(props, "facing"))),
             ));
-            let sub = if get_prop(props, "mode") == Some("subtract") { 1 } else { 0 };
+            let sub = if get_prop(props, "mode") == Some("subtract") {
+                1
+            } else {
+                0
+            };
             states.push(("output_subtract_bit", BedrockStateVal::Byte(sub)));
-            states.push(("output_lit_bit", BedrockStateVal::Byte(prop_bool(props, "powered"))));
+            states.push((
+                "output_lit_bit",
+                BedrockStateVal::Byte(prop_bool(props, "powered")),
+            ));
             if get_prop(props, "powered") == Some("true") {
                 "minecraft:powered_comparator".to_owned()
             } else {
@@ -1413,18 +1600,33 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             "minecraft:redstone_wire".to_owned()
         }
         "tripwire_hook" => {
-            states.push(("attached_bit", BedrockStateVal::Byte(prop_bool(props, "attached"))));
+            states.push((
+                "attached_bit",
+                BedrockStateVal::Byte(prop_bool(props, "attached")),
+            ));
             states.push((
                 "direction",
                 BedrockStateVal::Int(horizontal_dir_swne(get_prop(props, "facing"))),
             ));
-            states.push(("powered_bit", BedrockStateVal::Byte(prop_bool(props, "powered"))));
+            states.push((
+                "powered_bit",
+                BedrockStateVal::Byte(prop_bool(props, "powered")),
+            ));
             "minecraft:tripwire_hook".to_owned()
         }
         "tripwire" => {
-            states.push(("attached_bit", BedrockStateVal::Byte(prop_bool(props, "attached"))));
-            states.push(("disarmed_bit", BedrockStateVal::Byte(prop_bool(props, "disarmed"))));
-            states.push(("powered_bit", BedrockStateVal::Byte(prop_bool(props, "powered"))));
+            states.push((
+                "attached_bit",
+                BedrockStateVal::Byte(prop_bool(props, "attached")),
+            ));
+            states.push((
+                "disarmed_bit",
+                BedrockStateVal::Byte(prop_bool(props, "disarmed")),
+            ));
+            states.push((
+                "powered_bit",
+                BedrockStateVal::Byte(prop_bool(props, "powered")),
+            ));
             states.push(("suspended_bit", BedrockStateVal::Byte(0)));
             "minecraft:trip_wire".to_owned()
         }
@@ -1438,9 +1640,19 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
         }
 
         // ── Pillar Axis Blocks (Logs, Wood, Stems, Hyphae, Basalt, Bone, Hay, Chain, Deepslate) ─
-        "basalt" | "polished_basalt" | "bone_block" | "hay_block" | "purpur_pillar"
-        | "quartz_pillar" | "deepslate" | "infested_deepslate" | "chain" | "iron_chain"
-        | "muddy_mangrove_roots" | "ochre_froglight" | "verdant_froglight"
+        "basalt"
+        | "polished_basalt"
+        | "bone_block"
+        | "hay_block"
+        | "purpur_pillar"
+        | "quartz_pillar"
+        | "deepslate"
+        | "infested_deepslate"
+        | "chain"
+        | "iron_chain"
+        | "muddy_mangrove_roots"
+        | "ochre_froglight"
+        | "verdant_froglight"
         | "pearlescent_froglight" => {
             let axis = match get_prop(props, "axis") {
                 Some("x") => "x",
@@ -1469,7 +1681,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
 
         // ── Leaves ───────────────────────────────────────────────────────────
         _ if short.ends_with("_leaves") => {
-            states.push(("persistent_bit", BedrockStateVal::Byte(prop_bool(props, "persistent"))));
+            states.push((
+                "persistent_bit",
+                BedrockStateVal::Byte(prop_bool(props, "persistent")),
+            ));
             states.push(("update_bit", BedrockStateVal::Byte(0)));
             if short == "flowering_azalea_leaves" {
                 "minecraft:azalea_leaves_flowered".to_owned()
@@ -1483,7 +1698,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             let slab_type = get_prop(props, "type").unwrap_or("bottom");
             let base = &short[..short.len() - 5]; // strip "_slab"
             if slab_type == "double" {
-                states.push(("minecraft:vertical_half", BedrockStateVal::Str("bottom".to_owned())));
+                states.push((
+                    "minecraft:vertical_half",
+                    BedrockStateVal::Str("bottom".to_owned()),
+                ));
                 if short == "stone_slab" {
                     "minecraft:normal_stone_double_slab".to_owned()
                 } else if let Some(prefix) = short.strip_suffix("cut_copper_slab") {
@@ -1493,7 +1711,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 }
             } else {
                 let half = if slab_type == "top" { "top" } else { "bottom" };
-                states.push(("minecraft:vertical_half", BedrockStateVal::Str(half.to_owned())));
+                states.push((
+                    "minecraft:vertical_half",
+                    BedrockStateVal::Str(half.to_owned()),
+                ));
                 if short == "stone_slab" {
                     "minecraft:normal_stone_slab".to_owned()
                 } else {
@@ -1516,7 +1737,11 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "weirdo_direction",
                 BedrockStateVal::Int(stairs_weirdo_dir(get_prop(props, "facing"))),
             ));
-            let up = if get_prop(props, "half") == Some("top") { 1 } else { 0 };
+            let up = if get_prop(props, "half") == Some("top") {
+                1
+            } else {
+                0
+            };
             states.push(("upside_down_bit", BedrockStateVal::Byte(up)));
             match short {
                 // Classic Bedrock naming quirks verified live against BDS 1.26.71.1
@@ -1534,10 +1759,18 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "minecraft:cardinal_direction",
                 BedrockStateVal::Str(door_cardinal_str(get_prop(props, "facing"))),
             ));
-            let hinge = if get_prop(props, "hinge") == Some("right") { 1 } else { 0 };
+            let hinge = if get_prop(props, "hinge") == Some("right") {
+                1
+            } else {
+                0
+            };
             states.push(("door_hinge_bit", BedrockStateVal::Byte(hinge)));
             states.push(("open_bit", BedrockStateVal::Byte(prop_bool(props, "open"))));
-            let upper = if get_prop(props, "half") == Some("upper") { 1 } else { 0 };
+            let upper = if get_prop(props, "half") == Some("upper") {
+                1
+            } else {
+                0
+            };
             states.push(("upper_block_bit", BedrockStateVal::Byte(upper)));
             if short == "oak_door" {
                 "minecraft:wooden_door".to_owned()
@@ -1553,7 +1786,11 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 BedrockStateVal::Int(stairs_weirdo_dir(get_prop(props, "facing"))),
             ));
             states.push(("open_bit", BedrockStateVal::Byte(prop_bool(props, "open"))));
-            let up = if get_prop(props, "half") == Some("top") { 1 } else { 0 };
+            let up = if get_prop(props, "half") == Some("top") {
+                1
+            } else {
+                0
+            };
             states.push(("upside_down_bit", BedrockStateVal::Byte(up)));
             if short == "oak_trapdoor" {
                 "minecraft:trapdoor".to_owned()
@@ -1568,7 +1805,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "minecraft:cardinal_direction",
                 BedrockStateVal::Str(cardinal_str(get_prop(props, "facing"))),
             ));
-            states.push(("in_wall_bit", BedrockStateVal::Byte(prop_bool(props, "in_wall"))));
+            states.push((
+                "in_wall_bit",
+                BedrockStateVal::Byte(prop_bool(props, "in_wall")),
+            ));
             states.push(("open_bit", BedrockStateVal::Byte(prop_bool(props, "open"))));
             if short == "oak_fence_gate" {
                 "minecraft:fence_gate".to_owned()
@@ -1579,7 +1819,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
 
         // ── Walls ────────────────────────────────────────────────────────────
         _ if short.ends_with("_wall") => {
-            states.push(("wall_post_bit", BedrockStateVal::Byte(prop_bool(props, "up"))));
+            states.push((
+                "wall_post_bit",
+                BedrockStateVal::Byte(prop_bool(props, "up")),
+            ));
             states.push((
                 "wall_connection_type_north",
                 BedrockStateVal::Str(wall_conn_type(get_prop(props, "north"))),
@@ -1607,10 +1850,22 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             || short == "copper_bars"
             || short.ends_with("_copper_bars") =>
         {
-            states.push(("minecraft:connection_east", BedrockStateVal::Byte(prop_bool(props, "east"))));
-            states.push(("minecraft:connection_north", BedrockStateVal::Byte(prop_bool(props, "north"))));
-            states.push(("minecraft:connection_south", BedrockStateVal::Byte(prop_bool(props, "south"))));
-            states.push(("minecraft:connection_west", BedrockStateVal::Byte(prop_bool(props, "west"))));
+            states.push((
+                "minecraft:connection_east",
+                BedrockStateVal::Byte(prop_bool(props, "east")),
+            ));
+            states.push((
+                "minecraft:connection_north",
+                BedrockStateVal::Byte(prop_bool(props, "north")),
+            ));
+            states.push((
+                "minecraft:connection_south",
+                BedrockStateVal::Byte(prop_bool(props, "south")),
+            ));
+            states.push((
+                "minecraft:connection_west",
+                BedrockStateVal::Byte(prop_bool(props, "west")),
+            ));
             format!("minecraft:{short}")
         }
         // ── Shelves, Copper Bulbs, Lightning Rods, Coral Fans, Saplings, Candle Cakes ─
@@ -1619,7 +1874,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "minecraft:cardinal_direction",
                 BedrockStateVal::Str(cardinal_str(get_prop(props, "facing"))),
             ));
-            states.push(("powered_bit", BedrockStateVal::Byte(prop_bool(props, "powered"))));
+            states.push((
+                "powered_bit",
+                BedrockStateVal::Byte(prop_bool(props, "powered")),
+            ));
             let stype = match get_prop(props, "side_chain") {
                 Some("right") => 1,
                 Some("center") => 2,
@@ -1631,7 +1889,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
         }
         _ if short == "copper_bulb" || short.ends_with("_copper_bulb") => {
             states.push(("lit", BedrockStateVal::Byte(prop_bool(props, "lit"))));
-            states.push(("powered_bit", BedrockStateVal::Byte(prop_bool(props, "powered"))));
+            states.push((
+                "powered_bit",
+                BedrockStateVal::Byte(prop_bool(props, "powered")),
+            ));
             format!("minecraft:{short}")
         }
         _ if short.ends_with("lightning_rod") => {
@@ -1639,7 +1900,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "facing_direction",
                 BedrockStateVal::Int(facing_6_to_int(get_prop(props, "facing"))),
             ));
-            states.push(("powered_bit", BedrockStateVal::Byte(prop_bool(props, "powered"))));
+            states.push((
+                "powered_bit",
+                BedrockStateVal::Byte(prop_bool(props, "powered")),
+            ));
             format!("minecraft:{short}")
         }
         _ if short.ends_with("_coral_wall_fan") => {
@@ -1654,7 +1918,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
             format!("minecraft:{short}")
         }
         _ if short.ends_with("_sapling") && !short.starts_with("potted_") => {
-            states.push(("age_bit", BedrockStateVal::Byte(prop_int(props, "stage", 0).clamp(0, 1) as i8)));
+            states.push((
+                "age_bit",
+                BedrockStateVal::Byte(prop_int(props, "stage", 0).clamp(0, 1) as i8),
+            ));
             format!("minecraft:{short}")
         }
         _ if short == "candle_cake" || short.ends_with("_candle_cake") => {
@@ -1701,7 +1968,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 (_, f) => facing_6_to_int(f),
             };
             states.push(("facing_direction", BedrockStateVal::Int(fdir)));
-            states.push(("button_pressed_bit", BedrockStateVal::Byte(prop_bool(props, "powered"))));
+            states.push((
+                "button_pressed_bit",
+                BedrockStateVal::Byte(prop_bool(props, "powered")),
+            ));
             if short == "oak_button" {
                 "minecraft:wooden_button".to_owned()
             } else {
@@ -1724,7 +1994,10 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
         _ if short.ends_with("_hanging_sign") => {
             states.push(("facing_direction", BedrockStateVal::Int(2)));
             states.push(("hanging", BedrockStateVal::Byte(1)));
-            states.push(("attached_bit", BedrockStateVal::Byte(prop_bool(props, "attached"))));
+            states.push((
+                "attached_bit",
+                BedrockStateVal::Byte(prop_bool(props, "attached")),
+            ));
             states.push((
                 "ground_sign_direction",
                 BedrockStateVal::Int(prop_int(props, "rotation", 0).clamp(0, 15)),
@@ -1761,9 +2034,16 @@ pub fn map_java_state_to_bedrock(java_name: &str, props: &[(String, String)]) ->
                 "direction",
                 BedrockStateVal::Int(horizontal_dir_swne(get_prop(props, "facing"))),
             ));
-            let head = if get_prop(props, "part") == Some("head") { 1 } else { 0 };
+            let head = if get_prop(props, "part") == Some("head") {
+                1
+            } else {
+                0
+            };
             states.push(("head_piece_bit", BedrockStateVal::Byte(head)));
-            states.push(("occupied_bit", BedrockStateVal::Byte(prop_bool(props, "occupied"))));
+            states.push((
+                "occupied_bit",
+                BedrockStateVal::Byte(prop_bool(props, "occupied")),
+            ));
             "minecraft:bed".to_owned()
         }
         _ if short.ends_with("_wall_banner") => {
@@ -1862,6 +2142,12 @@ pub struct BedrockBlockCache {
     pub water_source_nbt: Vec<u8>,
     pub air_nbt_id: u32,
     pub water_source_nbt_id: u32,
+}
+
+impl Default for BedrockBlockCache {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl BedrockBlockCache {

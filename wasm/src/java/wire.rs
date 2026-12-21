@@ -3,9 +3,7 @@
 //! `MOTION_BLOCKING_NO_LEAVES`), sanitized visual `BlockEntityInfo`s, `MCPV` trailer, and
 //! deterministic `TERRAIN` FNV-1a checksum.
 
-use crate::bundle::{
-    WIRE_FLAG_HEIGHTMAPS_BINARY, WIRE_FLAG_NBT_NAMED_ROOT, WasmWorldgenBundle,
-};
+use crate::bundle::{WIRE_FLAG_HEIGHTMAPS_BINARY, WIRE_FLAG_NBT_NAMED_ROOT, WasmWorldgenBundle};
 use crate::{NUM_SECTIONS, TOTAL_BLOCKS};
 use horizon_world::{
     nbt::{
@@ -98,7 +96,7 @@ pub fn encode_client_heightmaps(
     let height = num_sections * 16;
     let bits = (u32::BITS - (height as u32).leading_zeros()) as usize;
     let vals_per_long = 64 / bits;
-    let num_longs = (256 + vals_per_long - 1) / vals_per_long;
+    let num_longs = 256_usize.div_ceil(vals_per_long);
 
     let mut ws = [0u16; 256];
     let mut mb = [0u16; 256];
@@ -198,10 +196,7 @@ pub fn encode_client_heightmaps(
             out.push(0x00);
             out.push(0x00); // Empty root name for <= 1.20.1 (Protocol <= 763)
         }
-        for (name, vals) in [
-            ("WORLD_SURFACE", &ws),
-            ("MOTION_BLOCKING", &mb),
-        ] {
+        for (name, vals) in [("WORLD_SURFACE", &ws), ("MOTION_BLOCKING", &mb)] {
             out.push(0x0C); // TAG_Long_Array
             let nb = name.as_bytes();
             out.extend_from_slice(&(nb.len() as u16).to_be_bytes());
@@ -215,7 +210,9 @@ pub fn encode_client_heightmaps(
 
 fn infer_be_type_from_block_name(name: &str) -> Option<&'static str> {
     match name {
-        "minecraft:suspicious_sand" | "minecraft:suspicious_gravel" => Some("minecraft:brushable_block"),
+        "minecraft:suspicious_sand" | "minecraft:suspicious_gravel" => {
+            Some("minecraft:brushable_block")
+        }
         "minecraft:spawner" => Some("minecraft:mob_spawner"),
         "minecraft:trial_spawner" => Some("minecraft:trial_spawner"),
         "minecraft:vault" => Some("minecraft:vault"),
@@ -322,28 +319,26 @@ pub fn encode_visual_block_entities(
             continue;
         };
 
-        let mut clean: NbtCompound = bnbt.clone();
-        clean.remove(&k_items);
-        clean.remove(&k_loot);
-        clean.remove(&k_loot_seed);
-        clean.remove(&k_item);
-        clean.remove(&k_record_item);
-        clean.remove(&k_book);
-        clean.remove(&k_bees);
-        clean.remove(&k_bees_legacy);
-        clean.remove(&k_config);
-        clean.remove(&k_server_data);
-        clean.remove(&k_shared_data);
-        if be_key == "minecraft:trial_spawner" || be_key == "minecraft:vault" {
-            clean.clear();
-        }
-
-        let nbt_bytes = if clean.is_empty() {
+        let nbt_bytes = if be_key == "minecraft:trial_spawner" || be_key == "minecraft:vault" {
             None
         } else {
-            match nbt_write_network(&NbtTag::Compound(clean), NbtLimits::saved()) {
-                Ok(b) => Some(b),
-                Err(_) => None,
+            let mut clean: NbtCompound = bnbt.clone();
+            clean.remove(&k_items);
+            clean.remove(&k_loot);
+            clean.remove(&k_loot_seed);
+            clean.remove(&k_item);
+            clean.remove(&k_record_item);
+            clean.remove(&k_book);
+            clean.remove(&k_bees);
+            clean.remove(&k_bees_legacy);
+            clean.remove(&k_config);
+            clean.remove(&k_server_data);
+            clean.remove(&k_shared_data);
+
+            if clean.is_empty() {
+                None
+            } else {
+                nbt_write_network(&NbtTag::Compound(clean), NbtLimits::saved()).ok()
             }
         };
         let packed_xz = (((bx & 15) as u8) << 4) | ((bz & 15) as u8);

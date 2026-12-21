@@ -27,8 +27,8 @@ jobs:
         with:
           node-version: "22"
       - run: |
-          node --check web/mauve-common.js
-          node --check web/worker.js
+          node --check web/scripts/mauve-common.js
+          node --check web/scripts/worker.js
 
       - name: Verify zero Mojang/Paper JARs, worldgen bundles, or vendored Horizon code committed
         run: |

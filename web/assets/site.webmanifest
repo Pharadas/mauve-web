@@ -8,12 +8,12 @@
   "theme_color": "#141118",
   "icons": [
     {
-      "src": "/favicon.svg",
+      "src": "/assets/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml"
     },
     {
-      "src": "/mauve-logo.png",
+      "src": "/assets/mauve-logo.png",
       "sizes": "512x512",
       "type": "image/png"
     }

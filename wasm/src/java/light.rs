@@ -47,6 +47,12 @@ pub struct LightScratch {
     pub wire: Vec<u8>,
 }
 
+impl Default for LightScratch {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl LightScratch {
     pub fn new() -> Self {
         Self {
@@ -146,12 +152,24 @@ fn compute_boundary_air_block_light(
                 }
             }
         };
-        if x > 0 { push(x - 1, y, z, idx - 1); }
-        if x + 1 < LIGHT_W { push(x + 1, y, z, idx + 1); }
-        if z > 0 { push(x, y, z - 1, idx - LIGHT_W); }
-        if z + 1 < LIGHT_W { push(x, y, z + 1, idx + LIGHT_W); }
-        if y > 0 { push(x, y - 1, z, idx - LIGHT_SLICE); }
-        if y + 1 < 16 { push(x, y + 1, z, idx + LIGHT_SLICE); }
+        if x > 0 {
+            push(x - 1, y, z, idx - 1);
+        }
+        if x + 1 < LIGHT_W {
+            push(x + 1, y, z, idx + 1);
+        }
+        if z > 0 {
+            push(x, y, z - 1, idx - LIGHT_W);
+        }
+        if z + 1 < LIGHT_W {
+            push(x, y, z + 1, idx + LIGHT_W);
+        }
+        if y > 0 {
+            push(x, y - 1, z, idx - LIGHT_SLICE);
+        }
+        if y + 1 < 16 {
+            push(x, y + 1, z, idx + LIGHT_SLICE);
+        }
     }
 
     for ly in 0..16usize {
@@ -225,7 +243,14 @@ pub fn compute_and_encode_chunk_light(
                     .generate_proto(ChunkPos::new(nkey.0, nkey.1))
                     .expect("Generator::generate_proto failed");
                 let snap = snapshot_undecorated(&p);
-                proto_cache.insert(nkey, CachedProto { proto: p, snap, last_used: clock });
+                proto_cache.insert(
+                    nkey,
+                    CachedProto {
+                        proto: p,
+                        snap,
+                        last_used: clock,
+                    },
+                );
             }
         }
     }
@@ -274,9 +299,12 @@ pub fn compute_and_encode_chunk_light(
                     for ox in -1..=1i32 {
                         if let Some(delta) = origin_deltas.get(&(nkey.0 + ox, nkey.1 + oz)) {
                             let slot = ((1 - oz) * 3 + (1 - ox)) as usize;
-                            let ms = delta.max_sec[slot] as isize;
-                            if ms > max_non_air_sec {
-                                max_non_air_sec = ms;
+                            let raw_ms = delta.max_sec[slot];
+                            if raw_ms != u8::MAX {
+                                let ms = raw_ms as isize;
+                                if ms > max_non_air_sec {
+                                    max_non_air_sec = ms;
+                                }
                             }
                         }
                     }
@@ -428,7 +456,8 @@ pub fn compute_and_encode_chunk_light(
                                 if gcell >= scratch.delta_prio.len() {
                                     continue;
                                 }
-                                let new_p = delta_priority.get(new_st as usize).copied().unwrap_or(2);
+                                let new_p =
+                                    delta_priority.get(new_st as usize).copied().unwrap_or(2);
                                 let prev_p = scratch.delta_prio[gcell];
                                 if prev_p == 0xFF {
                                     scratch.delta_prio[gcell] = new_p;
@@ -447,7 +476,8 @@ pub fn compute_and_encode_chunk_light(
                                 let gx = gx0 + lx;
                                 let gz = gz0 + lz;
                                 let gidx = y * LIGHT_SLICE + gz * LIGHT_W + gx;
-                                let pr = light_table.get(new_st as usize).copied().unwrap_or(0x00F0);
+                                let pr =
+                                    light_table.get(new_st as usize).copied().unwrap_or(0x00F0);
                                 props_grid[gidx] = pr;
                                 let emit = light_emission(pr);
                                 blk[gidx] = emit;
@@ -480,7 +510,12 @@ pub fn compute_and_encode_chunk_light(
             }
             let src_p = props_grid[idx];
 
-            let mut try_push = |nx: usize, ny: usize, nz: usize, n_idx: usize, exit_dir: usize, enter_opp: usize| {
+            let mut try_push = |nx: usize,
+                                ny: usize,
+                                nz: usize,
+                                n_idx: usize,
+                                exit_dir: usize,
+                                enter_opp: usize| {
                 let dst_p = props_grid[n_idx];
                 let damp = light_dampening(dst_p);
                 if damp >= 15 {
@@ -497,12 +532,24 @@ pub fn compute_and_encode_chunk_light(
                     }
                 }
             };
-            if x > 0 { try_push(x - 1, y, z, idx - 1, DIR_WEST, DIR_EAST); }
-            if x + 1 < LIGHT_W { try_push(x + 1, y, z, idx + 1, DIR_EAST, DIR_WEST); }
-            if z > 0 { try_push(x, y, z - 1, idx - LIGHT_W, DIR_NORTH, DIR_SOUTH); }
-            if z + 1 < LIGHT_W { try_push(x, y, z + 1, idx + LIGHT_W, DIR_SOUTH, DIR_NORTH); }
-            if y > 0 { try_push(x, y - 1, z, idx - LIGHT_SLICE, DIR_DOWN, DIR_UP); }
-            if y + 1 < active_h { try_push(x, y + 1, z, idx + LIGHT_SLICE, DIR_UP, DIR_DOWN); }
+            if x > 0 {
+                try_push(x - 1, y, z, idx - 1, DIR_WEST, DIR_EAST);
+            }
+            if x + 1 < LIGHT_W {
+                try_push(x + 1, y, z, idx + 1, DIR_EAST, DIR_WEST);
+            }
+            if z > 0 {
+                try_push(x, y, z - 1, idx - LIGHT_W, DIR_NORTH, DIR_SOUTH);
+            }
+            if z + 1 < LIGHT_W {
+                try_push(x, y, z + 1, idx + LIGHT_W, DIR_SOUTH, DIR_NORTH);
+            }
+            if y > 0 {
+                try_push(x, y - 1, z, idx - LIGHT_SLICE, DIR_DOWN, DIR_UP);
+            }
+            if y + 1 < active_h {
+                try_push(x, y + 1, z, idx + LIGHT_SLICE, DIR_UP, DIR_DOWN);
+            }
         }
 
         // 3. Sky-light vertical sunbeam + directional 6-neighbor BFS (skips unlit underground sections)
@@ -517,10 +564,16 @@ pub fn compute_and_encode_chunk_light(
                     y -= 1;
                     let idx = y * LIGHT_SLICE + col;
                     let p = props_grid[idx];
-                    if cur == 15 && propagates_skylight_down(p) && light_dampening(p) == 0 && can_pass(prev_p, p, DIR_DOWN, DIR_UP) {
+                    if cur == 15
+                        && propagates_skylight_down(p)
+                        && light_dampening(p) == 0
+                        && can_pass(prev_p, p, DIR_DOWN, DIR_UP)
+                    {
                         sky[idx] = 15;
                         prev_p = p;
-                        if y < min_sky_y { min_sky_y = y; }
+                        if y < min_sky_y {
+                            min_sky_y = y;
+                        }
                         continue;
                     }
                     if !can_pass(prev_p, p, DIR_DOWN, DIR_UP) {
@@ -533,7 +586,9 @@ pub fn compute_and_encode_chunk_light(
                     cur = cur.saturating_sub(damp.max(1));
                     sky[idx] = cur;
                     prev_p = p;
-                    if cur > 1 && y < min_sky_y { min_sky_y = y; }
+                    if cur > 1 && y < min_sky_y {
+                        min_sky_y = y;
+                    }
                     if cur == 0 {
                         break;
                     }
@@ -563,19 +618,39 @@ pub fn compute_and_encode_chunk_light(
                             || (z > 0
                                 && sky[idx - LIGHT_W] + 1 < lvl
                                 && light_dampening(props_grid[idx - LIGHT_W]) < 15
-                                && can_pass(src_p, props_grid[idx - LIGHT_W], DIR_NORTH, DIR_SOUTH))
+                                && can_pass(
+                                    src_p,
+                                    props_grid[idx - LIGHT_W],
+                                    DIR_NORTH,
+                                    DIR_SOUTH,
+                                ))
                             || (z + 1 < LIGHT_W
                                 && sky[idx + LIGHT_W] + 1 < lvl
                                 && light_dampening(props_grid[idx + LIGHT_W]) < 15
-                                && can_pass(src_p, props_grid[idx + LIGHT_W], DIR_SOUTH, DIR_NORTH))
+                                && can_pass(
+                                    src_p,
+                                    props_grid[idx + LIGHT_W],
+                                    DIR_SOUTH,
+                                    DIR_NORTH,
+                                ))
                             || (y > 0
                                 && sky[idx - LIGHT_SLICE] + 1 < lvl
                                 && light_dampening(props_grid[idx - LIGHT_SLICE]) < 15
-                                && can_pass(src_p, props_grid[idx - LIGHT_SLICE], DIR_DOWN, DIR_UP))
+                                && can_pass(
+                                    src_p,
+                                    props_grid[idx - LIGHT_SLICE],
+                                    DIR_DOWN,
+                                    DIR_UP,
+                                ))
                             || (y + 1 < active_h
                                 && sky[idx + LIGHT_SLICE] + 1 < lvl
                                 && light_dampening(props_grid[idx + LIGHT_SLICE]) < 15
-                                && can_pass(src_p, props_grid[idx + LIGHT_SLICE], DIR_UP, DIR_DOWN));
+                                && can_pass(
+                                    src_p,
+                                    props_grid[idx + LIGHT_SLICE],
+                                    DIR_UP,
+                                    DIR_DOWN,
+                                ));
                         if needs {
                             scratch.queue.push(pack_xyz(x, y, z));
                         }
@@ -597,7 +672,13 @@ pub fn compute_and_encode_chunk_light(
                 }
                 let src_p = props_grid[idx];
 
-                let mut try_push = |nx: usize, ny: usize, nz: usize, n_idx: usize, exit_dir: usize, enter_opp: usize, is_down: bool| {
+                let mut try_push = |nx: usize,
+                                    ny: usize,
+                                    nz: usize,
+                                    n_idx: usize,
+                                    exit_dir: usize,
+                                    enter_opp: usize,
+                                    is_down: bool| {
                     let dst_p = props_grid[n_idx];
                     let damp = light_dampening(dst_p);
                     if damp >= 15 {
@@ -606,7 +687,8 @@ pub fn compute_and_encode_chunk_light(
                     if !can_pass(src_p, dst_p, exit_dir, enter_opp) {
                         return;
                     }
-                    let nl = if is_down && lvl == 15 && damp == 0 && propagates_skylight_down(dst_p) {
+                    let nl = if is_down && lvl == 15 && damp == 0 && propagates_skylight_down(dst_p)
+                    {
                         15
                     } else {
                         lvl.saturating_sub(damp.max(1))
@@ -618,12 +700,24 @@ pub fn compute_and_encode_chunk_light(
                         }
                     }
                 };
-                if x > 0 { try_push(x - 1, y, z, idx - 1, DIR_WEST, DIR_EAST, false); }
-                if x + 1 < LIGHT_W { try_push(x + 1, y, z, idx + 1, DIR_EAST, DIR_WEST, false); }
-                if z > 0 { try_push(x, y, z - 1, idx - LIGHT_W, DIR_NORTH, DIR_SOUTH, false); }
-                if z + 1 < LIGHT_W { try_push(x, y, z + 1, idx + LIGHT_W, DIR_SOUTH, DIR_NORTH, false); }
-                if y > 0 { try_push(x, y - 1, z, idx - LIGHT_SLICE, DIR_DOWN, DIR_UP, true); }
-                if y + 1 < active_h { try_push(x, y + 1, z, idx + LIGHT_SLICE, DIR_UP, DIR_DOWN, false); }
+                if x > 0 {
+                    try_push(x - 1, y, z, idx - 1, DIR_WEST, DIR_EAST, false);
+                }
+                if x + 1 < LIGHT_W {
+                    try_push(x + 1, y, z, idx + 1, DIR_EAST, DIR_WEST, false);
+                }
+                if z > 0 {
+                    try_push(x, y, z - 1, idx - LIGHT_W, DIR_NORTH, DIR_SOUTH, false);
+                }
+                if z + 1 < LIGHT_W {
+                    try_push(x, y, z + 1, idx + LIGHT_W, DIR_SOUTH, DIR_NORTH, false);
+                }
+                if y > 0 {
+                    try_push(x, y - 1, z, idx - LIGHT_SLICE, DIR_DOWN, DIR_UP, true);
+                }
+                if y + 1 < active_h {
+                    try_push(x, y + 1, z, idx + LIGHT_SLICE, DIR_UP, DIR_DOWN, false);
+                }
             }
         }
     }
@@ -819,7 +913,7 @@ mod tests {
         // Directly below emitter (ly=15) should be 14, and 14 layers down (ly=2) should be 1.
         assert_eq!(out_grid[15 * LIGHT_SLICE + center_col], 14);
         assert_eq!(out_grid[2 * LIGHT_SLICE + center_col], 1);
-        assert_eq!(out_grid[1 * LIGHT_SLICE + center_col], 0);
+        assert_eq!(out_grid[LIGHT_SLICE + center_col], 0);
 
         // If the boundary block occludes DIR_DOWN (e.g. campfire/bottom slab), no light bleeds down.
         boundary_props[center_col] = (1 << 9) | (1 << (10 + DIR_DOWN));

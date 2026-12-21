@@ -5,15 +5,20 @@
 //! reusing `horizon-world`'s `ProtoChunk`, 3×3 `OriginDelta` decoration, finalized structure
 //! mobs, block entities, and structure starts.
 
-use crate::bedrock_biomes::{
+pub mod biomes;
+pub mod blocks;
+pub mod entities;
+pub mod features;
+
+use crate::bedrock::biomes::{
     bedrock_bits_for_palette_len, encode_data3d, encode_data3d_with_tops, pack_xzy_words_le,
 };
-use crate::bedrock_blocks::{AuditBlockClass, BedrockBlockCache};
-use crate::bedrock_entities::{
+use crate::bedrock::blocks::{AuditBlockClass, BedrockBlockCache};
+use crate::bedrock::entities::{
     encode_bedrock_entities_with_extras, encode_block_entities_0x31_with_extras,
     encode_hardcoded_spawn_areas_0x39,
 };
-use crate::bedrock_features::{BedrockChunkOverlay, build_bedrock_parity_overlay_with_tops};
+use crate::bedrock::features::{BedrockChunkOverlay, build_bedrock_parity_overlay_with_tops};
 use crate::bundle::WasmWorldgenBundle;
 use horizon_world::{
     chunk::BlockSection,
@@ -58,8 +63,8 @@ const SHA256_K: [u32; 64] = [
 
 pub fn sha256(data: &[u8]) -> [u8; 32] {
     let mut h: [u32; 8] = [
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
     ];
 
     let compress = |h: &mut [u32; 8], block: &[u8; 64]| {
@@ -310,13 +315,13 @@ fn encode_subchunk_v8_with_overlay_scratch(
             out.push(if mapped.waterlogged { 2u8 } else { 1u8 });
 
             // Layer 0: bits=1 (128 zero u32s -> compresses to ~5 bytes in zlib, 100% BDS-safe!)
-            out.push((1u8 << 1) | 0);
+            out.push(1u8 << 1);
             out.resize(out.len() + 128 * 4, 0);
             out.extend_from_slice(&1i32.to_le_bytes());
             out.extend_from_slice(cache.nbt_bytes(mapped.nbt_id));
 
             if mapped.waterlogged {
-                out.push((1u8 << 1) | 0);
+                out.push(1u8 << 1);
                 out.resize(out.len() + 128 * 4, 0);
                 out.extend_from_slice(&1i32.to_le_bytes());
                 out.extend_from_slice(&cache.water_source_nbt);
@@ -354,7 +359,11 @@ fn encode_subchunk_v8_with_overlay_scratch(
 
             let (slot_to_pal0, slot_wl, slot_is_air): (&mut [u16], &mut [bool], &mut [bool]) =
                 if plen <= 256 {
-                    (&mut stack_pal0[..plen], &mut stack_wl[..plen], &mut stack_air[..plen])
+                    (
+                        &mut stack_pal0[..plen],
+                        &mut stack_wl[..plen],
+                        &mut stack_air[..plen],
+                    )
                 } else {
                     heap_pal0.resize(plen, 0);
                     heap_wl.resize(plen, false);
@@ -427,7 +436,10 @@ fn encode_subchunk_v8_with_overlay_scratch(
             }
         } else {
             // Uniform section that has overlay edits
-            let uniform_id = pal[0];
+            let uniform_id = pal
+                .first()
+                .copied()
+                .unwrap_or(horizon_world::registry::BlockStateId(0));
             let mapped = cache.get_or_map_id(reg, uniform_id.0);
             let _ = intern_nbt_id(mapped.nbt_id, pal0_ids); // index 0
             if !mapped.is_air {
@@ -495,7 +507,7 @@ fn encode_subchunk_v8_with_overlay_scratch(
 
     // Layer 0 (blocks)
     let bits0 = bedrock_bits_for_palette_len(pal0_ids.len());
-    out.push((bits0 << 1) | 0); // bit 0 = 0 (persistence NBT palette)
+    out.push(bits0 << 1); // bit 0 = 0 (persistence NBT palette)
     pack_xzy_words_le(&xzy_layer0, bits0, out);
     out.extend_from_slice(&(pal0_ids.len() as i32).to_le_bytes());
     for &id in pal0_ids.iter() {
@@ -505,7 +517,7 @@ fn encode_subchunk_v8_with_overlay_scratch(
     // Layer 1 (waterlogging & snow-logged flora co-location layer)
     if any_layer1 {
         let bits1 = bedrock_bits_for_palette_len(pal1_ids.len());
-        out.push((bits1 << 1) | 0);
+        out.push(bits1 << 1);
         pack_xzy_words_le(&xzy_layer1, bits1, out);
         out.extend_from_slice(&(pal1_ids.len() as i32).to_le_bytes());
         for &id in pal1_ids.iter() {
@@ -558,26 +570,26 @@ pub fn encode_subchunk_v8_from_yzx_with_overlay(
             for x in 0..16usize {
                 let xzy = (x << 8) | z_xzy | y;
 
-                if let Some(ov) = overlay {
-                    if let Some(ov_l0) = ov.layer0.get(&(sec_idx, xzy)) {
-                        let l0_id = cache.intern_nbt(ov_l0);
-                        let is_air_override = l0_id == cache.air_nbt_id;
-                        let pal_idx = intern_nbt_id(l0_id, &mut pal0_ids);
-                        xzy_layer0[xzy] = pal_idx;
-                        if !is_air_override {
-                            any_non_air = true;
-                            stats.non_air_blocks = stats.non_air_blocks.saturating_add(1);
-                        }
-                        if let Some(ov_l1) = ov.layer1.get(&(sec_idx, xzy)) {
-                            let l1_id = cache.intern_nbt(ov_l1);
-                            let p1 = intern_nbt_id(l1_id, &mut pal1_ids);
-                            if p1 != 0 {
-                                any_layer1 = true;
-                                xzy_layer1[xzy] = p1;
-                            }
-                        }
-                        continue;
+                if let Some(ov) = overlay
+                    && let Some(ov_l0) = ov.layer0.get(&(sec_idx, xzy))
+                {
+                    let l0_id = cache.intern_nbt(ov_l0);
+                    let is_air_override = l0_id == cache.air_nbt_id;
+                    let pal_idx = intern_nbt_id(l0_id, &mut pal0_ids);
+                    xzy_layer0[xzy] = pal_idx;
+                    if !is_air_override {
+                        any_non_air = true;
+                        stats.non_air_blocks = stats.non_air_blocks.saturating_add(1);
                     }
+                    if let Some(ov_l1) = ov.layer1.get(&(sec_idx, xzy)) {
+                        let l1_id = cache.intern_nbt(ov_l1);
+                        let p1 = intern_nbt_id(l1_id, &mut pal1_ids);
+                        if p1 != 0 {
+                            any_layer1 = true;
+                            xzy_layer1[xzy] = p1;
+                        }
+                    }
+                    continue;
                 }
 
                 let st_raw = yzx_states[yz_off | x];
@@ -610,7 +622,7 @@ pub fn encode_subchunk_v8_from_yzx_with_overlay(
 
     // Layer 0 (blocks)
     let bits0 = bedrock_bits_for_palette_len(pal0_ids.len());
-    out.push((bits0 << 1) | 0);
+    out.push(bits0 << 1);
     pack_xzy_words_le(&xzy_layer0, bits0, out);
     out.extend_from_slice(&(pal0_ids.len() as i32).to_le_bytes());
     for &id in &pal0_ids {
@@ -620,7 +632,7 @@ pub fn encode_subchunk_v8_from_yzx_with_overlay(
     // Layer 1 (waterlogging & snow-logged flora co-location layer)
     if any_layer1 {
         let bits1 = bedrock_bits_for_palette_len(pal1_ids.len());
-        out.push((bits1 << 1) | 0);
+        out.push(bits1 << 1);
         pack_xzy_words_le(&xzy_layer1, bits1, out);
         out.extend_from_slice(&(pal1_ids.len() as i32).to_le_bytes());
         for &id in &pal1_ids {
@@ -849,9 +861,9 @@ pub fn encode_mcpb_v1_with_scratch(
     let mut top_non_air_sec: isize = -1;
     if let (Some(pre_non_air), Some(_)) = (precomputed_sec_non_air, precomputed_tops) {
         sec_has_non_air = *pre_non_air;
-        for sec in 0..num_sections {
+        for (sec, has_solid) in sec_has_non_air.iter_mut().enumerate().take(num_sections) {
             if overlay.section_has_edits(sec) {
-                sec_has_non_air[sec] = true;
+                *has_solid = true;
             }
         }
     } else {
@@ -895,8 +907,8 @@ pub fn encode_mcpb_v1_with_scratch(
     let mut stats = BedrockAuditStats::default();
     let mut subchunk_count: u8 = 0;
     let mut any_waterlogged_layer = false;
-    for sec in 0..num_sections {
-        if !sec_has_non_air[sec] {
+    for (sec, &has_solid) in sec_has_non_air.iter().enumerate().take(num_sections) {
+        if !has_solid {
             continue;
         }
         let has_wl = encode_subchunk_v8_with_overlay_scratch(
@@ -973,7 +985,8 @@ pub fn encode_mcpb_v1_with_scratch(
     stats.loot_containers = loot_containers;
 
     // 4. Entities (`digp` / `actorprefix`) — merges Java structure mobs + Bedrock passive biome mobs!
-    let entities = encode_bedrock_entities_with_extras(proto, &overlay.extra_mobs, seed, dim, cx, cz);
+    let entities =
+        encode_bedrock_entities_with_extras(proto, &overlay.extra_mobs, seed, dim, cx, cz);
 
     // 5. HardcodedSpawnAreas (`0x39`)
     let hsa_count = encode_hardcoded_spawn_areas_0x39(starts, cx, cz, &mut scratch.hsa_bytes);
@@ -1049,14 +1062,14 @@ pub fn encode_mcpb_v1_with_scratch(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bedrock_biomes::{
+    use crate::bedrock::biomes::{
         encode_data3d_biome_section, encode_data3d_biome_sections, java_biome_to_bedrock_id,
     };
-    use crate::bedrock_blocks::{
+    use crate::bedrock::blocks::{
         BEDROCK_BLOCK_VERSION, TAG_COMPOUND, TAG_END, TAG_INT, TAG_STRING,
         map_java_state_to_bedrock,
     };
-    use crate::bedrock_entities::{
+    use crate::bedrock::entities::{
         HSA_NETHER_FORTRESS, HSA_OCEAN_MONUMENT, HSA_PILLAGER_OUTPOST, HSA_SWAMP_HUT,
         HardcodedSpawnArea, encode_hsa_slice, map_java_entity_id_to_bedrock,
         map_java_loot_table_to_bedrock, structure_name_to_hsa_type,
@@ -1064,9 +1077,7 @@ mod tests {
 
     #[test]
     fn sha256_matches_fips_test_vectors() {
-        let to_hex = |b: [u8; 32]| -> String {
-            b.iter().map(|x| format!("{x:02x}")).collect()
-        };
+        let to_hex = |b: [u8; 32]| -> String { b.iter().map(|x| format!("{x:02x}")).collect() };
         assert_eq!(
             to_hex(sha256(b"")),
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -1076,7 +1087,9 @@ mod tests {
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
         assert_eq!(
-            to_hex(sha256(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")),
+            to_hex(sha256(
+                b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
+            )),
             "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
         );
     }
@@ -1122,25 +1135,50 @@ mod tests {
             i32::from_le_bytes(stairs.nbt[n - 5..n - 1].try_into().unwrap()),
             BEDROCK_BLOCK_VERSION
         );
-        assert!(stairs.nbt.windows(b"weirdo_direction".len()).any(|w| w == b"weirdo_direction"));
-        assert!(stairs.nbt.windows(b"upside_down_bit".len()).any(|w| w == b"upside_down_bit"));
+        assert!(
+            stairs
+                .nbt
+                .windows(b"weirdo_direction".len())
+                .any(|w| w == b"weirdo_direction")
+        );
+        assert!(
+            stairs
+                .nbt
+                .windows(b"upside_down_bit".len())
+                .any(|w| w == b"upside_down_bit")
+        );
 
         // 2. Double slab -> *_double_slab
         let dslab = map_java_state_to_bedrock(
             "minecraft:stone_brick_slab",
-            &[("type".into(), "double".into()), ("waterlogged".into(), "false".into())],
+            &[
+                ("type".into(), "double".into()),
+                ("waterlogged".into(), "false".into()),
+            ],
         );
         assert!(!dslab.waterlogged);
         assert!(
-            dslab.nbt.windows(b"minecraft:stone_brick_double_slab".len())
+            dslab
+                .nbt
+                .windows(b"minecraft:stone_brick_double_slab".len())
                 .any(|w| w == b"minecraft:stone_brick_double_slab")
         );
 
         // 3. Cobblestone stairs quirk -> minecraft:stone_stairs; stone_stairs -> minecraft:normal_stone_stairs
         let cobble_st = map_java_state_to_bedrock("minecraft:cobblestone_stairs", &[]);
-        assert!(cobble_st.nbt.windows(b"minecraft:stone_stairs".len()).any(|w| w == b"minecraft:stone_stairs"));
+        assert!(
+            cobble_st
+                .nbt
+                .windows(b"minecraft:stone_stairs".len())
+                .any(|w| w == b"minecraft:stone_stairs")
+        );
         let smooth_st = map_java_state_to_bedrock("minecraft:stone_stairs", &[]);
-        assert!(smooth_st.nbt.windows(b"minecraft:normal_stone_stairs".len()).any(|w| w == b"minecraft:normal_stone_stairs"));
+        assert!(
+            smooth_st
+                .nbt
+                .windows(b"minecraft:normal_stone_stairs".len())
+                .any(|w| w == b"minecraft:normal_stone_stairs")
+        );
 
         // 4. Seagrass & Kelp automatically set Layer-1 waterlogged=true even without Java waterlogged prop!
         let sg = map_java_state_to_bedrock("minecraft:seagrass", &[]);
@@ -1149,8 +1187,13 @@ mod tests {
         assert!(kp.waterlogged);
 
         // 5. Wall torch flips facing direction (Java facing=north -> Bedrock attached south)
-        let wt = map_java_state_to_bedrock("minecraft:wall_torch", &[("facing".into(), "north".into())]);
-        assert!(wt.nbt.windows(b"minecraft:torch".len()).any(|w| w == b"minecraft:torch"));
+        let wt =
+            map_java_state_to_bedrock("minecraft:wall_torch", &[("facing".into(), "north".into())]);
+        assert!(
+            wt.nbt
+                .windows(b"minecraft:torch".len())
+                .any(|w| w == b"minecraft:torch")
+        );
         assert!(wt.nbt.windows(b"south".len()).any(|w| w == b"south"));
 
         // 6. Unknown future block uses safe fallback and still honors waterlogged=true
@@ -1165,7 +1208,11 @@ mod tests {
         // 7. cave_air / void_air collapse to minecraft:air
         let ca = map_java_state_to_bedrock("minecraft:cave_air", &[]);
         assert!(ca.is_air);
-        assert!(ca.nbt.windows(b"minecraft:air".len()).any(|w| w == b"minecraft:air"));
+        assert!(
+            ca.nbt
+                .windows(b"minecraft:air".len())
+                .any(|w| w == b"minecraft:air")
+        );
     }
 
     #[test]
@@ -1175,7 +1222,10 @@ mod tests {
         // Azalea tree parity (fixes brown info_update blocks inside azalea canopies & roots!)
         let fl = map_java_state_to_bedrock(
             "minecraft:flowering_azalea_leaves",
-            &[("persistent".into(), "false".into()), ("distance".into(), "2".into())],
+            &[
+                ("persistent".into(), "false".into()),
+                ("distance".into(), "2".into()),
+            ],
         );
         assert!(has_str(&fl.nbt, "minecraft:azalea_leaves_flowered"));
         assert!(!has_str(&fl.nbt, "minecraft:flowering_azalea_leaves"));
@@ -1191,7 +1241,10 @@ mod tests {
         assert!(has_str(&beet.nbt, "minecraft:beetroot"));
         assert!(!has_str(&beet.nbt, "minecraft:beetroots"));
 
-        let jack = map_java_state_to_bedrock("minecraft:jack_o_lantern", &[("facing".into(), "east".into())]);
+        let jack = map_java_state_to_bedrock(
+            "minecraft:jack_o_lantern",
+            &[("facing".into(), "east".into())],
+        );
         assert!(has_str(&jack.nbt, "minecraft:lit_pumpkin"));
         assert!(has_str(&jack.nbt, "minecraft:cardinal_direction"));
 
@@ -1199,25 +1252,39 @@ mod tests {
         assert!(has_str(&sea_l.nbt, "minecraft:sea_lantern"));
         assert!(!has_str(&sea_l.nbt, "hanging"));
 
-        let sslab = map_java_state_to_bedrock("minecraft:stone_slab", &[("type".into(), "top".into())]);
+        let sslab =
+            map_java_state_to_bedrock("minecraft:stone_slab", &[("type".into(), "top".into())]);
         assert!(has_str(&sslab.nbt, "minecraft:normal_stone_slab"));
-        let sdslab = map_java_state_to_bedrock("minecraft:stone_slab", &[("type".into(), "double".into())]);
+        let sdslab =
+            map_java_state_to_bedrock("minecraft:stone_slab", &[("type".into(), "double".into())]);
         assert!(has_str(&sdslab.nbt, "minecraft:normal_stone_double_slab"));
 
         let ccdslab = map_java_state_to_bedrock(
             "minecraft:waxed_oxidized_cut_copper_slab",
             &[("type".into(), "double".into())],
         );
-        assert!(has_str(&ccdslab.nbt, "minecraft:waxed_oxidized_double_cut_copper_slab"));
+        assert!(has_str(
+            &ccdslab.nbt,
+            "minecraft:waxed_oxidized_double_cut_copper_slab"
+        ));
 
-        let dos = map_java_state_to_bedrock("minecraft:dark_oak_sign", &[("rotation".into(), "4".into())]);
+        let dos = map_java_state_to_bedrock(
+            "minecraft:dark_oak_sign",
+            &[("rotation".into(), "4".into())],
+        );
         assert!(has_str(&dos.nbt, "minecraft:darkoak_standing_sign"));
-        let dows = map_java_state_to_bedrock("minecraft:dark_oak_wall_sign", &[("facing".into(), "north".into())]);
+        let dows = map_java_state_to_bedrock(
+            "minecraft:dark_oak_wall_sign",
+            &[("facing".into(), "north".into())],
+        );
         assert!(has_str(&dows.nbt, "minecraft:darkoak_wall_sign"));
 
         let esbs = map_java_state_to_bedrock(
             "minecraft:end_stone_brick_stairs",
-            &[("facing".into(), "west".into()), ("shape".into(), "inner_left".into())],
+            &[
+                ("facing".into(), "west".into()),
+                ("shape".into(), "inner_left".into()),
+            ],
         );
         assert!(has_str(&esbs.nbt, "minecraft:end_brick_stairs"));
         assert!(has_str(&esbs.nbt, "minecraft:corner"));
@@ -1238,13 +1305,19 @@ mod tests {
         // Dripstone & 26.3 sulfur_spike `tip_merge` -> `merge`
         let pd = map_java_state_to_bedrock(
             "minecraft:pointed_dripstone",
-            &[("thickness".into(), "tip_merge".into()), ("vertical_direction".into(), "down".into())],
+            &[
+                ("thickness".into(), "tip_merge".into()),
+                ("vertical_direction".into(), "down".into()),
+            ],
         );
         assert!(has_str(&pd.nbt, "merge"));
         assert!(!has_str(&pd.nbt, "tip_merge"));
         let sp = map_java_state_to_bedrock(
             "minecraft:sulfur_spike",
-            &[("thickness".into(), "tip_merge".into()), ("vertical_direction".into(), "up".into())],
+            &[
+                ("thickness".into(), "tip_merge".into()),
+                ("vertical_direction".into(), "up".into()),
+            ],
         );
         assert!(has_str(&sp.nbt, "minecraft:sulfur_spike"));
         assert!(has_str(&sp.nbt, "merge"));
@@ -1264,14 +1337,20 @@ mod tests {
         // Chiseled bookshelf / loom / decorated_pot / poplar_door / observer / potted_sapling
         let cb = map_java_state_to_bedrock(
             "minecraft:chiseled_bookshelf",
-            &[("facing".into(), "north".into()), ("slot_0_occupied".into(), "true".into())],
+            &[
+                ("facing".into(), "north".into()),
+                ("slot_0_occupied".into(), "true".into()),
+            ],
         );
         assert!(has_str(&cb.nbt, "books_stored"));
         assert!(!has_str(&cb.nbt, "minecraft:cardinal_direction"));
 
         let pdoor = map_java_state_to_bedrock(
             "minecraft:poplar_door",
-            &[("facing".into(), "south".into()), ("half".into(), "lower".into())],
+            &[
+                ("facing".into(), "south".into()),
+                ("half".into(), "lower".into()),
+            ],
         );
         assert!(has_str(&pdoor.nbt, "minecraft:poplar_door"));
         assert!(has_str(&pdoor.nbt, "minecraft:cardinal_direction"));
@@ -1279,35 +1358,51 @@ mod tests {
         assert!(has_str(&pdoor.nbt, "west"));
         let sdoor_e = map_java_state_to_bedrock(
             "minecraft:spruce_door",
-            &[("facing".into(), "east".into()), ("half".into(), "lower".into())],
+            &[
+                ("facing".into(), "east".into()),
+                ("half".into(), "lower".into()),
+            ],
         );
         assert!(has_str(&sdoor_e.nbt, "south"));
         let sdoor_n = map_java_state_to_bedrock(
             "minecraft:spruce_door",
-            &[("facing".into(), "north".into()), ("half".into(), "lower".into())],
+            &[
+                ("facing".into(), "north".into()),
+                ("half".into(), "lower".into()),
+            ],
         );
         assert!(has_str(&sdoor_n.nbt, "east"));
         let sdoor_w = map_java_state_to_bedrock(
             "minecraft:spruce_door",
-            &[("facing".into(), "west".into()), ("half".into(), "lower".into())],
+            &[
+                ("facing".into(), "west".into()),
+                ("half".into(), "lower".into()),
+            ],
         );
         assert!(has_str(&sdoor_w.nbt, "north"));
 
-        let obs = map_java_state_to_bedrock("minecraft:observer", &[("facing".into(), "up".into())]);
+        let obs =
+            map_java_state_to_bedrock("minecraft:observer", &[("facing".into(), "up".into())]);
         assert!(has_str(&obs.nbt, "minecraft:facing_direction"));
 
         let pot = map_java_state_to_bedrock("minecraft:potted_oak_sapling", &[]);
         assert!(has_str(&pot.nbt, "minecraft:flower_pot"));
 
         // Skulls, vines, chains, shelves, pale garden & 26.3 blocks
-        let sk = map_java_state_to_bedrock("minecraft:skeleton_wall_skull", &[("facing".into(), "west".into())]);
+        let sk = map_java_state_to_bedrock(
+            "minecraft:skeleton_wall_skull",
+            &[("facing".into(), "west".into())],
+        );
         assert!(has_str(&sk.nbt, "minecraft:skeleton_skull"));
         let tv = map_java_state_to_bedrock("minecraft:twisting_vines_plant", &[]);
         assert!(has_str(&tv.nbt, "minecraft:twisting_vines"));
         assert!(has_str(&tv.nbt, "twisting_vines_age"));
         let sm = map_java_state_to_bedrock(
             "minecraft:shelf_mushroom",
-            &[("age".into(), "1".into()), ("facing".into(), "north".into())],
+            &[
+                ("age".into(), "1".into()),
+                ("facing".into(), "north".into()),
+            ],
         );
         assert!(has_str(&sm.nbt, "minecraft:shelf_mushroom"));
         assert!(has_str(&sm.nbt, "growth"));
@@ -1335,14 +1430,16 @@ mod tests {
                 "minecraft:diamond_ore": 3
             }
         }"#;
-        let reg = BlockRegistry::from_facts_json_bytes(states_json.as_bytes()).unwrap().0;
+        let reg = BlockRegistry::from_facts_json_bytes(states_json.as_bytes())
+            .unwrap()
+            .0;
 
         // Place:
         // - (x=3, y=5, z=7) -> waterlogged oak_stairs (state 2)
         // - (x=1, y=2, z=3) -> diamond_ore (state 3)
         // - (x=0, y=0, z=0) -> stone (state 1)
         let mut yzx = [0u32; 4096];
-        yzx[(0 << 8) | (0 << 4) | 0] = 1;
+        yzx[0] = 1;
         yzx[(5 << 8) | (7 << 4) | 3] = 2;
         yzx[(2 << 8) | (3 << 4) | 1] = 3;
 
@@ -1360,24 +1457,35 @@ mod tests {
         assert_eq!(out[1], 2, "storage_count must be 2 (Layer 0 + Layer 1)");
 
         // Layer 0: 4 unique states -> bits = 2 -> header = (2 << 1) | 0 = 0x04
-        assert_eq!(out[2], 0x04, "Layer 0 header must be persistence 2-bit (0x04)");
+        assert_eq!(
+            out[2], 0x04,
+            "Layer 0 header must be persistence 2-bit (0x04)"
+        );
         // 4096 / (32/2) = 256 words = 1024 bytes at out[3..1027]
         let words0_start = 3usize;
         let read_idx = |buf: &[u8], start: usize, bits: usize, xzy: usize| -> u32 {
             let per_word = 32 / bits;
             let w_idx = xzy / per_word;
             let lane = xzy % per_word;
-            let word = u32::from_le_bytes(buf[start + w_idx * 4..start + w_idx * 4 + 4].try_into().unwrap());
+            let word = u32::from_le_bytes(
+                buf[start + w_idx * 4..start + w_idx * 4 + 4]
+                    .try_into()
+                    .unwrap(),
+            );
             (word >> (lane * bits)) & ((1u32 << bits) - 1)
         };
-        let pal0_len = i32::from_le_bytes(out[words0_start + 1024..words0_start + 1028].try_into().unwrap());
+        let pal0_len = i32::from_le_bytes(
+            out[words0_start + 1024..words0_start + 1028]
+                .try_into()
+                .unwrap(),
+        );
         assert_eq!(pal0_len, 4);
 
         // Check XZY positions in Layer 0!
         // (x=0, y=0, z=0) -> xzy=0 -> palette index 0 (stone, first seen at y=0,z=0,x=0)
-        assert_eq!(read_idx(&out, words0_start, 2, (0 << 8) | (0 << 4) | 0), 0);
+        assert_eq!(read_idx(&out, words0_start, 2, 0), 0);
         // (x=1, y=0, z=0) -> air -> palette index 1
-        assert_eq!(read_idx(&out, words0_start, 2, (1 << 8) | (0 << 4) | 0), 1);
+        assert_eq!(read_idx(&out, words0_start, 2, 1 << 8), 1);
         // (x=1, y=2, z=3) -> diamond_ore -> palette index 2 (seen at y=2 before y=5!)
         assert_eq!(read_idx(&out, words0_start, 2, (1 << 8) | (3 << 4) | 2), 2);
         // (x=3, y=5, z=7) -> oak_stairs -> palette index 3
@@ -1421,7 +1529,10 @@ mod tests {
         }
 
         // Verify Layer 1 header = 0x02 (bits=1, persistence=0)
-        assert_eq!(out[cur], 0x02, "Layer 1 header must be 1-bit persistence (0x02)");
+        assert_eq!(
+            out[cur], 0x02,
+            "Layer 1 header must be 1-bit persistence (0x02)"
+        );
         let words1_start = cur + 1;
         // ONLY (x=3, y=5, z=7) -> xzy = (3<<8)|(7<<4)|5 should have Layer 1 index = 1 (water)!
         let wl_xzy = (3 << 8) | (7 << 4) | 5;
@@ -1430,13 +1541,24 @@ mod tests {
             if xzy == wl_xzy {
                 assert_eq!(v, 1, "waterlogged cell must have Layer 1 = minecraft:water");
             } else {
-                assert_eq!(v, 0, "non-waterlogged cell must have Layer 1 = minecraft:air");
+                assert_eq!(
+                    v, 0,
+                    "non-waterlogged cell must have Layer 1 = minecraft:air"
+                );
             }
         }
-        let pal1_len = i32::from_le_bytes(out[words1_start + 512..words1_start + 516].try_into().unwrap());
+        let pal1_len = i32::from_le_bytes(
+            out[words1_start + 512..words1_start + 516]
+                .try_into()
+                .unwrap(),
+        );
         assert_eq!(pal1_len, 2);
         let after_l1 = skip_le_compound(&out, skip_le_compound(&out, words1_start + 516));
-        assert_eq!(after_l1, out.len(), "SubChunk v8 stream must terminate cleanly");
+        assert_eq!(
+            after_l1,
+            out.len(),
+            "SubChunk v8 stream must terminate cleanly"
+        );
         let _ = TAG_INT;
     }
 
@@ -1458,7 +1580,11 @@ mod tests {
                 !saw_0xff,
                 "Data3D emitted a non-0xFF biome section (0x{hdr:02x}) after a 0xFF section — stock BDS SIGSEGVs on interior 0xFF!"
             );
-            assert_eq!(hdr & 1, 1, "Data3D biome header must have bit 0 = 1, got 0x{hdr:02x}");
+            assert_eq!(
+                hdr & 1,
+                1,
+                "Data3D biome header must have bit 0 = 1, got 0x{hdr:02x}"
+            );
             let bits = hdr >> 1;
             if bits == 0 {
                 assert!(pos + 4 <= biome_bytes.len(), "truncated uniform biome i32");
@@ -1469,10 +1595,11 @@ mod tests {
                     "invalid Data3D bits={bits}"
                 );
                 let per_word = 32 / (bits as usize);
-                let words = (4096 + per_word - 1) / per_word;
+                let words = 4096_usize.div_ceil(per_word);
                 pos += words * 4;
                 assert!(pos + 4 <= biome_bytes.len(), "truncated palette len");
-                let pal_len = i32::from_le_bytes(biome_bytes[pos..pos + 4].try_into().unwrap()) as usize;
+                let pal_len =
+                    i32::from_le_bytes(biome_bytes[pos..pos + 4].try_into().unwrap()) as usize;
                 pos += 4;
                 assert!(pal_len >= 1 && pos + pal_len * 4 <= biome_bytes.len());
                 pos += pal_len * 4;
@@ -1511,18 +1638,17 @@ mod tests {
         q_mix_187_193[63] = 193;
         let q_pale = [193i32; 64];
         let mut full_24 = [[1i32; 64]; 24];
-        for s in 4..=7 {
-            full_24[s] = q_lush;
-        }
+        full_24[4..=7].fill(q_lush);
         full_24[8] = q_mix_187_193;
-        for s in 9..24 {
-            full_24[s] = q_pale;
-        }
+        full_24[9..24].fill(q_pale);
         let mut stream = Vec::new();
         encode_data3d_biome_sections(&full_24, &mut stream);
         let headers = parse_and_assert_no_interior_0xff(&stream);
         assert_eq!(headers.len(), 24);
-        assert!(headers.iter().all(|&h| h != 0xFF), "no 0xFF should be emitted");
+        assert!(
+            headers.iter().all(|&h| h != 0xFF),
+            "no 0xFF should be emitted"
+        );
         assert_eq!(headers[4], 0x01);
         assert_eq!(headers[5], 0x01);
         assert_eq!(headers[6], 0x01);
@@ -1543,21 +1669,45 @@ mod tests {
         assert_eq!(i32::from_le_bytes(buf3[521..525].try_into().unwrap()), 192);
         // Check that (x=5, z=9, y=13) has palette index 1 in XZY bit-packed words!
         let xzy = (5 << 8) | (9 << 4) | 13;
-        let word = u32::from_le_bytes(buf3[1 + (xzy / 32) * 4..1 + (xzy / 32) * 4 + 4].try_into().unwrap());
+        let word = u32::from_le_bytes(
+            buf3[1 + (xzy / 32) * 4..1 + (xzy / 32) * 4 + 4]
+                .try_into()
+                .unwrap(),
+        );
         assert_eq!((word >> (xzy % 32)) & 1, 1);
     }
 
     #[test]
     fn hardcoded_spawn_areas_and_loot_entity_mappings() {
-        assert_eq!(structure_name_to_hsa_type("minecraft:fortress"), Some(HSA_NETHER_FORTRESS));
-        assert_eq!(structure_name_to_hsa_type("minecraft:swamp_hut"), Some(HSA_SWAMP_HUT));
-        assert_eq!(structure_name_to_hsa_type("minecraft:monument"), Some(HSA_OCEAN_MONUMENT));
-        assert_eq!(structure_name_to_hsa_type("minecraft:pillager_outpost"), Some(HSA_PILLAGER_OUTPOST));
+        assert_eq!(
+            structure_name_to_hsa_type("minecraft:fortress"),
+            Some(HSA_NETHER_FORTRESS)
+        );
+        assert_eq!(
+            structure_name_to_hsa_type("minecraft:swamp_hut"),
+            Some(HSA_SWAMP_HUT)
+        );
+        assert_eq!(
+            structure_name_to_hsa_type("minecraft:monument"),
+            Some(HSA_OCEAN_MONUMENT)
+        );
+        assert_eq!(
+            structure_name_to_hsa_type("minecraft:pillager_outpost"),
+            Some(HSA_PILLAGER_OUTPOST)
+        );
         assert_eq!(structure_name_to_hsa_type("minecraft:village_plains"), None);
 
         let areas = vec![
-            HardcodedSpawnArea { min: [0, 48, 0], max: [15, 72, 15], area_type: HSA_NETHER_FORTRESS },
-            HardcodedSpawnArea { min: [-32, 39, 16], max: [25, 61, 73], area_type: HSA_OCEAN_MONUMENT },
+            HardcodedSpawnArea {
+                min: [0, 48, 0],
+                max: [15, 72, 15],
+                area_type: HSA_NETHER_FORTRESS,
+            },
+            HardcodedSpawnArea {
+                min: [-32, 39, 16],
+                max: [25, 61, 73],
+                area_type: HSA_OCEAN_MONUMENT,
+            },
         ];
         let mut out = Vec::new();
         encode_hsa_slice(&areas, &mut out);
@@ -1583,10 +1733,22 @@ mod tests {
             map_java_loot_table_to_bedrock("minecraft:archaeology/desert_pyramid"),
             "loot_tables/entities/desert_pyramid_brushable_block.json"
         );
-        assert_eq!(map_java_entity_id_to_bedrock("minecraft:vindicator"), "minecraft:vindicator");
-        assert_eq!(map_java_entity_id_to_bedrock("minecraft:snow_golem"), "minecraft:snow_golem");
-        assert_eq!(map_java_entity_id_to_bedrock("minecraft:villager"), "minecraft:villager_v2");
-        assert_eq!(map_java_entity_id_to_bedrock("minecraft:zombified_piglin"), "minecraft:zombie_pigman");
+        assert_eq!(
+            map_java_entity_id_to_bedrock("minecraft:vindicator"),
+            "minecraft:vindicator"
+        );
+        assert_eq!(
+            map_java_entity_id_to_bedrock("minecraft:snow_golem"),
+            "minecraft:snow_golem"
+        );
+        assert_eq!(
+            map_java_entity_id_to_bedrock("minecraft:villager"),
+            "minecraft:villager_v2"
+        );
+        assert_eq!(
+            map_java_entity_id_to_bedrock("minecraft:zombified_piglin"),
+            "minecraft:zombie_pigman"
+        );
     }
 
     #[test]
@@ -1650,13 +1812,13 @@ mod tests {
             (2, 1, 128),
             (3, 2, 256),
             (4, 2, 256),
-            (5, 3, 410),   // floor(32/3)=10, ceil(4096/10)=410
+            (5, 3, 410), // floor(32/3)=10, ceil(4096/10)=410
             (8, 3, 410),
             (9, 4, 512),
             (16, 4, 512),
-            (17, 5, 683),  // floor(32/5)=6, ceil(4096/6)=683
+            (17, 5, 683), // floor(32/5)=6, ceil(4096/6)=683
             (32, 5, 683),
-            (33, 6, 820),  // floor(32/6)=5, ceil(4096/5)=820
+            (33, 6, 820), // floor(32/6)=5, ceil(4096/5)=820
             (64, 6, 820),
             (65, 8, 1024), // 7 is skipped!
             (256, 8, 1024),
@@ -1665,8 +1827,8 @@ mod tests {
             let bits = bedrock_bits_for_palette_len(pal_len);
             assert_eq!(bits, expected_bits, "palette_len={pal_len}");
             let mut idx = [0u16; 4096];
-            for i in 0..4096 {
-                idx[i] = (i % pal_len) as u16;
+            for (i, slot) in idx.iter_mut().enumerate() {
+                *slot = (i % pal_len) as u16;
             }
             let mut bytes = Vec::new();
             pack_xzy_words_le(&idx, bits, &mut bytes);
@@ -1678,7 +1840,9 @@ mod tests {
             let mask = (1u32 << b) - 1;
             for i in 0..4096 {
                 let w = u32::from_le_bytes(
-                    bytes[(i / per_word) * 4..(i / per_word) * 4 + 4].try_into().unwrap(),
+                    bytes[(i / per_word) * 4..(i / per_word) * 4 + 4]
+                        .try_into()
+                        .unwrap(),
                 );
                 let got = (w >> ((i % per_word) * b)) & mask;
                 assert_eq!(got, idx[i] as u32, "mismatch at bits={bits} i={i}");
@@ -1689,30 +1853,86 @@ mod tests {
     #[test]
     fn all_67_vanilla_biomes_map_to_valid_bedrock_ids() {
         const VANILLA_BIOMES: [&str; 67] = [
-            "ocean", "plains", "desert", "windswept_hills", "forest", "taiga", "swamp", "river",
-            "nether_wastes", "the_end", "frozen_ocean", "frozen_river", "snowy_plains",
-            "mushroom_fields", "beach", "jungle", "sparse_jungle", "deep_ocean", "stony_shore",
-            "snowy_beach", "birch_forest", "dark_forest", "snowy_taiga", "old_growth_pine_taiga",
-            "windswept_forest", "savanna", "savanna_plateau", "badlands", "wooded_badlands",
-            "warm_ocean", "lukewarm_ocean", "cold_ocean", "deep_lukewarm_ocean",
-            "deep_cold_ocean", "deep_frozen_ocean", "bamboo_jungle", "sunflower_plains",
-            "windswept_gravelly_hills", "flower_forest", "ice_spikes", "old_growth_birch_forest",
-            "old_growth_spruce_taiga", "windswept_savanna", "eroded_badlands", "soul_sand_valley",
-            "crimson_forest", "warped_forest", "basalt_deltas", "jagged_peaks", "frozen_peaks",
-            "snowy_slopes", "grove", "meadow", "lush_caves", "dripstone_caves", "stony_peaks",
-            "deep_dark", "mangrove_swamp", "cherry_grove", "pale_garden", "small_end_islands",
-            "end_midlands", "end_highlands", "end_barrens", "the_void", "deep_warm_ocean",
+            "ocean",
+            "plains",
+            "desert",
+            "windswept_hills",
+            "forest",
+            "taiga",
+            "swamp",
+            "river",
+            "nether_wastes",
+            "the_end",
+            "frozen_ocean",
+            "frozen_river",
+            "snowy_plains",
+            "mushroom_fields",
+            "beach",
+            "jungle",
+            "sparse_jungle",
+            "deep_ocean",
+            "stony_shore",
+            "snowy_beach",
+            "birch_forest",
+            "dark_forest",
+            "snowy_taiga",
+            "old_growth_pine_taiga",
+            "windswept_forest",
+            "savanna",
+            "savanna_plateau",
+            "badlands",
+            "wooded_badlands",
+            "warm_ocean",
+            "lukewarm_ocean",
+            "cold_ocean",
+            "deep_lukewarm_ocean",
+            "deep_cold_ocean",
+            "deep_frozen_ocean",
+            "bamboo_jungle",
+            "sunflower_plains",
+            "windswept_gravelly_hills",
+            "flower_forest",
+            "ice_spikes",
+            "old_growth_birch_forest",
+            "old_growth_spruce_taiga",
+            "windswept_savanna",
+            "eroded_badlands",
+            "soul_sand_valley",
+            "crimson_forest",
+            "warped_forest",
+            "basalt_deltas",
+            "jagged_peaks",
+            "frozen_peaks",
+            "snowy_slopes",
+            "grove",
+            "meadow",
+            "lush_caves",
+            "dripstone_caves",
+            "stony_peaks",
+            "deep_dark",
+            "mangrove_swamp",
+            "cherry_grove",
+            "pale_garden",
+            "small_end_islands",
+            "end_midlands",
+            "end_highlands",
+            "end_barrens",
+            "the_void",
+            "deep_warm_ocean",
             "minecraft:plains",
         ];
         for b in VANILLA_BIOMES {
             let id = java_biome_to_bedrock_id(b);
-            assert!((0..=193).contains(&id), "biome {b} mapped to out-of-range id {id}");
+            assert!(
+                (0..=193).contains(&id),
+                "biome {b} mapped to out-of-range id {id}"
+            );
         }
     }
 
     #[test]
     fn block_entities_and_entities_encode_valid_bedrock_le_nbt() {
-        use crate::bedrock_entities::{
+        use crate::bedrock::entities::{
             encode_bedrock_entities_from_slice, encode_block_entities_0x31_from_slice,
         };
         use horizon_world::nbt::{Compound as JavaNbtCompound, Tag as JavaNbtTag};
@@ -1720,28 +1940,46 @@ mod tests {
         // Build Chest BE with Buried Treasure loot table, Spawner BE with Vindicator, Brushable Sand BE
         let mut chest_nbt = JavaNbtCompound::new();
         chest_nbt.insert("id".into(), JavaNbtTag::String("minecraft:chest".into()));
-        chest_nbt.insert("LootTable".into(), JavaNbtTag::String("minecraft:chests/buried_treasure".into()));
+        chest_nbt.insert(
+            "LootTable".into(),
+            JavaNbtTag::String("minecraft:chests/buried_treasure".into()),
+        );
         chest_nbt.insert("LootTableSeed".into(), JavaNbtTag::Long(987654321));
 
         let mut spawner_ent = JavaNbtCompound::new();
-        spawner_ent.insert("id".into(), JavaNbtTag::String("minecraft:vindicator".into()));
+        spawner_ent.insert(
+            "id".into(),
+            JavaNbtTag::String("minecraft:vindicator".into()),
+        );
         let mut spawn_data = JavaNbtCompound::new();
         spawn_data.insert("entity".into(), JavaNbtTag::Compound(spawner_ent));
         let mut spawner_nbt = JavaNbtCompound::new();
-        spawner_nbt.insert("id".into(), JavaNbtTag::String("minecraft:mob_spawner".into()));
+        spawner_nbt.insert(
+            "id".into(),
+            JavaNbtTag::String("minecraft:mob_spawner".into()),
+        );
         spawner_nbt.insert("SpawnData".into(), JavaNbtTag::Compound(spawn_data));
 
         let mut sand_nbt = JavaNbtCompound::new();
-        sand_nbt.insert("LootTable".into(), JavaNbtTag::String("minecraft:archaeology/desert_pyramid".into()));
+        sand_nbt.insert(
+            "LootTable".into(),
+            JavaNbtTag::String("minecraft:archaeology/desert_pyramid".into()),
+        );
 
         // Build Vindicator structure entity with iron_axe equipment + Swamp Hut all_black Cat
         let mut vind = JavaNbtCompound::new();
-        vind.insert("id".into(), JavaNbtTag::String("minecraft:vindicator".into()));
-        vind.insert("Pos".into(), JavaNbtTag::List(vec![
-            JavaNbtTag::Double(4.5f64.to_bits()),
-            JavaNbtTag::Double(65.0f64.to_bits()),
-            JavaNbtTag::Double(5.5f64.to_bits()),
-        ]));
+        vind.insert(
+            "id".into(),
+            JavaNbtTag::String("minecraft:vindicator".into()),
+        );
+        vind.insert(
+            "Pos".into(),
+            JavaNbtTag::List(vec![
+                JavaNbtTag::Double(4.5f64.to_bits()),
+                JavaNbtTag::Double(65.0f64.to_bits()),
+                JavaNbtTag::Double(5.5f64.to_bits()),
+            ]),
+        );
         let mut axe = JavaNbtCompound::new();
         axe.insert("id".into(), JavaNbtTag::String("minecraft:iron_axe".into()));
         axe.insert("count".into(), JavaNbtTag::Int(1));
@@ -1751,12 +1989,18 @@ mod tests {
 
         let mut cat = JavaNbtCompound::new();
         cat.insert("id".into(), JavaNbtTag::String("minecraft:cat".into()));
-        cat.insert("Pos".into(), JavaNbtTag::List(vec![
-            JavaNbtTag::Double(2.5f64.to_bits()),
-            JavaNbtTag::Double(64.0f64.to_bits()),
-            JavaNbtTag::Double(3.5f64.to_bits()),
-        ]));
-        cat.insert("variant".into(), JavaNbtTag::String("minecraft:all_black".into()));
+        cat.insert(
+            "Pos".into(),
+            JavaNbtTag::List(vec![
+                JavaNbtTag::Double(2.5f64.to_bits()),
+                JavaNbtTag::Double(64.0f64.to_bits()),
+                JavaNbtTag::Double(3.5f64.to_bits()),
+            ]),
+        );
+        cat.insert(
+            "variant".into(),
+            JavaNbtTag::String("minecraft:all_black".into()),
+        );
 
         let bes = vec![
             ([4, 64, 5], chest_nbt),
@@ -1779,18 +2023,48 @@ mod tests {
         );
         assert_eq!(be_cnt, 3);
         assert_eq!(loot_cnt, 2);
-        assert!(be_out.windows(b"loot_tables/chests/buriedtreasure.json".len()).any(|w| w == b"loot_tables/chests/buriedtreasure.json"));
-        assert!(be_out.windows(b"minecraft:vindicator".len()).any(|w| w == b"minecraft:vindicator"));
-        assert!(be_out.windows(b"loot_tables/entities/desert_pyramid_brushable_block.json".len()).any(|w| w == b"loot_tables/entities/desert_pyramid_brushable_block.json"));
+        assert!(
+            be_out
+                .windows(b"loot_tables/chests/buriedtreasure.json".len())
+                .any(|w| w == b"loot_tables/chests/buriedtreasure.json")
+        );
+        assert!(
+            be_out
+                .windows(b"minecraft:vindicator".len())
+                .any(|w| w == b"minecraft:vindicator")
+        );
+        assert!(
+            be_out
+                .windows(b"loot_tables/entities/desert_pyramid_brushable_block.json".len())
+                .any(|w| w == b"loot_tables/entities/desert_pyramid_brushable_block.json")
+        );
 
         let ents = encode_bedrock_entities_from_slice(&[vind, cat], 42, 0, 0, 0);
         assert_eq!(ents.len(), 2);
         assert_ne!(ents[0].0, ents[1].0, "actor_uids must be distinct");
-        assert!(ents[0].0 > 0 && ents[1].0 > 0, "actor_uids must be positive");
+        assert!(
+            ents[0].0 > 0 && ents[1].0 > 0,
+            "actor_uids must be positive"
+        );
         // Sorted by identifier: cat comes before vindicator
-        assert!(ents[0].1.windows(b"minecraft:cat".len()).any(|w| w == b"minecraft:cat"));
-        assert!(ents[1].1.windows(b"minecraft:vindicator".len()).any(|w| w == b"minecraft:vindicator"));
-        assert!(ents[1].1.windows(b"minecraft:iron_axe".len()).any(|w| w == b"minecraft:iron_axe"));
+        assert!(
+            ents[0]
+                .1
+                .windows(b"minecraft:cat".len())
+                .any(|w| w == b"minecraft:cat")
+        );
+        assert!(
+            ents[1]
+                .1
+                .windows(b"minecraft:vindicator".len())
+                .any(|w| w == b"minecraft:vindicator")
+        );
+        assert!(
+            ents[1]
+                .1
+                .windows(b"minecraft:iron_axe".len())
+                .any(|w| w == b"minecraft:iron_axe")
+        );
     }
 
     #[test]
@@ -1799,9 +2073,18 @@ mod tests {
         use std::io::Read;
 
         let candidates = [
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../cache/mauve-worldgen.bin.gz"),
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../mauve/cache/mauve-worldgen.bin.gz"),
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../mauve-server/cache/mauve-worldgen.bin.gz"),
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../cache/mauve-worldgen.bin.gz"
+            ),
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../mauve/cache/mauve-worldgen.bin.gz"
+            ),
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../mauve-server/cache/mauve-worldgen.bin.gz"
+            ),
         ];
         let Some(gz_path) = candidates.iter().find(|p| std::path::Path::new(p).exists()) else {
             return;
@@ -1868,9 +2151,16 @@ mod tests {
             }
             let d3_len = u32::from_le_bytes(inflated[p..p + 4].try_into().unwrap()) as usize;
             p += 4;
-            assert!(d3_len > 512, "Data3D must contain 512B heightmap + biome sections");
+            assert!(
+                d3_len > 512,
+                "Data3D must contain 512B heightmap + biome sections"
+            );
             let headers = parse_and_assert_no_interior_0xff(&inflated[p + 512..p + d3_len]);
-            let expected_secs = match dim { 0 => 24, 1 => 8, _ => 16 };
+            let expected_secs = match dim {
+                0 => 24,
+                1 => 8,
+                _ => 16,
+            };
             assert_eq!(headers.len(), expected_secs);
             assert!(headers.iter().all(|&h| h != 0xFF));
         }

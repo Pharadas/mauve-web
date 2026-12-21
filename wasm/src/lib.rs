@@ -13,16 +13,11 @@
 #![allow(static_mut_refs)]
 
 pub mod bedrock;
-pub mod bedrock_biomes;
-pub mod bedrock_blocks;
-pub mod bedrock_entities;
-pub mod bedrock_features;
-pub mod bundle;
-pub mod decorate;
-pub mod light;
+pub mod java;
 pub mod locate;
 pub mod map;
-pub mod wire;
+
+pub use java::{bundle, decorate, light, wire};
 
 pub use bundle::{
     WIRE_FLAG_BIOMES_4096, WIRE_FLAG_FIXED_SIZE_LONGS, WIRE_FLAG_NBT_NAMED_ROOT,
@@ -145,12 +140,12 @@ impl WasmStructureMobs {
             let k_eq = JavaString::from("equipment");
             let k_slot = JavaString::from(slot);
             if let Some(NbtTag::Compound(eq)) = nbt.get_mut(&k_eq) {
-                if !eq.contains_key(&k_slot) {
+                eq.entry(k_slot).or_insert_with(|| {
                     let mut item = NbtCompound::new();
                     item.insert("id".into(), NbtTag::String(item_id.into()));
                     item.insert("count".into(), NbtTag::Int(1));
-                    eq.insert(k_slot, NbtTag::Compound(item));
-                }
+                    NbtTag::Compound(item)
+                });
             } else {
                 let mut item = NbtCompound::new();
                 item.insert("id".into(), NbtTag::String(item_id.into()));
@@ -323,12 +318,10 @@ impl StructureMobs for WasmStructureMobs {
                     nbt.insert("Color".into(), NbtTag::Byte(color));
                 }
             }
-            "horse" => {
-                if !nbt.contains_key(&JavaString::from("Variant")) {
-                    let color = random.int(7) & 0xFF;
-                    let markings = random.int(5) & 0xFF;
-                    nbt.insert("Variant".into(), NbtTag::Int(color | (markings << 8)));
-                }
+            "horse" if !nbt.contains_key(&JavaString::from("Variant")) => {
+                let color = random.int(7) & 0xFF;
+                let markings = random.int(5) & 0xFF;
+                nbt.insert("Variant".into(), NbtTag::Int(color | (markings << 8)));
             }
             _ => {}
         }
@@ -355,36 +348,56 @@ pub struct WasmSeedState {
     origin_deltas: [HashMap<(i32, i32), OriginDelta>; 3],
     /// Assembled decorated chunks kept briefly for cross-border lighting & leaf neighbor reads.
     decorated_caches: [HashMap<(i32, i32), (ProtoChunk, u64)>; 3],
-    /// Dedicated bounded LRU cache of map-explored `ProtoChunk`s so Y-slice scrubbing is instant.
-    map_proto_caches: [HashMap<(i32, i32), (ProtoChunk, u64)>; 3],
     access_clock: u64,
     decorate_scratch: DecorateScratch,
-    light_scratch: LightScratch,
-    bedrock_block_cache: Option<bedrock_blocks::BedrockBlockCache>,
+    light_scratch: Option<LightScratch>,
+    bedrock_block_cache: Option<bedrock::blocks::BedrockBlockCache>,
     bedrock_scratch: Option<bedrock::BedrockEncodeScratch>,
     zlib_fast: Compress,
 }
 
 /// Appends an RFC 1950 zlib (`Compression::fast()`) stream of `input` onto `out` using a reused
 /// `flate2::Compress` instance (eliminating the ~260 KiB deflate state malloc/zero/free per chunk!).
-fn compress_zlib_fast_into(comp: &mut Compress, input: &[u8], out: &mut Vec<u8>) {
+fn compress_zlib_fast_into(
+    comp: &mut Compress,
+    input: &[u8],
+    out: &mut Vec<u8>,
+) -> Result<(), String> {
     comp.reset();
     let mut in_off = 0usize;
+    let mut stalled_buf_errs = 0u32;
     // Fast-path reserve: compressed chunks are typically 15–35% of raw size
     out.reserve((input.len() / 2).max(4096) + 64);
     loop {
         let before_in = comp.total_in() as usize;
+        let before_out = out.len();
         if out.capacity() - out.len() < 4096 {
             out.reserve(8192);
         }
         match comp.compress_vec(&input[in_off..], out, FlushCompress::Finish) {
-            Ok(Status::StreamEnd) => break,
-            Ok(Status::Ok) | Ok(Status::BufError) => {
+            Ok(Status::StreamEnd) => return Ok(()),
+            Ok(Status::Ok) => {
                 let consumed = (comp.total_in() as usize).saturating_sub(before_in);
                 in_off += consumed;
+                stalled_buf_errs = 0;
                 out.reserve(8192);
             }
-            Err(_) => break,
+            Ok(Status::BufError) => {
+                let consumed = (comp.total_in() as usize).saturating_sub(before_in);
+                in_off += consumed;
+                let made_progress = consumed > 0 || out.len() > before_out;
+                if made_progress {
+                    stalled_buf_errs = 0;
+                } else {
+                    stalled_buf_errs += 1;
+                    if stalled_buf_errs > 4 {
+                        return Err("zlib compression stalled on BufError".to_owned());
+                    }
+                }
+                let grow = (out.capacity() - out.len()).max(8192) + 8192;
+                out.reserve(grow);
+            }
+            Err(e) => return Err(format!("zlib compression error: {e}")),
         }
     }
 }
@@ -446,29 +459,12 @@ impl WasmSeedState {
             nether_worker: None,
             end_gen: None,
             end_worker: None,
-            proto_caches: [
-                HashMap::with_capacity(256),
-                HashMap::new(),
-                HashMap::new(),
-            ],
-            origin_deltas: [
-                HashMap::with_capacity(256),
-                HashMap::new(),
-                HashMap::new(),
-            ],
-            decorated_caches: [
-                HashMap::with_capacity(128),
-                HashMap::new(),
-                HashMap::new(),
-            ],
-            map_proto_caches: [
-                HashMap::with_capacity(128),
-                HashMap::new(),
-                HashMap::new(),
-            ],
+            proto_caches: [HashMap::with_capacity(256), HashMap::new(), HashMap::new()],
+            origin_deltas: [HashMap::with_capacity(256), HashMap::new(), HashMap::new()],
+            decorated_caches: [HashMap::with_capacity(128), HashMap::new(), HashMap::new()],
             access_clock: 0,
             decorate_scratch: DecorateScratch::new(),
-            light_scratch: LightScratch::new(),
+            light_scratch: None,
             bedrock_block_cache: None,
             bedrock_scratch: None,
             zlib_fast: Compress::new(Compression::fast(), true),
@@ -612,13 +608,7 @@ impl WasmSeedState {
         let sea_u8 = (self.generator.sea_level() - 1 - MIN_Y).clamp(0, 255) as u8;
         if self
             .worker
-            .minimap_tile_heights_biomes(
-                cx,
-                cz,
-                &self.bundle.gen_biome_to_net,
-                sea_u8,
-                out_tile,
-            )
+            .minimap_tile_heights_biomes(cx, cz, &self.bundle.gen_biome_to_net, sea_u8, out_tile)
             .is_ok()
         {
             return;
@@ -714,7 +704,11 @@ impl WasmSeedState {
         let proto = self.decorated_caches[dim_idx]
             .get(&(cx, cz))
             .map(|(p, _)| p)
-            .or_else(|| self.proto_caches[dim_idx].get(&(cx, cz)).map(|cp| &cp.proto));
+            .or_else(|| {
+                self.proto_caches[dim_idx]
+                    .get(&(cx, cz))
+                    .map(|cp| &cp.proto)
+            });
         let Some(proto) = proto else {
             return "[]".to_owned();
         };
@@ -825,56 +819,58 @@ impl WasmSeedState {
         let mut decorated_in_wasm = false;
         let mut save_decorated_for_light = false;
 
-        let (mut proto, (world_surface_wg, ocean_floor_wg, postprocessing, fnv)) = if include_preview
-        {
-            if decorate::evict_caches_if_needed(
-                &mut self.proto_caches[dim_idx],
-                &mut self.origin_deltas[dim_idx],
-                &mut self.decorated_caches[dim_idx],
-                cx,
-                cz,
-            ) {
-                self.release_dim_starts(dim_idx);
-            }
+        let (mut proto, (world_surface_wg, ocean_floor_wg, postprocessing, fnv)) =
+            if include_preview {
+                if decorate::evict_caches_if_needed(
+                    &mut self.proto_caches[dim_idx],
+                    &mut self.origin_deltas[dim_idx],
+                    &mut self.decorated_caches[dim_idx],
+                    cx,
+                    cz,
+                ) {
+                    self.release_dim_starts(dim_idx);
+                }
 
-            let worker = match dim {
-                1 => self.nether_worker.as_mut().unwrap(),
-                2 => self.end_worker.as_mut().unwrap(),
-                _ => &mut self.worker,
+                let worker = match dim {
+                    1 => self.nether_worker.as_mut().unwrap(),
+                    2 => self.end_worker.as_mut().unwrap(),
+                    _ => &mut self.worker,
+                };
+                let (assembled, snap_copy, all_ok) = decorate::assemble_decorated_chunk(
+                    &self.bundle,
+                    worker,
+                    &mut self.proto_caches[dim_idx],
+                    &mut self.origin_deltas[dim_idx],
+                    &self.decorated_caches[dim_idx],
+                    &mut self.decorate_scratch,
+                    &mut self.access_clock,
+                    cx,
+                    cz,
+                );
+                decorated_in_wasm = all_ok;
+                save_decorated_for_light = true;
+                (assembled, snap_copy)
+            } else {
+                let p = self
+                    .worker_for_dim(dim)
+                    .generate_proto(pos)
+                    .expect("Generator::generate_proto failed");
+                let snap = decorate::snapshot_undecorated(&p);
+                (p, snap)
             };
-            let (assembled, snap_copy, all_ok) = decorate::assemble_decorated_chunk(
-                &self.bundle,
-                worker,
-                &mut self.proto_caches[dim_idx],
-                &mut self.origin_deltas[dim_idx],
-                &self.decorated_caches[dim_idx],
-                &mut self.decorate_scratch,
-                &mut self.access_clock,
-                cx,
-                cz,
-            );
-            decorated_in_wasm = all_ok;
-            save_decorated_for_light = true;
-            (assembled, snap_copy)
-        } else {
-            let p = self
-                .worker_for_dim(dim)
-                .generate_proto(pos)
-                .expect("Generator::generate_proto failed");
-            let snap = decorate::snapshot_undecorated(&p);
-            (p, snap)
-        };
 
         let num_sections = (proto.terrain.height() / 16).clamp(1, 24) as usize;
         let min_y = proto.terrain.min_y();
-        let has_structure_start =
-            !proto.own_starts().is_empty() || !proto.structures().is_empty();
+        let has_structure_start = !proto.own_starts().is_empty() || !proto.structures().is_empty();
 
         let raw_biomes = if !self.bundle.net_biome_is_injective {
             let mut vec = Vec::with_capacity(num_sections);
             for sec in 0..num_sections {
-                let bsec = proto.biomes().section(sec).unwrap();
-                vec.push(std::array::from_fn(|i| bsec[i].0 as u16));
+                if let Some(bsec) = proto.biomes().section(sec) {
+                    vec.push(std::array::from_fn(|i| bsec[i].0 as u16));
+                } else {
+                    vec.push([0u16; 64]);
+                }
             }
             Some(vec)
         } else {
@@ -952,7 +948,7 @@ impl WasmSeedState {
                             .terrain
                             .section(sec)
                             .and_then(|s| s.get((ly << 8) | col_idx).ok())
-                            .map_or(true, |st| block_states.get(st).is_air());
+                            .is_none_or(|st| block_states.get(st).is_air());
                         if !seen_air {
                             if is_air {
                                 seen_air = true;
@@ -1021,7 +1017,7 @@ impl WasmSeedState {
                     }
                 }
             }
-        } else if let Some(sb) = out_surf_biomes.as_deref_mut() {
+        } else if let Some(sb) = out_surf_biomes {
             for lz in 0..16usize {
                 for lx in 0..16usize {
                     let bio = proto.biome_id_at(cx * 16 + lx as i32, min_y, cz * 16 + lz as i32);
@@ -1150,7 +1146,7 @@ impl WasmSeedState {
                         }
                         if !fixed_longs {
                             let vpl = 64 / bits;
-                            let num_longs = (4096 + vpl - 1) / vpl;
+                            let num_longs = 4096_usize.div_ceil(vpl);
                             write_varint(sec_buf, num_longs as u32);
                         }
                         wire::pack_u16_indices_be(sec_buf, &idx_buf, bits);
@@ -1158,7 +1154,7 @@ impl WasmSeedState {
                         sec_buf.push(direct_block_bits as u8);
                         if !fixed_longs {
                             let vpl = 64 / direct_block_bits;
-                            let num_longs = (4096 + vpl - 1) / vpl;
+                            let num_longs = 4096_usize.div_ceil(vpl);
                             write_varint(sec_buf, num_longs as u32);
                         }
                         wire::pack_u32_values_be(sec_buf, &fallback_states, direct_block_bits);
@@ -1177,18 +1173,19 @@ impl WasmSeedState {
             }
 
             // Biomes PalettedContainer (`4x4x4 = 64` entries)
-            let bsec = proto.biomes().section(sec).unwrap();
             let mut net_bios = [0u16; 64];
             let mut bpal = [0u16; 64];
             let mut bpal_len = 0usize;
             let mut bidx = [0u16; 64];
             let mut last_nb = u16::MAX;
             let mut last_bi = 0u16;
+            let bsec_opt = proto.biomes().section(sec);
             for i in 0..64 {
+                let raw_b = bsec_opt.map_or(0usize, |bs| bs[i].0 as usize);
                 let nb = self
                     .bundle
                     .gen_biome_to_net
-                    .get(bsec[i].0 as usize)
+                    .get(raw_b)
                     .copied()
                     .unwrap_or(0);
                 net_bios[i] = nb;
@@ -1237,7 +1234,7 @@ impl WasmSeedState {
                 }
                 if !fixed_longs {
                     let vpl = 64 / bits;
-                    let num_longs = (4096 + vpl - 1) / vpl;
+                    let num_longs = 4096_usize.div_ceil(vpl);
                     write_varint(sec_buf, num_longs as u32);
                 }
                 wire::pack_u16_indices_be(sec_buf, &bidx_4096, bits);
@@ -1251,7 +1248,7 @@ impl WasmSeedState {
                 }
                 if !fixed_longs {
                     let vpl = 64 / bits;
-                    let num_longs = (64 + vpl - 1) / vpl;
+                    let num_longs = 64_usize.div_ceil(vpl);
                     write_varint(sec_buf, num_longs as u32);
                 }
                 wire::pack_u16_indices_be(sec_buf, &bidx, bits);
@@ -1260,7 +1257,7 @@ impl WasmSeedState {
                 sec_buf.push(bits as u8);
                 if !fixed_longs {
                     let vpl = 64 / bits;
-                    let num_longs = (64 + vpl - 1) / vpl;
+                    let num_longs = 64_usize.div_ceil(vpl);
                     write_varint(sec_buf, num_longs as u32);
                 }
                 wire::pack_u16_indices_be(sec_buf, &net_bios, bits);
@@ -1301,8 +1298,9 @@ impl WasmSeedState {
                 2 => self.end_worker.as_mut().unwrap(),
                 _ => &mut self.worker,
             };
+            let light_scratch = self.light_scratch.get_or_insert_with(LightScratch::new);
             light::compute_and_encode_chunk_light(
-                &mut self.light_scratch,
+                light_scratch,
                 &self.bundle.light_table,
                 &self.bundle.delta_priority,
                 worker,
@@ -1317,10 +1315,10 @@ impl WasmSeedState {
                 dim == 0,
                 self.bundle.protocol_version as i32,
             );
-            if !self.light_scratch.wire.is_empty() {
+            if !light_scratch.wire.is_empty() {
                 out.extend_from_slice(b"MCPL");
-                out.extend_from_slice(&(self.light_scratch.wire.len() as u32).to_be_bytes());
-                out.extend_from_slice(&self.light_scratch.wire);
+                out.extend_from_slice(&(light_scratch.wire.len() as u32).to_be_bytes());
+                out.extend_from_slice(&light_scratch.wire);
             }
             if !proto.entities.is_empty() || !proto.block_entities.is_empty() {
                 let named_root = (self.bundle.wire_flags & WIRE_FLAG_NBT_NAMED_ROOT) != 0;
@@ -1442,12 +1440,6 @@ impl WasmSeedState {
         if save_decorated_for_light {
             self.access_clock += 1;
             self.decorated_caches[dim_idx].insert((cx, cz), (proto, self.access_clock));
-        } else {
-            // Keep recently generated undecorated chunk in map cache so surface/Y-slice map tiles reuse it at zero cost
-            if self.map_proto_caches[dim_idx].len() < 128 {
-                self.access_clock += 1;
-                self.map_proto_caches[dim_idx].insert((cx, cz), (proto, self.access_clock));
-            }
         }
         fnv
     }
@@ -1542,7 +1534,10 @@ impl WasmSeedState {
         mcpz_out.extend_from_slice(&mcp2_buf[8..264]);
         mcpz_out.extend_from_slice(&(uncomp_len as u32).to_be_bytes());
 
-        compress_zlib_fast_into(&mut self.zlib_fast, raw_pkt_buf, mcpz_out);
+        if compress_zlib_fast_into(&mut self.zlib_fast, raw_pkt_buf, mcpz_out).is_err() {
+            mcpz_out.clear();
+            return 0;
+        }
         fnv
     }
 
@@ -1675,7 +1670,7 @@ impl WasmSeedState {
                             .terrain
                             .section(sec)
                             .and_then(|s| s.get((ly << 8) | col_idx).ok())
-                            .map_or(true, |st| block_states.get(st).is_air());
+                            .is_none_or(|st| block_states.get(st).is_air());
                         if !seen_air {
                             if is_air {
                                 seen_air = true;
@@ -1769,7 +1764,7 @@ impl WasmSeedState {
 
         let cache = self
             .bedrock_block_cache
-            .get_or_insert_with(bedrock_blocks::BedrockBlockCache::new);
+            .get_or_insert_with(bedrock::blocks::BedrockBlockCache::new);
         let b_scratch = self
             .bedrock_scratch
             .get_or_insert_with(bedrock::BedrockEncodeScratch::new);
@@ -1784,8 +1779,16 @@ impl WasmSeedState {
             cz,
             decorated_in_wasm,
             self.level_type == LEVEL_TYPE_FLAT,
-            if have_world_tops { Some(&world_tops) } else { None },
-            if have_world_tops { Some(&sec_has_non_air) } else { None },
+            if have_world_tops {
+                Some(&world_tops)
+            } else {
+                None
+            },
+            if have_world_tops {
+                Some(&sec_has_non_air)
+            } else {
+                None
+            },
             fnv,
             &all_starts,
             mcpb_out,
@@ -1796,9 +1799,6 @@ impl WasmSeedState {
         if save_decorated {
             self.access_clock += 1;
             self.decorated_caches[dim_idx].insert((cx, cz), (proto, self.access_clock));
-        } else if self.map_proto_caches[dim_idx].len() < 128 {
-            self.access_clock += 1;
-            self.map_proto_caches[dim_idx].insert((cx, cz), (proto, self.access_clock));
         }
         fnv
     }
@@ -1861,7 +1861,10 @@ impl WasmSeedState {
         frame_out.extend_from_slice(&surface_heights);
         frame_out.extend_from_slice(&(uncomp_len as u32).to_be_bytes());
 
-        compress_zlib_fast_into(&mut self.zlib_fast, raw_mcpb_buf, frame_out);
+        if compress_zlib_fast_into(&mut self.zlib_fast, raw_mcpb_buf, frame_out).is_err() {
+            frame_out.clear();
+            return 0;
+        }
         fnv
     }
 }
@@ -1903,16 +1906,41 @@ static mut MAP_TILE_V2_BUF: [u8; 2048] = [0u8; 2048];
 #[cfg(target_arch = "wasm32")]
 static mut LAST_MAP_TILE_FLAGS: u32 = 0;
 #[cfg(target_arch = "wasm32")]
+static mut LAST_ERROR_LEN: usize = 0;
+#[cfg(target_arch = "wasm32")]
 static mut TARGET_LEVEL_TYPE: u32 = LEVEL_TYPE_NORMAL;
 #[cfg(target_arch = "wasm32")]
 static mut TARGET_GEN_STRUCTURES: bool = true;
 
 #[cfg(target_arch = "wasm32")]
-fn ensure_wasm_seed_state_with_spawn(
+const MAX_WASM_BUNDLE_BYTES: usize = 256 * 1024 * 1024;
+#[cfg(target_arch = "wasm32")]
+const MAX_WASM_QUERY_BYTES: usize = 4 * 1024 * 1024;
+#[cfg(target_arch = "wasm32")]
+const MAX_WASM_CHUNK_COORD: i32 = 2_000_000;
+
+#[cfg(target_arch = "wasm32")]
+fn record_wasm_error(msg: &str) {
+    unsafe {
+        QUERY_OUT_BUF.clear();
+        QUERY_OUT_BUF.extend_from_slice(msg.as_bytes());
+        LAST_ERROR_LEN = QUERY_OUT_BUF.len();
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn clear_wasm_error() {
+    unsafe {
+        LAST_ERROR_LEN = 0;
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn try_ensure_wasm_seed_state_with_spawn(
     seed_lo: u32,
     seed_hi: u32,
     known_spawn: Option<[i32; 2]>,
-) -> &'static mut WasmSeedState {
+) -> Result<&'static mut WasmSeedState, String> {
     let seed = ((u64::from(seed_hi) << 32) | u64::from(seed_lo)) as i64;
     unsafe {
         let lt = TARGET_LEVEL_TYPE;
@@ -1923,15 +1951,28 @@ fn ensure_wasm_seed_state_with_spawn(
         if !matches {
             let bundle = CACHED_BUNDLE
                 .as_ref()
-                .expect("wasm_init_worldgen_bundle must be called before seed initialization")
+                .ok_or_else(|| {
+                    "wasm_init_worldgen_bundle must be called before seed initialization".to_owned()
+                })?
                 .clone();
-            CACHED_SEED_STATE = Some(
-                WasmSeedState::new_with_world_settings(bundle, seed, lt, gen_struct, known_spawn)
-                    .expect("failed to build OverworldGenerator in WASM"),
-            );
+            let st =
+                WasmSeedState::new_with_world_settings(bundle, seed, lt, gen_struct, known_spawn)?;
+            CACHED_SEED_STATE = Some(st);
         }
-        CACHED_SEED_STATE.as_mut().unwrap()
+        CACHED_SEED_STATE
+            .as_mut()
+            .ok_or_else(|| "seed state unavailable".to_owned())
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn ensure_wasm_seed_state_with_spawn(
+    seed_lo: u32,
+    seed_hi: u32,
+    known_spawn: Option<[i32; 2]>,
+) -> &'static mut WasmSeedState {
+    try_ensure_wasm_seed_state_with_spawn(seed_lo, seed_hi, known_spawn)
+        .expect("failed to initialize WASM seed state")
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -1942,6 +1983,11 @@ fn ensure_wasm_seed_state(seed_lo: u32, seed_hi: u32) -> &'static mut WasmSeedSt
 #[cfg(target_arch = "wasm32")]
 #[unsafe(no_mangle)]
 pub extern "C" fn wasm_alloc_bundle(len: usize) -> *mut u8 {
+    clear_wasm_error();
+    if len == 0 || len > MAX_WASM_BUNDLE_BYTES {
+        record_wasm_error("bundle allocation size out of bounds");
+        return std::ptr::null_mut();
+    }
     unsafe {
         BUNDLE_UPLOAD_BUF = vec![0u8; len];
         BUNDLE_UPLOAD_BUF.as_mut_ptr()
@@ -1951,6 +1997,7 @@ pub extern "C" fn wasm_alloc_bundle(len: usize) -> *mut u8 {
 #[cfg(target_arch = "wasm32")]
 #[unsafe(no_mangle)]
 pub extern "C" fn wasm_init_worldgen_bundle(len: usize) -> u32 {
+    clear_wasm_error();
     unsafe {
         let slice = &BUNDLE_UPLOAD_BUF[..len.min(BUNDLE_UPLOAD_BUF.len())];
         let parsed = WasmWorldgenBundle::from_bundle_bytes(slice);
@@ -1960,13 +2007,13 @@ pub extern "C" fn wasm_init_worldgen_bundle(len: usize) -> u32 {
                 CACHED_BUNDLE = Some(bundle);
                 CACHED_SEED_STATE = None;
                 QUERY_OUT_BUF.clear();
+                LAST_ERROR_LEN = 0;
                 1
             }
             Err(err) => {
                 CACHED_BUNDLE = None;
                 CACHED_SEED_STATE = None;
-                QUERY_OUT_BUF.clear();
-                QUERY_OUT_BUF.extend_from_slice(err.as_bytes());
+                record_wasm_error(&err);
                 0
             }
         }
@@ -1976,7 +2023,7 @@ pub extern "C" fn wasm_init_worldgen_bundle(len: usize) -> u32 {
 #[cfg(target_arch = "wasm32")]
 #[unsafe(no_mangle)]
 pub extern "C" fn wasm_last_error_len() -> usize {
-    unsafe { QUERY_OUT_BUF.len() }
+    unsafe { LAST_ERROR_LEN }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2060,6 +2107,11 @@ pub extern "C" fn wasm_find_spawn_z() -> i32 {
 #[cfg(target_arch = "wasm32")]
 #[unsafe(no_mangle)]
 pub extern "C" fn wasm_alloc_query(len: usize) -> *mut u8 {
+    clear_wasm_error();
+    if len > MAX_WASM_QUERY_BYTES {
+        record_wasm_error("query allocation size out of bounds");
+        return std::ptr::null_mut();
+    }
     unsafe {
         QUERY_IN_BUF.resize(len, 0);
         QUERY_IN_BUF.as_mut_ptr()
@@ -2078,7 +2130,17 @@ pub extern "C" fn wasm_locate_structure(
     oz: i32,
     radius_chunks: i32,
 ) -> usize {
-    wasm_locate_structure_ex(seed_lo, seed_hi, dim, query_len, ox, oy, oz, radius_chunks, 0)
+    wasm_locate_structure_ex(
+        seed_lo,
+        seed_hi,
+        dim,
+        query_len,
+        ox,
+        oy,
+        oz,
+        radius_chunks,
+        0,
+    )
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2174,12 +2236,7 @@ pub extern "C" fn wasm_sample_minimap_tile(
 
 #[cfg(target_arch = "wasm32")]
 #[unsafe(no_mangle)]
-pub extern "C" fn wasm_generate_chunk(
-    seed_lo: u32,
-    seed_hi: u32,
-    cx: i32,
-    cz: i32,
-) -> *const u8 {
+pub extern "C" fn wasm_generate_chunk(seed_lo: u32, seed_hi: u32, cx: i32, cz: i32) -> *const u8 {
     let state = ensure_wasm_seed_state(seed_lo, seed_hi);
     unsafe {
         let fnv = state.generate_packed_chunk(
@@ -2217,17 +2274,35 @@ pub extern "C" fn wasm_generate_mcpz_chunk_dim(
     include_preview: u32,
     dim: u32,
 ) -> *const u8 {
-    if dim > 2 {
+    clear_wasm_error();
+    if dim > 2
+        || !(-MAX_WASM_CHUNK_COORD..=MAX_WASM_CHUNK_COORD).contains(&cx)
+        || !(-MAX_WASM_CHUNK_COORD..=MAX_WASM_CHUNK_COORD).contains(&cz)
+    {
         unsafe {
             MCPZ_BUF.clear();
             LAST_LEN = 0;
             LAST_HASH = 0;
-            QUERY_OUT_BUF.clear();
-            QUERY_OUT_BUF.extend_from_slice(b"unsupported dimension index (expected 0..=2)");
         }
+        record_wasm_error(if dim > 2 {
+            "unsupported dimension index (expected 0..=2)"
+        } else {
+            "chunk coordinate out of supported bounds"
+        });
         return std::ptr::null();
     }
-    let state = ensure_wasm_seed_state(seed_lo, seed_hi);
+    let state = match try_ensure_wasm_seed_state_with_spawn(seed_lo, seed_hi, None) {
+        Ok(s) => s,
+        Err(err) => {
+            unsafe {
+                MCPZ_BUF.clear();
+                LAST_LEN = 0;
+                LAST_HASH = 0;
+            }
+            record_wasm_error(&err);
+            return std::ptr::null();
+        }
+    };
     unsafe {
         let fnv = state.generate_mcpz_upload_frame_dim(
             cx,
@@ -2242,9 +2317,17 @@ pub extern "C" fn wasm_generate_mcpz_chunk_dim(
         );
         LAST_LEN = MCPZ_BUF.len();
         LAST_HASH = fnv;
-        // Also populate the 2048-byte true-color MAP_TILE_V2 directly from the cached chunk (O(1) hit!)
-        LAST_MAP_TILE_FLAGS =
-            state.render_map_tile_v2(dim as u8, cx, cz, i32::MIN, &mut MAP_TILE_V2_BUF);
+        if include_preview != 0 {
+            // Also populate the 2048-byte true-color MAP_TILE_V2 directly from the cached chunk (O(1) hit!)
+            LAST_MAP_TILE_FLAGS =
+                state.render_map_tile_v2(dim as u8, cx, cz, i32::MIN, &mut MAP_TILE_V2_BUF);
+        } else {
+            LAST_MAP_TILE_FLAGS = 0;
+        }
+        if MCPZ_BUF.is_empty() {
+            record_wasm_error("failed to generate or compress MCPZ chunk");
+            return std::ptr::null();
+        }
         MCPZ_BUF.as_ptr()
     }
 }
@@ -2261,17 +2344,35 @@ pub extern "C" fn wasm_gen_chunk_bedrock(
     include_preview: u32,
     dim: u32,
 ) -> *const u8 {
-    if dim > 2 {
+    clear_wasm_error();
+    if dim > 2
+        || !(-MAX_WASM_CHUNK_COORD..=MAX_WASM_CHUNK_COORD).contains(&cx)
+        || !(-MAX_WASM_CHUNK_COORD..=MAX_WASM_CHUNK_COORD).contains(&cz)
+    {
         unsafe {
             MCPZ_BUF.clear();
             LAST_LEN = 0;
             LAST_HASH = 0;
-            QUERY_OUT_BUF.clear();
-            QUERY_OUT_BUF.extend_from_slice(b"unsupported dimension index (expected 0..=2)");
         }
+        record_wasm_error(if dim > 2 {
+            "unsupported dimension index (expected 0..=2)"
+        } else {
+            "chunk coordinate out of supported bounds"
+        });
         return std::ptr::null();
     }
-    let state = ensure_wasm_seed_state(seed_lo, seed_hi);
+    let state = match try_ensure_wasm_seed_state_with_spawn(seed_lo, seed_hi, None) {
+        Ok(s) => s,
+        Err(err) => {
+            unsafe {
+                MCPZ_BUF.clear();
+                LAST_LEN = 0;
+                LAST_HASH = 0;
+            }
+            record_wasm_error(&err);
+            return std::ptr::null();
+        }
+    };
     unsafe {
         let fnv = state.generate_bedrock_upload_frame_dim(
             cx,
@@ -2284,9 +2385,17 @@ pub extern "C" fn wasm_gen_chunk_bedrock(
         );
         LAST_LEN = MCPZ_BUF.len();
         LAST_HASH = fnv;
-        // Populate the 2048-byte true-color MAP_TILE_V2 directly from the cached chunk (O(1) hit!)
-        LAST_MAP_TILE_FLAGS =
-            state.render_map_tile_v2(dim as u8, cx, cz, i32::MIN, &mut MAP_TILE_V2_BUF);
+        if include_preview != 0 {
+            // Populate the 2048-byte true-color MAP_TILE_V2 directly from the cached chunk (O(1) hit!)
+            LAST_MAP_TILE_FLAGS =
+                state.render_map_tile_v2(dim as u8, cx, cz, i32::MIN, &mut MAP_TILE_V2_BUF);
+        } else {
+            LAST_MAP_TILE_FLAGS = 0;
+        }
+        if MCPZ_BUF.is_empty() {
+            record_wasm_error("failed to generate or compress MCPB chunk");
+            return std::ptr::null();
+        }
         MCPZ_BUF.as_ptr()
     }
 }
@@ -2400,7 +2509,9 @@ mod tests {
         assert!(mobs_263.finalize(&mut vind, "minecraft:dark_forest", &[], &mut rng));
         let eq = vind.get(&JavaString::from("equipment")).unwrap();
         let mh = eq.get("mainhand").unwrap();
-        assert!(matches!(mh.get("id"), Some(NbtTag::String(s)) if s.to_string_lossy() == "minecraft:iron_axe"));
+        assert!(
+            matches!(mh.get("id"), Some(NbtTag::String(s)) if s.to_string_lossy() == "minecraft:iron_axe")
+        );
 
         // Swamp Hut Cat becomes `minecraft:all_black`
         let mut cat = NbtCompound::new();
@@ -2423,7 +2534,9 @@ mod tests {
         vil.insert("id".into(), NbtTag::String("minecraft:villager".into()));
         assert!(mobs_263.finalize(&mut vil, "minecraft:desert", &[], &mut rng));
         let vd = vil.get(&JavaString::from("VillagerData")).unwrap();
-        assert!(matches!(vd.get("type"), Some(NbtTag::String(s)) if s.to_string_lossy() == "minecraft:desert"));
+        assert!(
+            matches!(vd.get("type"), Some(NbtTag::String(s)) if s.to_string_lossy() == "minecraft:desert")
+        );
 
         // Legacy protocol (< 770) uses `HandItems` instead of `equipment`
         let mobs_121 = WasmStructureMobs::new(767);
@@ -2465,7 +2578,10 @@ mod tests {
         }
 
         // 1. Test MC 26.3 bundle (protocol 777) + registry leak dedup + multi-dim + locate skip
-        let p263 = concat!(env!("CARGO_MANIFEST_DIR"), "/../cache/mauve-worldgen.bin.gz");
+        let p263 = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../cache/mauve-worldgen.bin.gz"
+        );
         if let Some(b1) = load_gz(p263) {
             assert_eq!(b1.protocol_version, 777);
             let b2 = load_gz(p263).unwrap();
@@ -2480,53 +2596,116 @@ mod tests {
 
             // Invalid dim=3 rejected cleanly
             assert_eq!(
-                state.generate_packed_chunk_with_mode_dim(0, 0, true, 3, &mut sec_buf, &mut out, None),
+                state.generate_packed_chunk_with_mode_dim(
+                    0,
+                    0,
+                    true,
+                    3,
+                    &mut sec_buf,
+                    &mut out,
+                    None
+                ),
                 0
             );
             assert!(out.is_empty());
 
             // Overworld chunk produces MCPL with ByteBufCodecs.BIT_SET (byte_len <= 4 LE bytes)
-            let fnv0 = state.generate_packed_chunk_with_mode_dim(0, 0, true, 0, &mut sec_buf, &mut out, None);
+            let fnv0 = state.generate_packed_chunk_with_mode_dim(
+                0,
+                0,
+                true,
+                0,
+                &mut sec_buf,
+                &mut out,
+                None,
+            );
             assert_ne!(fnv0, 0);
             let mcpl = find_mcpl(&out).expect("missing MCPL in 26.3 chunk");
             let mut cur = mcpl;
             let sky_byte_len = read_varint(&mut cur).unwrap() as usize;
-            assert!((1..=4).contains(&sky_byte_len), "26.3 sky_mask should be 1..=4 LE bytes, got {sky_byte_len}");
+            assert!(
+                (1..=4).contains(&sky_byte_len),
+                "26.3 sky_mask should be 1..=4 LE bytes, got {sky_byte_len}"
+            );
 
             // Nether & End chunks succeed cleanly
-            let fnv1 = state.generate_packed_chunk_with_mode_dim(0, 0, true, 1, &mut sec_buf, &mut out, None);
+            let fnv1 = state.generate_packed_chunk_with_mode_dim(
+                0,
+                0,
+                true,
+                1,
+                &mut sec_buf,
+                &mut out,
+                None,
+            );
             assert_ne!(fnv1, 0);
             assert!(find_mcpl(&out).is_some());
-            let fnv2 = state.generate_packed_chunk_with_mode_dim(0, 0, true, 2, &mut sec_buf, &mut out, None);
+            let fnv2 = state.generate_packed_chunk_with_mode_dim(
+                0,
+                0,
+                true,
+                2,
+                &mut sec_buf,
+                &mut out,
+                None,
+            );
             assert_ne!(fnv2, 0);
             assert!(find_mcpl(&out).is_some());
 
             // Locate structure with skip_known skips an explicitly listed chunk
-            let first = state.locate_structure_json_ex(0, "minecraft:ruined_portal", [0, 64, 0], 100, false);
-            assert!(first.contains("\"found\":true"), "expected ruined_portal near origin: {first}");
+            let first = state.locate_structure_json_ex(
+                0,
+                "minecraft:ruined_portal",
+                [0, 64, 0],
+                100,
+                false,
+            );
+            assert!(
+                first.contains("\"found\":true"),
+                "expected ruined_portal near origin: {first}"
+            );
             // Extract x and z to skip that exact chunk
             let extract_i32 = |s: &str, key: &str| -> i32 {
                 let idx = s.find(key).unwrap() + key.len();
                 let rest = &s[idx..];
-                let end = rest.find(|c: char| !c.is_ascii_digit() && c != '-').unwrap_or(rest.len());
+                let end = rest
+                    .find(|c: char| !c.is_ascii_digit() && c != '-')
+                    .unwrap_or(rest.len());
                 rest[..end].parse::<i32>().unwrap()
             };
             let fx = extract_i32(&first, "\"x\":");
             let fz = extract_i32(&first, "\"z\":");
             let query_skip = format!("minecraft:ruined_portal|{}:{}", fx >> 4, fz >> 4);
             let second = state.locate_structure_json_ex(0, &query_skip, [0, 64, 0], 100, true);
-            assert!(second.contains("\"found\":true"), "expected second ruined_portal: {second}");
-            assert_ne!(first, second, "skip_known must skip the first ruined_portal!");
+            assert!(
+                second.contains("\"found\":true"),
+                "expected second ruined_portal: {second}"
+            );
+            assert_ne!(
+                first, second,
+                "skip_known must skip the first ruined_portal!"
+            );
         }
 
         // 2. Test MC 1.21.1 legacy bundle (protocol 767 < 777) BitSet encoding (FriendlyByteBuf.writeBitSet)
-        let p121 = concat!(env!("CARGO_MANIFEST_DIR"), "/../cache/mauve-worldgen-1.21.1.bin.gz");
+        let p121 = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../cache/mauve-worldgen-1.21.1.bin.gz"
+        );
         if let Some(b121) = load_gz(p121) {
             assert!(b121.protocol_version < 777);
             let mut state = WasmSeedState::new_with_spawn(b121, 12345, Some([0, 0])).unwrap();
             let mut sec_buf = Vec::new();
             let mut out = Vec::new();
-            let fnv = state.generate_packed_chunk_with_mode_dim(0, 0, true, 0, &mut sec_buf, &mut out, None);
+            let fnv = state.generate_packed_chunk_with_mode_dim(
+                0,
+                0,
+                true,
+                0,
+                &mut sec_buf,
+                &mut out,
+                None,
+            );
             assert_ne!(fnv, 0);
             let mcpl = find_mcpl(&out).expect("missing MCPL in 1.21.1 chunk");
             let mut cur = mcpl;
@@ -2551,8 +2730,14 @@ mod tests {
         use std::io::Read;
 
         let candidates = [
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../cache/mauve-worldgen.bin.gz"),
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../mauve/cache/mauve-worldgen.bin.gz"),
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../cache/mauve-worldgen.bin.gz"
+            ),
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../mauve/cache/mauve-worldgen.bin.gz"
+            ),
         ];
         let Some(gz_path) = candidates.iter().find(|p| std::path::Path::new(p).exists()) else {
             return;
@@ -2565,8 +2750,14 @@ mod tests {
 
         // 1. Exact biome names JSON contains expected vanilla biomes
         let bio_json = map::build_biome_names_json(&bundle);
-        assert!(bio_json.contains("\"Plains\""), "expected Plains in biome JSON");
-        assert!(bio_json.contains("\"Cherry Grove\""), "expected Cherry Grove in biome JSON");
+        assert!(
+            bio_json.contains("\"Plains\""),
+            "expected Plains in biome JSON"
+        );
+        assert!(
+            bio_json.contains("\"Cherry Grove\""),
+            "expected Cherry Grove in biome JSON"
+        );
 
         let mut state = WasmSeedState::new_with_spawn(bundle, 424242, Some([0, 0])).unwrap();
         let mut tile = [0u8; 2048];
@@ -2585,14 +2776,21 @@ mod tests {
                     saw_water = true;
                     // Water depth meta must be 1..=63
                     let depth = tile[1792 + i];
-                    assert!((1..=63).contains(&depth), "expected valid water depth, got {depth}");
+                    assert!(
+                        (1..=63).contains(&depth),
+                        "expected valid water depth, got {depth}"
+                    );
                 } else if kind == map::MAP_KIND_SOLID {
                     saw_solid = true;
                 }
             }
         }
         assert!(saw_solid, "expected solid surface pixels in Overworld");
-        assert!(distinct_colors.len() >= 4, "expected rich varied block colors, got {}", distinct_colors.len());
+        assert!(
+            distinct_colors.len() >= 4,
+            "expected rich varied block colors, got {}",
+            distinct_colors.len()
+        );
         let _ = saw_water; // seed-dependent within 5 chunks; bathymetry itself is also unit-tested in map.rs
 
         // 3. Y-Slice Cave Explorer mode at Y=16 produces cut solid walls (253) AND open cave/ore/fluid variety
@@ -2604,19 +2802,33 @@ mod tests {
                 let kind = tile[i * 4 + 3];
                 if kind == map::MAP_KIND_CUT_WALL {
                     saw_cut_wall = true;
-                } else if kind == map::MAP_KIND_SOLID || kind == map::MAP_KIND_WATER || kind == map::MAP_KIND_EMISSIVE {
+                } else if kind == map::MAP_KIND_SOLID
+                    || kind == map::MAP_KIND_WATER
+                    || kind == map::MAP_KIND_EMISSIVE
+                {
                     saw_open_cave = true;
                 }
             }
         }
-        assert!(saw_cut_wall, "Y=16 slice must show solid rock cross-section walls");
-        assert!(saw_open_cave, "Y=16 slice across 5 chunks must expose underground caves/aquifers");
+        assert!(
+            saw_cut_wall,
+            "Y=16 slice must show solid rock cross-section walls"
+        );
+        assert!(
+            saw_open_cave,
+            "Y=16 slice across 5 chunks must expose underground caves/aquifers"
+        );
 
         // 4. Nether & End surface modes succeed without panicking
         state.render_map_tile_v2(1, 0, 0, i32::MIN, &mut tile);
-        assert!(tile[..1024].iter().any(|&b| b != 0), "Nether tile must render non-empty pixels");
+        assert!(
+            tile[..1024].iter().any(|&b| b != 0),
+            "Nether tile must render non-empty pixels"
+        );
         state.render_map_tile_v2(2, 0, 0, i32::MIN, &mut tile);
-        let has_end_pixels = (0..256).any(|i| tile[i * 4 + 3] == map::MAP_KIND_SOLID || tile[i * 4 + 3] == map::MAP_KIND_VOID);
+        let has_end_pixels = (0..256).any(|i| {
+            tile[i * 4 + 3] == map::MAP_KIND_SOLID || tile[i * 4 + 3] == map::MAP_KIND_VOID
+        });
         assert!(has_end_pixels, "End tile must render island/void pixels");
     }
 
@@ -2646,12 +2858,11 @@ mod tests {
         assert_eq!(empty_named, vec![0x0A, 0x00, 0x00, 0x00]);
     }
 
+    type TestBlockEntry<'a> = (&'a str, &'a [(&'a str, &'a str)], u8, u8, u8);
+
     fn build_test_registry_and_props(
-        entries: &[(&str, &[(&str, &str)], u8, u8, u8)],
-    ) -> (
-        horizon_world::registry::BlockRegistry,
-        Vec<u8>,
-    ) {
+        entries: &[TestBlockEntry<'_>],
+    ) -> (horizon_world::registry::BlockRegistry, Vec<u8>) {
         use horizon_world::{DATA_VERSION, nbt::Tag, registry::BlockRegistry};
         let mut states = Vec::with_capacity(entries.len());
         let mut defaults = NbtCompound::new();
@@ -2698,8 +2909,7 @@ mod tests {
     #[test]
     fn block_placement_succeeds_without_pale_moss_carpet() {
         use horizon_world::{
-            block_placement::BlockPlacementBindings,
-            block_properties::BlockPropertiesRegistry,
+            block_placement::BlockPlacementBindings, block_properties::BlockPropertiesRegistry,
         };
         use std::collections::BTreeSet;
 
@@ -2715,8 +2925,9 @@ mod tests {
         assert!(reg.default_state("minecraft:pale_moss_carpet").is_none());
         let mut cur = props_bin.as_slice();
         let props = BlockPropertiesRegistry::decode_binary(&reg, &mut cur).expect("props");
-        let bindings = BlockPlacementBindings::new(&reg, &props, &BTreeSet::new(), &BTreeSet::new())
-            .expect("BlockPlacementBindings must succeed without pale_moss_carpet");
+        let bindings =
+            BlockPlacementBindings::new(&reg, &props, &BTreeSet::new(), &BTreeSet::new())
+                .expect("BlockPlacementBindings must succeed without pale_moss_carpet");
         assert_eq!(bindings.registry().len(), 6);
     }
 
@@ -2754,10 +2965,26 @@ mod tests {
         let mut cur = props_bin.as_slice();
         let props = BlockPropertiesRegistry::decode_binary(&reg, &mut cur).expect("props");
         let tags = BTreeMap::from([
-            ("minecraft:base_stone_overworld".into(), vec!["minecraft:stone".into()]),
-            ("minecraft:large_icicle_replaceable".into(), vec!["minecraft:stone".into(), "minecraft:packed_ice".into()]),
-            ("minecraft:ice_crevasse_replaceables".into(), vec!["minecraft:packed_ice".into(), "minecraft:ice".into()]),
-            ("minecraft:blocks_fluid_flow".into(), vec!["minecraft:stone".into(), "minecraft:packed_ice".into(), "minecraft:ice".into()]),
+            (
+                "minecraft:base_stone_overworld".into(),
+                vec!["minecraft:stone".into()],
+            ),
+            (
+                "minecraft:large_icicle_replaceable".into(),
+                vec!["minecraft:stone".into(), "minecraft:packed_ice".into()],
+            ),
+            (
+                "minecraft:ice_crevasse_replaceables".into(),
+                vec!["minecraft:packed_ice".into(), "minecraft:ice".into()],
+            ),
+            (
+                "minecraft:blocks_fluid_flow".into(),
+                vec![
+                    "minecraft:stone".into(),
+                    "minecraft:packed_ice".into(),
+                    "minecraft:ice".into(),
+                ],
+            ),
         ]);
         let integers = BTreeSet::from([
             ("minecraft:brittle_ice".into(), "age".into()),
@@ -2768,8 +2995,9 @@ mod tests {
             .expect("sp")
             .with_block_properties(&props)
             .expect("sp props");
-        let placement = BlockPlacementBindings::new(&reg, &props, &BTreeSet::new(), &BTreeSet::new())
-            .expect("placement");
+        let placement =
+            BlockPlacementBindings::new(&reg, &props, &BTreeSet::new(), &BTreeSet::new())
+                .expect("placement");
         let catalog = StateProviderCatalog::from_resources(&BTreeMap::new()).expect("catalog");
         let f_bindings = FeatureBlockBindings::with_tags(&reg, integers, &tags)
             .expect("fb")
@@ -2824,7 +3052,11 @@ mod tests {
         }
         impl MiniWorld {
             fn get(&self, p: [i32; 3]) -> BlockStateId {
-                *self.blocks.get(&p).unwrap_or(if p[1] <= 0 { &self.default_stone } else { &self.default_air })
+                *self.blocks.get(&p).unwrap_or(if p[1] <= 0 {
+                    &self.default_stone
+                } else {
+                    &self.default_air
+                })
             }
         }
         impl FeatureWorld for MiniWorld {
@@ -2832,7 +3064,12 @@ mod tests {
             fn block(&mut self, pos: [i32; 3]) -> Result<BlockStateId, Self::Error> {
                 Ok(self.get(pos))
             }
-            fn set_block(&mut self, pos: [i32; 3], state: BlockStateId, _flags: i32) -> Result<bool, Self::Error> {
+            fn set_block(
+                &mut self,
+                pos: [i32; 3],
+                state: BlockStateId,
+                _flags: i32,
+            ) -> Result<bool, Self::Error> {
                 self.blocks.insert(pos, state);
                 Ok(true)
             }
@@ -2841,12 +3078,20 @@ mod tests {
             fn block_state(&mut self, pos: [i32; 3]) -> Result<BlockStateId, PlacementQueryError> {
                 Ok(self.get(pos))
             }
-            fn block_matches_tag(&mut self, pos: [i32; 3], tag: &str) -> Result<bool, PlacementQueryError> {
+            fn block_matches_tag(
+                &mut self,
+                pos: [i32; 3],
+                tag: &str,
+            ) -> Result<bool, PlacementQueryError> {
                 let st = self.get(pos);
                 Ok(self.tag_sets.get(tag).is_some_and(|s| s.contains(&st)))
             }
             fn generation(&self) -> WorldGenerationContext {
-                WorldGenerationContext { min_y: -64, height: 384, sea_level: 63 }
+                WorldGenerationContext {
+                    min_y: -64,
+                    height: 384,
+                    sea_level: 63,
+                }
             }
             fn min_y(&mut self) -> Result<i32, PlacementQueryError> {
                 Ok(-64)
@@ -2854,14 +3099,25 @@ mod tests {
             fn max_y(&mut self) -> Result<i32, PlacementQueryError> {
                 Ok(319)
             }
-            fn height(&mut self, _kind: HeightmapType, _x: i32, _z: i32) -> Result<i32, PlacementQueryError> {
+            fn height(
+                &mut self,
+                _kind: HeightmapType,
+                _x: i32,
+                _z: i32,
+            ) -> Result<i32, PlacementQueryError> {
                 Ok(80)
             }
         }
 
         let tag_sets = BTreeMap::from([
-            ("minecraft:ice_crevasse_replaceables".into(), BTreeSet::from([BlockStateId(4), BlockStateId(5)])),
-            ("minecraft:blocks_fluid_flow".into(), BTreeSet::from([BlockStateId(3), BlockStateId(4), BlockStateId(5)])),
+            (
+                "minecraft:ice_crevasse_replaceables".into(),
+                BTreeSet::from([BlockStateId(4), BlockStateId(5)]),
+            ),
+            (
+                "minecraft:blocks_fluid_flow".into(),
+                BTreeSet::from([BlockStateId(3), BlockStateId(4), BlockStateId(5)]),
+            ),
         ]);
 
         // Place large_icicle in a stone cave (floor y=10, ceiling y=30) -> must place packed_ice (id 4)!
@@ -2874,7 +3130,11 @@ mod tests {
         for x in -12..=12 {
             for z in -12..=12 {
                 for y in 0..=40 {
-                    let st = if y <= 10 || y >= 30 { BlockStateId(3) } else { BlockStateId(0) };
+                    let st = if y <= 10 || y >= 30 {
+                        BlockStateId(3)
+                    } else {
+                        BlockStateId(0)
+                    };
                     cave.blocks.insert([x, y, z], st);
                 }
             }
@@ -2887,9 +3147,20 @@ mod tests {
             obsidian: BlockStateId(3),
         };
         let mut rng = XoroshiroRandom::new(12345);
-        assert!(large_icicle.place(&mut cave, &mut rng, [0, 20, 0], fblocks).unwrap());
-        let packed_ice_placed = cave.blocks.values().filter(|&&s| s == BlockStateId(4)).count();
-        assert!(packed_ice_placed > 10, "large_speleothem must place packed_ice base_block, placed {packed_ice_placed}");
+        assert!(
+            large_icicle
+                .place(&mut cave, &mut rng, [0, 20, 0], fblocks)
+                .unwrap()
+        );
+        let packed_ice_placed = cave
+            .blocks
+            .values()
+            .filter(|&&s| s == BlockStateId(4))
+            .count();
+        assert!(
+            packed_ice_placed > 10,
+            "large_speleothem must place packed_ice base_block, placed {packed_ice_placed}"
+        );
 
         // Place crevasse on a flat packed_ice slab (y=1..=20, air above y=20) -> must place brittle_ice + water + air!
         let mut glacier = MiniWorld {
@@ -2906,15 +3177,36 @@ mod tests {
             }
         }
         let mut rng2 = XoroshiroRandom::new(54321);
-        assert!(crevasse.place(&mut glacier, &mut rng2, [0, 20, 0], fblocks).unwrap());
-        let brittle_placed = glacier.blocks.values().filter(|&&s| s == BlockStateId(6)).count();
-        let water_placed = glacier.blocks.values().filter(|&&s| s == BlockStateId(7)).count();
+        assert!(
+            crevasse
+                .place(&mut glacier, &mut rng2, [0, 20, 0], fblocks)
+                .unwrap()
+        );
+        let brittle_placed = glacier
+            .blocks
+            .values()
+            .filter(|&&s| s == BlockStateId(6))
+            .count();
+        let water_placed = glacier
+            .blocks
+            .values()
+            .filter(|&&s| s == BlockStateId(7))
+            .count();
         let air_carved = (15..20)
             .flat_map(|y| (-16..=16).flat_map(move |x| (-16..=16).map(move |z| [x, y, z])))
             .filter(|p| glacier.get(*p) == BlockStateId(0))
             .count();
-        assert!(brittle_placed >= 4, "crevasse must cap surface with brittle_ice, got {brittle_placed}");
-        assert!(water_placed >= 4, "crevasse must fill bottom with water, got {water_placed}");
-        assert!(air_carved >= 4, "crevasse must carve air gap below brittle_ice, got {air_carved}");
+        assert!(
+            brittle_placed >= 4,
+            "crevasse must cap surface with brittle_ice, got {brittle_placed}"
+        );
+        assert!(
+            water_placed >= 4,
+            "crevasse must fill bottom with water, got {water_placed}"
+        );
+        assert!(
+            air_carved >= 4,
+            "crevasse must carve air gap below brittle_ice, got {air_carved}"
+        );
     }
 }

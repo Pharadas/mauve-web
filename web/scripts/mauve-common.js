@@ -1814,13 +1814,17 @@
         return;
       }
       thumbsEl.classList.remove("hidden");
-      thumbsEl.innerHTML = attachedImages.map((img, i) => `
+      thumbsEl.innerHTML = attachedImages.map((img, i) => {
+        const safeSrc = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(String(img.data_url || ""))
+          ? img.data_url : "";
+        return `
         <div class="fb-thumb">
-          <img src="${img.data_url}" alt="${escapeHtml(img.name)}" />
+          <img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(img.name)}" />
           <button type="button" class="fb-thumb-rm" data-idx="${i}" aria-label="Remove image">&times;</button>
           <div class="fb-thumb-meta">${escapeHtml(img.name)} (${Math.max(1, Math.round(img.size / 1024))} KB)</div>
         </div>
-      `).join("");
+      `;
+      }).join("");
       thumbsEl.querySelectorAll(".fb-thumb-rm").forEach((btn) => {
         btn.addEventListener("click", () => {
           const i = Number(btn.dataset.idx);
@@ -1984,7 +1988,7 @@
     renderQuotaAndState();
     fetch("/api/feedback/limits", { credentials: "same-origin" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((lim) => { if (lim && lim.ok) applyLimits(lim); })
+      .then((lim) => { if (feedbackModalEl === backdrop && lim && lim.ok) applyLimits(lim); })
       .catch(() => {});
 
     requestAnimationFrame(() => {

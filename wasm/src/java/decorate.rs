@@ -19,9 +19,11 @@ pub const PROTO_CACHE_CAP: usize = 576;
 pub const ORIGIN_DELTA_CAP: usize = 512;
 pub const DECORATED_CACHE_CAP: usize = 192;
 
+pub type UndecoratedSnap = ([u64; 37], [u64; 37], Vec<Vec<u16>>, u32);
+
 pub struct CachedProto {
     pub proto: ProtoChunk,
-    pub snap: ([u64; 37], [u64; 37], Vec<Vec<u16>>, u32),
+    pub snap: UndecoratedSnap,
     pub last_used: u64,
 }
 
@@ -53,6 +55,12 @@ pub struct DecorateScratch {
     leaf_buckets: [Vec<u32>; 7],
 }
 
+impl Default for DecorateScratch {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl DecorateScratch {
     pub fn new() -> Self {
         Self {
@@ -68,7 +76,7 @@ impl DecorateScratch {
     }
 }
 
-pub fn snapshot_undecorated(p: &ProtoChunk) -> ([u64; 37], [u64; 37], Vec<Vec<u16>>, u32) {
+pub fn snapshot_undecorated(p: &ProtoChunk) -> UndecoratedSnap {
     let mut ws = [0u64; 37];
     if let Some(map) = p.terrain.heightmap(HeightmapType::WorldSurfaceWg) {
         let words = map.raw_data();
@@ -118,7 +126,7 @@ pub fn evict_caches_if_needed(
     if origin_deltas.len() > ORIGIN_DELTA_CAP {
         let mut entries: Vec<((i32, i32), u64)> = origin_deltas
             .iter()
-            .filter(|&(&(ox, oz), _)| (ox - cx).abs() > 2 || (oz - cz).abs() > 2)
+            .filter(|&(&(ox, oz), _)| ox.abs_diff(cx) > 2 || oz.abs_diff(cz) > 2)
             .map(|(&k, v)| (k, v.last_used))
             .collect();
         entries.sort_unstable_by_key(|&(_, ts)| ts);
@@ -131,7 +139,7 @@ pub fn evict_caches_if_needed(
             // Also evict oldest half of decorated cache so light neighbor neighborhood matches cleanly.
             let mut dec_entries: Vec<((i32, i32), u64)> = decorated_cache
                 .iter()
-                .filter(|&(&(dx, dz), _)| (dx - cx).abs() > 2 || (dz - cz).abs() > 2)
+                .filter(|&(&(dx, dz), _)| dx.abs_diff(cx) > 2 || dz.abs_diff(cz) > 2)
                 .map(|(&k, &(_, ts))| (k, ts))
                 .collect();
             dec_entries.sort_unstable_by_key(|&(_, ts)| ts);
@@ -144,7 +152,7 @@ pub fn evict_caches_if_needed(
     if proto_cache.len() > PROTO_CACHE_CAP {
         let mut entries: Vec<((i32, i32), u64)> = proto_cache
             .iter()
-            .filter(|&(&(px, pz), _)| (px - cx).abs() > 2 || (pz - cz).abs() > 2)
+            .filter(|&(&(px, pz), _)| px.abs_diff(cx) > 2 || pz.abs_diff(cz) > 2)
             .map(|(&k, v)| (k, v.last_used))
             .collect();
         entries.sort_unstable_by_key(|&(_, ts)| ts);
@@ -157,7 +165,7 @@ pub fn evict_caches_if_needed(
     if decorated_cache.len() > DECORATED_CACHE_CAP {
         let mut entries: Vec<((i32, i32), u64)> = decorated_cache
             .iter()
-            .filter(|&(&(dx, dz), _)| (dx - cx).abs() > 2 || (dz - cz).abs() > 2)
+            .filter(|&(&(dx, dz), _)| dx.abs_diff(cx) > 2 || dz.abs_diff(cz) > 2)
             .map(|(&k, &(_, ts))| (k, ts))
             .collect();
         entries.sort_unstable_by_key(|&(_, ts)| ts);
@@ -184,7 +192,7 @@ pub fn assemble_decorated_chunk(
     clock: &mut u64,
     cx: i32,
     cz: i32,
-) -> (ProtoChunk, ([u64; 37], [u64; 37], Vec<Vec<u16>>, u32), bool) {
+) -> (ProtoChunk, UndecoratedSnap, bool) {
     *clock += 1;
     let now = *clock;
 
@@ -196,7 +204,14 @@ pub fn assemble_decorated_chunk(
             .generate_proto(ChunkPos::new(cx, cz))
             .expect("Generator::generate_proto failed");
         let snap = snapshot_undecorated(&p);
-        proto_cache.insert((cx, cz), CachedProto { proto: p, snap, last_used: now });
+        proto_cache.insert(
+            (cx, cz),
+            CachedProto {
+                proto: p,
+                snap,
+                last_used: now,
+            },
+        );
     }
 
     // 2. Ensure pure `OriginDelta` exists for each of the 9 feature origins around `(cx, cz)`.
@@ -225,7 +240,14 @@ pub fn assemble_decorated_chunk(
                             .generate_proto(ChunkPos::new(rk.0, rk.1))
                             .expect("Generator::generate_proto failed");
                         let snap = snapshot_undecorated(&p);
-                        proto_cache.insert(rk, CachedProto { proto: p, snap, last_used: now });
+                        proto_cache.insert(
+                            rk,
+                            CachedProto {
+                                proto: p,
+                                snap,
+                                last_used: now,
+                            },
+                        );
                     }
                     rkeys[ri] = rk;
                     region_vec.push(proto_cache[&rk].proto.clone());
@@ -245,7 +267,7 @@ pub fn assemble_decorated_chunk(
             let mut entities: [Vec<NbtCompound>; 9] = std::array::from_fn(|_| Vec::new());
             let mut block_entities: [Vec<([i32; 3], NbtCompound)>; 9] =
                 std::array::from_fn(|_| Vec::new());
-            let mut max_sec = [0u8; 9];
+            let mut max_sec = [u8::MAX; 9];
 
             if ok {
                 for idx_r in 0..9usize {
@@ -253,7 +275,7 @@ pub fn assemble_decorated_chunk(
                     let dec_p = &region[idx_r];
                     let n_sec = (dec_p.terrain.height() / 16).clamp(1, 24) as usize;
                     let diff_vec = &mut diffs[idx_r];
-                    let mut slot_max_sec = 0u8;
+                    let mut slot_max_sec = u8::MAX;
 
                     for sec in 0..n_sec {
                         let (Some(os), Some(ds)) =
@@ -273,7 +295,9 @@ pub fn assemble_decorated_chunk(
                                 diff_vec.push((sec_hi | (i as u32), scratch.dec_states[i]));
                             }
                         }
-                        if diff_vec.len() > before_len && (sec as u8) > slot_max_sec {
+                        if diff_vec.len() > before_len
+                            && (slot_max_sec == u8::MAX || (sec as u8) > slot_max_sec)
+                        {
                             slot_max_sec = sec as u8;
                         }
                     }
@@ -327,7 +351,14 @@ pub fn assemble_decorated_chunk(
                     .generate_proto(ChunkPos::new(nkey.0, nkey.1))
                     .expect("Generator::generate_proto failed");
                 let snap = snapshot_undecorated(&p);
-                proto_cache.insert(nkey, CachedProto { proto: p, snap, last_used: now });
+                proto_cache.insert(
+                    nkey,
+                    CachedProto {
+                        proto: p,
+                        snap,
+                        last_used: now,
+                    },
+                );
             }
         }
     }
@@ -384,7 +415,9 @@ pub fn assemble_decorated_chunk(
                     let lz = (cell >> 4) & 15;
                     let ly = (cell >> 8) & 15;
                     let y = base_min_y + sec * 16 + ly;
-                    let _ = assembled.terrain.set_block_raw(lx, y, lz, BlockStateId(new_st));
+                    let _ = assembled
+                        .terrain
+                        .set_block_raw(lx, y, lz, BlockStateId(new_st));
 
                     // If a winning block write overwrites an existing BE position, clear the
                     // stale BE now; if this same origin also supplies a BE here it is inserted below.
@@ -394,7 +427,9 @@ pub fn assemble_decorated_chunk(
                 }
 
                 if !delta.entities[slot].is_empty() {
-                    assembled.entities.extend(delta.entities[slot].iter().cloned());
+                    assembled
+                        .entities
+                        .extend(delta.entities[slot].iter().cloned());
                 }
                 for (bpos, bnbt) in &delta.block_entities[slot] {
                     let [bx, by, bz] = *bpos;
@@ -509,7 +544,7 @@ fn fix_leaf_distances(
     let total = h_win * SLICE;
 
     let sec_start = y_min / 16;
-    let sec_end = (y_max + 15) / 16;
+    let sec_end = y_max.div_ceil(16);
 
     scratch.leaf_dist.clear();
     scratch.leaf_dist.resize(total, 255u8);
@@ -519,7 +554,11 @@ fn fix_leaf_distances(
         b.clear();
     }
 
-    let classify_cell = |gidx: usize, st_raw: usize, dist: &mut [u8], mutable: &mut [u8], buckets: &mut [Vec<u32>; 7]| {
+    let classify_cell = |gidx: usize,
+                         st_raw: usize,
+                         dist: &mut [u8],
+                         mutable: &mut [u8],
+                         buckets: &mut [Vec<u32>; 7]| {
         if lt.prevents_decay.get(st_raw).copied().unwrap_or(false) {
             dist[gidx] = 0;
             mutable[gidx] = 0;
@@ -602,13 +641,17 @@ fn fix_leaf_distances(
             let (n_proto, apply_deltas) = if let Some((dp, _)) = decorated_cache.get(&nkey) {
                 (dp, false)
             } else {
-                if !proto_cache.contains_key(&nkey) {
+                proto_cache.entry(nkey).or_insert_with(|| {
                     let p = worker
                         .generate_proto(ChunkPos::new(nkey.0, nkey.1))
                         .expect("Generator::generate_proto failed");
                     let snap = snapshot_undecorated(&p);
-                    proto_cache.insert(nkey, CachedProto { proto: p, snap, last_used: now });
-                }
+                    CachedProto {
+                        proto: p,
+                        snap,
+                        last_used: now,
+                    }
+                });
                 (&proto_cache[&nkey].proto, true)
             };
 
@@ -690,13 +733,8 @@ fn fix_leaf_distances(
                             } else {
                                 scratch.written_prio[gcell] = new_p;
                             }
-                            let gidx = (y - y_min) * SLICE + (gz0 + (lz - lz0)) * W + (gx0 + (lx - lx0));
-                            // Preserve logs/persistent seeds if a lower-priority leaf overwrites
-                            if scratch.leaf_dist[gidx] == 0
-                                && !lt.prevents_decay.get(new_st as usize).copied().unwrap_or(false)
-                            {
-                                continue;
-                            }
+                            let gidx =
+                                (y - y_min) * SLICE + (gz0 + (lz - lz0)) * W + (gx0 + (lx - lx0));
                             classify_cell(
                                 gidx,
                                 new_st as usize,
@@ -738,12 +776,24 @@ fn fix_leaf_distances(
                     }
                 }
             };
-            if gx > 0 { relax(idx - 1); }
-            if gx + 1 < W { relax(idx + 1); }
-            if gz > 0 { relax(idx - W); }
-            if gz + 1 < W { relax(idx + W); }
-            if gy > 0 { relax(idx - SLICE); }
-            if gy + 1 < h_win { relax(idx + SLICE); }
+            if gx > 0 {
+                relax(idx - 1);
+            }
+            if gx + 1 < W {
+                relax(idx + 1);
+            }
+            if gz > 0 {
+                relax(idx - W);
+            }
+            if gz + 1 < W {
+                relax(idx + W);
+            }
+            if gy > 0 {
+                relax(idx - SLICE);
+            }
+            if gy + 1 < h_win {
+                relax(idx + SLICE);
+            }
         }
     }
 
@@ -785,9 +835,12 @@ fn fix_leaf_distances(
                     let old_d = lt.leaf_distance.get(st_raw as usize).copied().unwrap_or(0);
                     if new_d != old_d {
                         let new_st = lt.with_distance(st_raw, new_d);
-                        let _ = assembled
-                            .terrain
-                            .set_block_raw(lx as i32, world_y, lz as i32, BlockStateId(new_st));
+                        let _ = assembled.terrain.set_block_raw(
+                            lx as i32,
+                            world_y,
+                            lz as i32,
+                            BlockStateId(new_st),
+                        );
                     }
                 }
             }
@@ -832,11 +885,7 @@ pub fn paint_passthrough_canopy_trees(
                              wz: i32,
                              new_state: BlockStateId,
                              only_air: bool| {
-        if (wx >> 4) != cx
-            || (wz >> 4) != cz
-            || wy < MIN_Y
-            || wy >= MIN_Y + WORLD_HEIGHT
-        {
+        if (wx >> 4) != cx || (wz >> 4) != cz || !(MIN_Y..MIN_Y + WORLD_HEIGHT).contains(&wy) {
             return;
         }
         let old = proto.terrain.block(wx, wy, wz);
@@ -866,10 +915,7 @@ pub fn paint_passthrough_canopy_trees(
             let wz = cz * 16 + lz;
 
             if struct_boxes.iter().any(|(bmin, bmax)| {
-                wx >= bmin[0] - 2
-                    && wx <= bmax[0] + 2
-                    && wz >= bmin[2] - 2
-                    && wz <= bmax[2] + 2
+                wx >= bmin[0] - 2 && wx <= bmax[0] + 2 && wz >= bmin[2] - 2 && wz <= bmax[2] + 2
             }) {
                 continue;
             }

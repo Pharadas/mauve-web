@@ -131,7 +131,7 @@ pub fn pack_xzy_words_le(indices: &[u16; 4096], bits: u8, out: &mut Vec<u8>) {
     debug_assert!(matches!(bits, 1 | 2 | 3 | 4 | 5 | 6 | 8 | 16));
     let b = bits as usize;
     let per_word = 32 / b;
-    let num_words = (4096 + per_word - 1) / per_word;
+    let num_words = 4096_usize.div_ceil(per_word);
     out.reserve(num_words * 4);
     let mask = (1u32 << b) - 1;
     let mut i = 0usize;
@@ -213,6 +213,7 @@ pub fn encode_data3d_biome_sections(sections: &[[i32; 64]], out: &mut Vec<u8>) {
 
 /// Encodes the complete Bedrock LevelDB `Data3D` (`0x2B`) blob for `proto`:
 /// 512-byte heightmap + `num_sections` paletted 3D biome sections (bottom-to-top).
+#[allow(clippy::too_many_arguments)]
 pub fn encode_data3d(
     proto: &ProtoChunk,
     data: &GeneratorData,

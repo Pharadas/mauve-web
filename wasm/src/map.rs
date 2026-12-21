@@ -345,7 +345,10 @@ fn classify_block_color(short: &str, is_snowy: bool, is_waterlogged: bool) -> [u
         // Rocks & underground stone
         "stone" | "smooth_stone" | "smooth_stone_slab" | "stone_slab" | "stone_stairs"
         | "infested_stone" => return [132, 132, 134, 0],
-        "cobblestone" | "cobblestone_stairs" | "cobblestone_slab" | "cobblestone_wall"
+        "cobblestone"
+        | "cobblestone_stairs"
+        | "cobblestone_slab"
+        | "cobblestone_wall"
         | "infested_cobblestone" => return [124, 124, 126, 0],
         "mossy_cobblestone"
         | "mossy_cobblestone_stairs"
@@ -382,7 +385,9 @@ fn classify_block_color(short: &str, is_snowy: bool, is_waterlogged: bool) -> [u
         "sculk_catalyst" => return [176, 184, 162, 0],
         "reinforced_deepslate" => return [88, 96, 92, 0],
         "amethyst_block" | "budding_amethyst" => return [142, 98, 194, 0],
-        "amethyst_cluster" | "large_amethyst_bud" | "medium_amethyst_bud"
+        "amethyst_cluster"
+        | "large_amethyst_bud"
+        | "medium_amethyst_bud"
         | "small_amethyst_bud" => return [176, 126, 228, MAP_FLAG_EMISSIVE],
 
         // Ores (highlighted cleanly in Y-slice cave view)
@@ -393,8 +398,9 @@ fn classify_block_color(short: &str, is_snowy: bool, is_waterlogged: bool) -> [u
         "copper_ore" | "deepslate_copper_ore" | "raw_copper_block" => {
             return [204, 118, 82, MAP_FLAG_ORE];
         }
-        "gold_ore" | "deepslate_gold_ore" | "nether_gold_ore" | "raw_gold_block"
-        | "gold_block" => return [242, 202, 62, MAP_FLAG_ORE],
+        "gold_ore" | "deepslate_gold_ore" | "nether_gold_ore" | "raw_gold_block" | "gold_block" => {
+            return [242, 202, 62, MAP_FLAG_ORE];
+        }
         "redstone_ore" | "deepslate_redstone_ore" | "redstone_block" => {
             return [214, 48, 48, MAP_FLAG_ORE];
         }
@@ -429,7 +435,10 @@ fn classify_block_color(short: &str, is_snowy: bool, is_waterlogged: bool) -> [u
         "nether_portal" => return [146, 62, 224, MAP_FLAG_EMISSIVE],
 
         // End
-        "end_stone" | "end_stone_bricks" | "end_stone_brick_stairs" | "end_stone_brick_slab"
+        "end_stone"
+        | "end_stone_bricks"
+        | "end_stone_brick_stairs"
+        | "end_stone_brick_slab"
         | "end_stone_brick_wall" => return [220, 224, 162, 0],
         "chorus_plant" | "chorus_flower" => return [104, 70, 116, 0],
         "end_rod" => return [236, 226, 212, MAP_FLAG_EMISSIVE],
@@ -650,7 +659,10 @@ fn classify_biome_tint(name: &str, json: &str) -> BiomeMapTint {
             foliage: [96, 161, 123],
             water: [57, 56, 201],
         },
-        "stony_peaks" | "stony_shore" | "windswept_hills" | "windswept_forest"
+        "stony_peaks"
+        | "stony_shore"
+        | "windswept_hills"
+        | "windswept_forest"
         | "windswept_gravelly_hills" => BiomeMapTint {
             grass: [138, 182, 137],
             foliage: [107, 163, 106],
@@ -792,6 +804,12 @@ pub fn build_biome_names_json(bundle: &WasmWorldgenBundle) -> String {
             match ch {
                 '"' => json.push_str("\\\""),
                 '\\' => json.push_str("\\\\"),
+                '\n' => json.push_str("\\n"),
+                '\r' => json.push_str("\\r"),
+                '\t' => json.push_str("\\t"),
+                c if (c as u32) < 0x20 => {
+                    json.push_str(&format!("\\u{:04x}", c as u32));
+                }
                 c => json.push(c),
             }
         }
@@ -928,7 +946,7 @@ pub fn render_map_tile_v2_from_proto(
     let block_states = bundle.data.block_states();
     let mut sec_has_non_air = [false; 24];
     let mut top_non_air_sec: isize = -1;
-    for sec in 0..num_sections {
+    for (sec, has_solid_slot) in sec_has_non_air.iter_mut().enumerate().take(num_sections) {
         if let Some(s) = proto.terrain.section(sec) {
             let (pal, cnts, _, _) = s.raw_palette_parts();
             let mut any_solid = false;
@@ -938,7 +956,7 @@ pub fn render_map_tile_v2_from_proto(
                     break;
                 }
             }
-            sec_has_non_air[sec] = any_solid;
+            *has_solid_slot = any_solid;
             if any_solid {
                 top_non_air_sec = sec as isize;
             }
@@ -963,7 +981,14 @@ pub fn render_map_tile_v2_from_proto(
                     .copied()
                     .unwrap_or(0)
                     .min(255) as u8;
-                write_pixel(out, col_idx, [0, 0, 0, MAP_KIND_VOID], i16::MIN, net_bio, 0xFF);
+                write_pixel(
+                    out,
+                    col_idx,
+                    [0, 0, 0, MAP_KIND_VOID],
+                    i16::MIN,
+                    net_bio,
+                    0xFF,
+                );
                 continue;
             }
 
@@ -1353,22 +1378,46 @@ mod tests {
 
     #[test]
     fn biome_display_name_formats_cleanly() {
-        assert_eq!(format_biome_display_name("minecraft:cherry_grove"), "Cherry Grove");
-        assert_eq!(format_biome_display_name("minecraft:old_growth_birch_forest"), "Old Growth Birch Forest");
-        assert_eq!(format_biome_display_name("dappled_forest"), "Dappled Forest");
+        assert_eq!(
+            format_biome_display_name("minecraft:cherry_grove"),
+            "Cherry Grove"
+        );
+        assert_eq!(
+            format_biome_display_name("minecraft:old_growth_birch_forest"),
+            "Old Growth Birch Forest"
+        );
+        assert_eq!(
+            format_biome_display_name("dappled_forest"),
+            "Dappled Forest"
+        );
     }
 
     #[test]
     fn block_classifier_identifies_water_snow_grass_and_ores() {
-        assert_eq!(classify_block_color("water", false, false)[3] & MAP_FLAG_WATER, MAP_FLAG_WATER);
-        assert_eq!(classify_block_color("kelp", false, false)[3] & MAP_FLAG_WATER, MAP_FLAG_WATER);
-        assert_eq!(classify_block_color("grass_block", false, false)[3] & MAP_FLAG_GRASS_TINT, MAP_FLAG_GRASS_TINT);
+        assert_eq!(
+            classify_block_color("water", false, false)[3] & MAP_FLAG_WATER,
+            MAP_FLAG_WATER
+        );
+        assert_eq!(
+            classify_block_color("kelp", false, false)[3] & MAP_FLAG_WATER,
+            MAP_FLAG_WATER
+        );
+        assert_eq!(
+            classify_block_color("grass_block", false, false)[3] & MAP_FLAG_GRASS_TINT,
+            MAP_FLAG_GRASS_TINT
+        );
         // Snowy grass_block renders snow-white, not green!
         let snowy = classify_block_color("grass_block", true, false);
         assert_eq!(snowy[3], 0);
         assert!(snowy[0] > 230 && snowy[1] > 235 && snowy[2] > 240);
-        assert_eq!(classify_block_color("diamond_ore", false, false)[3] & MAP_FLAG_ORE, MAP_FLAG_ORE);
-        assert_eq!(classify_block_color("lava", false, false)[3] & MAP_FLAG_LAVA, MAP_FLAG_LAVA);
+        assert_eq!(
+            classify_block_color("diamond_ore", false, false)[3] & MAP_FLAG_ORE,
+            MAP_FLAG_ORE
+        );
+        assert_eq!(
+            classify_block_color("lava", false, false)[3] & MAP_FLAG_LAVA,
+            MAP_FLAG_LAVA
+        );
     }
 
     #[test]

@@ -8,9 +8,9 @@
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#141118" />
   <link rel="canonical" href="https://mauve.world/companion" />
-  <link rel="manifest" href="/site.webmanifest" />
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="/mauve-logo.png" />
+  <link rel="manifest" href="/assets/site.webmanifest" />
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/assets/mauve-logo.png" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Mauve" />
   <meta property="og:title" content="Mauve Field Book — Live Minecraft Companion Map &amp; Cave Slicer" />
@@ -23,8 +23,8 @@
   <meta name="twitter:title" content="Mauve Field Book — Live Minecraft Companion Map" />
   <meta name="twitter:description" content="Live biome radar, cave slicer, Sim Zone controls, and browser WASM chunk worker for Java, Native Bedrock, and Cross-Play Minecraft worlds." />
   <meta name="twitter:image" content="https://mauve.world/og-card.png" />
-  <link rel="stylesheet" href="/mauve.css" />
-  <script src="/mauve-common.js"></script>
+  <link rel="stylesheet" href="/styles/mauve.css" />
+  <script src="/scripts/mauve-common.js"></script>
   <style>
     .notebook-shell {
       position: relative;
@@ -191,7 +191,7 @@
       right: 10px;
       z-index: 4;
       padding: 4px 10px;
-      border-radius: 999px;
+      border-radius: 14px;
       background: rgba(14, 15, 20, 0.90);
       border: 1px solid rgba(255, 255, 255, 0.16);
       color: #f4f4f5;
@@ -201,6 +201,9 @@
       pointer-events: none;
       display: inline-flex;
       align-items: center;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      max-width: calc(100% - 20px);
       gap: 8px;
     }
     .map-overlay-pill.is-action {
@@ -1842,7 +1845,14 @@
     let simIsCustom = false;
     let pendingSimCenterBlocks = null;
     const simLoadedChunkKeys = new Set(); // `"cx,cz"` currently loaded inside the Overworld simulation bubble
-    const serverVisitedChunks = new Set(); // `"dim:cx,cz"` visited/built on the live server
+    const serverVisitedChunks = new Set(); // `"dim:cx,cz"` visited/built on the live server or saved on disk
+    const serverSavedChunksByDim = [new Set(), new Set(), new Set()]; // `"cx,cz"` persisted on server disk per dim
+    let serverSavedChunkCount = 0;
+    let serverTerrainEnabled = false;
+    let serverTerrainRev = "";
+    const fetchedServerTerrainKeys = new Set(); // `"dim:sliceKey:cx,cz"`
+    const inFlightServerTerrainKeys = new Set();
+    let serverTerrainFetchSeq = 0;
     let showStructures = true;
     const discoveredStructures = new Map(); // `"dim:id:cx,cz"` -> `{ dim, id, label, glyph, color, underground, cx, cz, x, y, z, minY, maxY }`
     let hoveredStructure = null;
@@ -1854,6 +1864,9 @@
     let explorerReady = false;
     let explorerPrivateError = "";
     let wakingWorldInFlight = false;
+    let wakingQueueMsg = "";
+    let wsSleepProbeInFlight = false;
+    let lastWsSleepProbeMs = 0;
     const requestedMapKeys = new Set();
     let mapReqThrottleTimer = null;
     let ySliderThrottleTimer = null;
@@ -1897,6 +1910,54 @@
         el.style.display = "inline-flex";
         return;
       }
+      const isSleepingOrWaking = Boolean(
+        explorerWorldInfo && (explorerWorldInfo.sleeping || explorerWorldInfo.starting || wakingWorldInFlight) && !playerPos
+      );
+      const canTabWake = Boolean(explorerWorldInfo && explorerWorldInfo.can_tab_wake !== false);
+      const isStarting = Boolean(wakingWorldInFlight || (explorerWorldInfo && explorerWorldInfo.starting));
+
+      if (isSleepingOrWaking) {
+        el.className = canTabWake ? "map-overlay-pill is-action" : "map-overlay-pill";
+        el.replaceChildren();
+        const txt = document.createElement("span");
+        let label;
+        if (wakingQueueMsg) {
+          label = wakingQueueMsg;
+        } else if (isStarting) {
+          label = "Waking world — starting server...";
+        } else if (!explorerReady) {
+          label = `World sleeping · Loading ${explorerWorldInfo.mc_version || currentMcVersion} terrain...`;
+        } else if (pendingMapTilesCount > 4) {
+          label = mapSliceY == null
+            ? `World sleeping · Sketching terrain (${pendingMapTilesCount})...`
+            : `World sleeping · Slicing Y ${mapSliceY} (${pendingMapTilesCount})...`;
+        } else if (serverSavedChunkCount > 0) {
+          label = `World sleeping · Live terrain (${serverSavedChunkCount} saved)`;
+        } else {
+          label = "World sleeping · Offline terrain";
+        }
+        if (!canTabWake && !isStarting) {
+          label += " · Join in Minecraft to wake";
+        }
+        txt.textContent = label;
+        el.appendChild(txt);
+        if (canTabWake) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "map-wake-btn";
+          btn.disabled = isStarting;
+          btn.title = "Wake this world from this tab (or join in Minecraft to wake automatically)";
+          btn.textContent = isStarting ? "Starting..." : "Wake World";
+          btn.onclick = (e) => {
+            e.stopPropagation();
+            wakeCurrentWorldFromFieldBook();
+          };
+          el.appendChild(btn);
+        }
+        el.style.display = "inline-flex";
+        return;
+      }
+
       el.className = "map-overlay-pill";
       if (!explorerReady && explorerWorldInfo) {
         el.textContent = `Loading ${explorerWorldInfo.mc_version || currentMcVersion} terrain engine...`;
@@ -1906,69 +1967,72 @@
           ? `Sketching terrain (${pendingMapTilesCount})...`
           : `Slicing Y ${mapSliceY} (${pendingMapTilesCount})...`;
         el.style.display = "inline-flex";
-      } else if (explorerWorldInfo && explorerWorldInfo.sleeping && !playerPos) {
-        const wakeOnJoinOnly = explorerWorldInfo.wake_on_join_only !== false;
-        el.className = wakeOnJoinOnly ? "map-overlay-pill" : "map-overlay-pill is-action";
-        el.replaceChildren();
-        const txt = document.createElement("span");
-        txt.textContent = wakeOnJoinOnly
-          ? "World sleeping · Offline map · Join in Minecraft to wake"
-          : (wakingWorldInFlight
-            ? "Waking world for live mobs..."
-            : "World sleeping · Offline map");
-        el.appendChild(txt);
-        if (!wakeOnJoinOnly && worldId && worldId !== "world") {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "map-wake-btn";
-          btn.disabled = wakingWorldInFlight;
-          btn.textContent = wakingWorldInFlight ? "Starting..." : "Wake World";
-          btn.onclick = (e) => {
-            e.stopPropagation();
-            wakeCurrentWorldFromFieldBook();
-          };
-          el.appendChild(btn);
-        }
-        el.style.display = "inline-flex";
       } else {
         el.style.display = "none";
       }
     }
 
     async function wakeCurrentWorldFromFieldBook() {
-      if (wakingWorldInFlight || !worldId || worldId === "world") return;
-      if (explorerWorldInfo && explorerWorldInfo.wake_on_join_only !== false) {
-        addLog("#f59e0b", "WORLD", "This server uses wake-on-join only — join the world in Minecraft to wake it.");
+      if (wakingWorldInFlight) return;
+      if (explorerWorldInfo && explorerWorldInfo.can_tab_wake === false) {
+        addLog("#f59e0b", "WORLD", "Tab wake is disabled on this server — join the world in Minecraft to wake it.");
         return;
       }
       wakingWorldInFlight = true;
+      wakingQueueMsg = "";
       updateMapOverlayStatus();
       try {
         const headers = { "Content-Type": "application/json" };
         try {
           const meRes = await fetch("/api/auth/me", { credentials: "same-origin", cache: "no-store" });
           const me = await meRes.json().catch(() => null);
-          if (me && me.csrf_token) headers["X-Mauve-CSRF"] = me.csrf_token;
+          const adminCsrf = me && (me.csrfToken || me.csrf_token);
+          if (adminCsrf) headers["X-Mauve-CSRF"] = adminCsrf;
         } catch (_) {}
         try {
           const pMeRes = await fetch("/api/portal-auth/me", { credentials: "same-origin", cache: "no-store" });
           const pMe = await pMeRes.json().catch(() => null);
-          if (pMe && pMe.csrf_token) headers["X-Mauve-Portal-CSRF"] = pMe.csrf_token;
+          const portalCsrf = pMe && (pMe.csrfToken || pMe.csrf_token);
+          if (portalCsrf) headers["X-Mauve-Portal-CSRF"] = portalCsrf;
         } catch (_) {}
-        const res = await fetch("/api/worlds/wake", {
+        const qs = new URLSearchParams();
+        if (worldId && worldId !== "world") qs.set("world", worldId);
+        if (pairCode) qs.set("code", pairCode);
+        if (pairToken) qs.set("token", pairToken);
+        const wakeUrl = `/api/map/wake${qs.toString() ? "?" + qs.toString() : ""}`;
+        const res = await fetch(wakeUrl, {
           method: "POST",
           credentials: "same-origin",
           headers,
-          body: JSON.stringify({ id: worldId }),
+          body: JSON.stringify({ world: worldId || "world" }),
         });
         const d = await res.json().catch(() => null);
         if (!res.ok || (d && d.ok === false)) {
           throw new Error((d && (d.message || d.error)) || `HTTP ${res.status}`);
         }
-        addLog("#10b981", "WORLD", `Waking world "${worldId}" — live mobs will appear automatically once booted.`);
+        if (res.status === 202 || (d && d.queued)) {
+          wakingQueueMsg = d.message || `Queued #${d.position || 1} (~${d.eta_secs || 18}s)...`;
+          addLog("#f59e0b", "WORLD", wakingQueueMsg);
+        } else if (d && d.ready) {
+          wakingWorldInFlight = false;
+          if (explorerWorldInfo) {
+            explorerWorldInfo.sleeping = false;
+            explorerWorldInfo.starting = false;
+            explorerWorldInfo.awake = true;
+            explorerWorldInfo.ready = true;
+          }
+          addLog("#10b981", "WORLD", `World "${worldId}" is online!`);
+        } else {
+          if (explorerWorldInfo) {
+            explorerWorldInfo.starting = true;
+          }
+          addLog("#10b981", "WORLD", `Waking world "${worldId}" from tab — live simulation & mobs will appear once booted.`);
+        }
+        updateMapOverlayStatus();
         startStandaloneLivePoll(false);
       } catch (err) {
         wakingWorldInFlight = false;
+        wakingQueueMsg = "";
         addLog("#f59e0b", "WORLD", `Wake failed: ${err?.message || err}`);
         updateMapOverlayStatus();
       }
@@ -2308,9 +2372,13 @@
       const sliceKey = sliceY == null ? "S" : String(sliceY | 0);
       const key = tileV2Key(d, sliceKey, cx, cz);
 
-      // Never downgrade an already-decorated surface tile (with trees/structures) with an undecorated proto tile!
+      // Never overwrite authoritative server-saved terrain (flag 4) with procedural WASM tiles,
+      // and never downgrade an already-decorated surface tile (flag 2) with an undecorated proto tile!
       const existing = tileCacheV2.get(key);
-      if (existing && (existing.flags & 2) && !(flags & 2)) {
+      if (existing && (existing.flags & 4) && !(flags & 4)) {
+        return;
+      }
+      if (existing && (existing.flags & 2) && !(flags & 2) && !(flags & 4)) {
         return;
       }
 
@@ -2374,7 +2442,16 @@
         let removed = 0;
         for (const oldKey of tileCacheV2.keys()) {
           tileCacheV2.delete(oldKey);
+          fetchedServerTerrainKeys.delete(oldKey);
           if (++removed >= evictCount) break;
+        }
+      }
+      if (builtChunks.size > MAX_TILE_V2_CACHE * 2) {
+        const excess = builtChunks.size - MAX_TILE_V2_CACHE;
+        let dropped = 0;
+        for (const oldKey of builtChunks.keys()) {
+          builtChunks.delete(oldKey);
+          if (++dropped >= excess) break;
         }
       }
     }
@@ -2528,12 +2605,177 @@
         tileCache.clear();
         builtChunks.clear();
         requestedMapKeys.clear();
+        fetchedServerTerrainKeys.clear();
+        inFlightServerTerrainKeys.clear();
         pendingMapTilesCount = 0;
       }
       loadedMapSeedSig = sig;
     }
 
+    function ingestServerSavedChunksMeta(data) {
+      if (!data || typeof data !== "object") return;
+      if (typeof data.server_terrain_enabled === "boolean") {
+        serverTerrainEnabled = data.server_terrain_enabled;
+      }
+      let addedAny = false;
+      if (data.saved_chunks && typeof data.saved_chunks === "object" && !Array.isArray(data.saved_chunks)) {
+        let total = 0;
+        for (let d = 0; d <= 2; d++) {
+          const arr = data.saved_chunks[String(d)];
+          if (!Array.isArray(arr)) continue;
+          const set = serverSavedChunksByDim[d];
+          set.clear();
+          for (const pair of arr) {
+            if (!Array.isArray(pair) || pair.length < 2) continue;
+            const cx = pair[0] | 0;
+            const cz = pair[1] | 0;
+            const k = `${cx},${cz}`;
+            set.add(k);
+            if (!serverVisitedChunks.has(`${d}:${k}`)) {
+              serverVisitedChunks.add(`${d}:${k}`);
+              addedAny = true;
+            }
+          }
+          total += set.size;
+        }
+        serverSavedChunkCount = typeof data.saved_chunk_count === "number" ? (data.saved_chunk_count | 0) : total;
+      } else if (Array.isArray(data.saved_chunks)) {
+        const d = (typeof data.saved_dim === "number" && data.saved_dim >= 0 && data.saved_dim <= 2)
+          ? (data.saved_dim | 0)
+          : activeDim;
+        const set = serverSavedChunksByDim[d];
+        const prevSize = set.size;
+        set.clear();
+        for (const pair of data.saved_chunks) {
+          if (!Array.isArray(pair) || pair.length < 2) continue;
+          const cx = pair[0] | 0;
+          const cz = pair[1] | 0;
+          const k = `${cx},${cz}`;
+          set.add(k);
+          if (!serverVisitedChunks.has(`${d}:${k}`)) {
+            serverVisitedChunks.add(`${d}:${k}`);
+            addedAny = true;
+          }
+        }
+        if (typeof data.saved_chunk_count === "number" && data.saved_chunk_count > serverSavedChunkCount) {
+          serverSavedChunkCount = data.saved_chunk_count | 0;
+        } else if (set.size !== prevSize) {
+          serverSavedChunkCount = serverSavedChunksByDim[0].size + serverSavedChunksByDim[1].size + serverSavedChunksByDim[2].size;
+        }
+      }
+      let revChanged = false;
+      if (typeof data.terrain_rev === "string" && data.terrain_rev.length > 0 && data.terrain_rev !== serverTerrainRev) {
+        revChanged = Boolean(serverTerrainRev);
+        serverTerrainRev = data.terrain_rev;
+        if (revChanged) {
+          fetchedServerTerrainKeys.clear();
+        }
+      }
+      if (addedAny || revChanged) {
+        updateMapOverlayStatus();
+        requestVisibleServerTerrain(revChanged);
+        schedulePassiveDrawRadar();
+      }
+    }
+
+    async function requestVisibleServerTerrain(force = false) {
+      if (!serverTerrainEnabled) return;
+      const savedSet = serverSavedChunksByDim[activeDim];
+      if (!savedSet || savedSet.size === 0) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+
+      const reqDim = activeDim | 0;
+      const reqSliceY = mapSliceY == null ? null : (mapSliceY | 0);
+      const sliceKey = reqSliceY == null ? "S" : String(reqSliceY);
+      const halfBlocksW = (rect.width / 2) / mapZoom;
+      const halfBlocksH = (rect.height / 2) / mapZoom;
+      const camCx = Math.floor(camWorldX / 16);
+      const camCz = Math.floor(camWorldZ / 16);
+      const maxRadius = mapZoom <= 0.6 ? 22 : (mapZoom <= 1.1 ? 26 : 32);
+      const minCx = Math.max(camCx - maxRadius, Math.floor((camWorldX - halfBlocksW) / 16) - 1);
+      const maxCx = Math.min(camCx + maxRadius, Math.floor((camWorldX + halfBlocksW) / 16) + 1);
+      const minCz = Math.max(camCz - maxRadius, Math.floor((camWorldZ - halfBlocksH) / 16) - 1);
+      const maxCz = Math.min(camCz + maxRadius, Math.floor((camWorldZ + halfBlocksH) / 16) + 1);
+
+      const needed = [];
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        for (let cx = minCx; cx <= maxCx; cx++) {
+          if (!savedSet.has(`${cx},${cz}`)) continue;
+          const tk = tileV2Key(reqDim, sliceKey, cx, cz);
+          if (inFlightServerTerrainKeys.has(tk)) continue;
+          if (!force && fetchedServerTerrainKeys.has(tk)) continue;
+          const dx = cx - camCx;
+          const dz = cz - camCz;
+          needed.push([cx, cz, dx * dx + dz * dz, tk]);
+        }
+      }
+      if (needed.length === 0) return;
+      needed.sort((a, b) => a[2] - b[2]);
+      const batch = needed.slice(0, 48);
+      const coords = [];
+      for (const item of batch) {
+        inFlightServerTerrainKeys.add(item[3]);
+        coords.push([item[0], item[1]]);
+      }
+      const mySeq = ++serverTerrainFetchSeq;
+      try {
+        const qs = new URLSearchParams();
+        if (worldId && worldId !== "world") qs.set("world", worldId);
+        if (pairCode) qs.set("code", pairCode);
+        if (pairToken) qs.set("token", pairToken);
+        const url = `/api/map/terrain${qs.toString() ? "?" + qs.toString() : ""}`;
+        const res = await fetch(url, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dim: reqDim, slice_y: reqSliceY, chunks: coords }),
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const buf = await res.arrayBuffer();
+        const u8 = new Uint8Array(buf);
+        if (u8.byteLength < 6 || u8[0] !== 0x4d || u8[1] !== 0x56 || u8[2] !== 0x54 || u8[3] !== 0x32) {
+          return;
+        }
+        const dv = new DataView(buf);
+        const count = dv.getUint16(4, false);
+        let off = 6;
+        let applied = 0;
+        for (let i = 0; i < count; i++) {
+          if (off + 12 + 2048 > u8.byteLength) break;
+          const cx = dv.getInt32(off, false);
+          const cz = dv.getInt32(off + 4, false);
+          const flags = dv.getUint32(off + 8, false) | 4;
+          const tileBuf = buf.slice(off + 12, off + 12 + 2048);
+          off += 12 + 2048;
+          ingestTileV2Buffer(cx, cz, tileBuf, reqDim, reqSliceY, flags);
+          serverVisitedChunks.add(`${reqDim}:${cx},${cz}`);
+          requestedMapKeys.delete(tileV2Key(reqDim, sliceKey, cx, cz));
+          applied++;
+        }
+        for (const item of batch) {
+          fetchedServerTerrainKeys.add(item[3]);
+        }
+        pendingMapTilesCount = requestedMapKeys.size;
+        if (applied > 0) {
+          if (hoverWorld) updateHoverReadout(hoverWorld.bx, hoverWorld.bz);
+          updateMapOverlayStatus();
+          schedulePassiveDrawRadar();
+        }
+        if (needed.length > batch.length && mySeq === serverTerrainFetchSeq && !document.hidden) {
+          setTimeout(() => requestVisibleServerTerrain(false), 30);
+        }
+      } catch (_) {
+      } finally {
+        for (const item of batch) {
+          inFlightServerTerrainKeys.delete(item[3]);
+        }
+      }
+    }
+
     function requestVisibleMapTiles(replace = false) {
+      requestVisibleServerTerrain(false);
       if (!explorerReady || typeof supervisor === "undefined") return;
       const rect = canvas.getBoundingClientRect();
       if (rect.width < 10 || rect.height < 10) return;
@@ -2591,7 +2833,7 @@
     }
 
     function scheduleViewportTilesThrottled(replace = false) {
-      if (!explorerReady) return;
+      if (!explorerReady && !serverTerrainEnabled) return;
       if (replace) {
         if (mapReqThrottleTimer) { clearTimeout(mapReqThrottleTimer); mapReqThrottleTimer = null; }
         requestVisibleMapTiles(true);
@@ -3577,7 +3819,7 @@
       const v2 = tileCacheV2.get(tileV2Key(activeDim, sliceKey, cx, cz))
         || (sliceKey !== "S" ? tileCacheV2.get(tileV2Key(activeDim, "S", cx, cz)) : null);
       let yStr = "Y --";
-      let bioStr = exploreAllMode ? "Sketching..." : "Unexplored";
+      let bioStr = !showFogVeil ? "Sketching..." : "Unexplored";
       if (v2) {
         const idx = (lz << 4) | lx;
         const sy = v2.heights[idx];
@@ -3617,8 +3859,9 @@
       const hint = simSelectMode
         ? ` · Click/Tap to simulate ${simRadiusChunks} chunks here!`
         : (pinDropMode ? " · Click to place waypoint!" : " · Shift+Click to pin");
+      const serverTag = (v2 && (v2.flags & 4)) ? " · Server" : "";
       document.getElementById("mapHoverText").textContent =
-        `X ${bx}, Z ${bz} (Chunk ${cx}, ${cz}) · ${yStr} · ${bioStr} · ${dist}m ${dir}${hint}`;
+        `X ${bx}, Z ${bz} (Chunk ${cx}, ${cz}) · ${yStr} · ${bioStr}${serverTag} · ${dist}m ${dir}${hint}`;
     }
 
     async function selectSimCenterAt(bx, bz, reset = false) {
@@ -5139,7 +5382,8 @@
       if (d.active && Array.isArray(d.chests) && d.chests.length > 0) {
         setChestErrorBanner("");
         activeChestHighlights = d.chests;
-        activeHighlightColor = d.color || chestGlowColor;
+        const rawColor = typeof d.color === "string" ? d.color.trim() : "";
+        activeHighlightColor = /^#[0-9a-f]{6}$/i.test(rawColor) ? rawColor : chestGlowColor;
         activeHighlightDurationMs = Number(d.expires_in_ms) || 15000;
         activeHighlightStartMs = Date.now();
         activeHighlightExpiresMs = activeHighlightStartMs + activeHighlightDurationMs;
@@ -5512,43 +5756,57 @@
       }
     }
 
-    function updateStandaloneExplorerBadge(isSleeping) {
+    function updateStandaloneExplorerBadge(isSleeping, isStarting = false) {
       if (!pairAuthPending || !explorerWorldInfo) return;
       const disp = explorerWorldInfo.display_name || explorerWorldInfo.world_id || worldId || "World";
       const badge = document.getElementById("pairBadge");
       if (badge) {
-        badge.className = isSleeping ? "pill st-info" : "pill st-live";
+        badge.className = isStarting ? "pill st-warn" : (isSleeping ? "pill st-info" : "pill st-live");
         badge.style.background = "";
         badge.style.color = "";
-        badge.textContent = isSleeping ? `Exploring · ${disp}` : `Exploring Live · ${disp}`;
+        badge.textContent = isStarting
+          ? `Waking · ${disp}`
+          : (isSleeping ? `Exploring · ${disp}` : `Exploring Live · ${disp}`);
       }
     }
 
+    let standaloneLiveInFlight = false;
+    let clientWorldResetSeq = 0;
     async function fetchStandaloneLiveOnce() {
-      if (document.hidden || !explorerWorldInfo || !pairAuthPending) return;
+      if (standaloneLiveInFlight || document.hidden || !explorerWorldInfo || !pairAuthPending) return;
+      standaloneLiveInFlight = true;
+      const mySeq = clientWorldResetSeq;
       try {
         const qs = new URLSearchParams();
         if (worldId && worldId !== "world") qs.set("world", worldId);
+        qs.set("dim", String(activeDim | 0));
         if (pairCode) qs.set("code", pairCode);
         if (pairToken) qs.set("token", pairToken);
         const url = `/api/map/live${qs.toString() ? "?" + qs.toString() : ""}`;
         const res = await fetch(url, { cache: "no-store" });
-        if (!res.ok) return;
+        if (!res.ok || mySeq !== clientWorldResetSeq) return;
         const d = await res.json();
-        if (!d || !d.ok) return;
+        if (!d || !d.ok || mySeq !== clientWorldResetSeq) return;
 
         const nowSleeping = Boolean(d.sleeping || !d.awake);
+        const nowStarting = Boolean(d.starting && !d.ready);
         const wasSleeping = Boolean(explorerWorldInfo.sleeping);
-        if (!nowSleeping && wakingWorldInFlight) {
+        const wasStarting = Boolean(explorerWorldInfo.starting);
+        if (typeof d.can_tab_wake === "boolean") explorerWorldInfo.can_tab_wake = d.can_tab_wake;
+        if (!nowSleeping && !nowStarting && wakingWorldInFlight) {
           wakingWorldInFlight = false;
+          wakingQueueMsg = "";
         }
-        if (nowSleeping !== wasSleeping) {
+        if (nowSleeping !== wasSleeping || nowStarting !== wasStarting) {
           explorerWorldInfo.sleeping = nowSleeping;
+          explorerWorldInfo.starting = nowStarting;
           explorerWorldInfo.awake = !nowSleeping;
-          updateStandaloneExplorerBadge(nowSleeping);
+          explorerWorldInfo.ready = Boolean(d.ready ?? (!nowSleeping && !nowStarting));
+          updateStandaloneExplorerBadge(nowSleeping, nowStarting);
           updateMapOverlayStatus();
           startStandaloneLivePoll(true);
         }
+        ingestServerSavedChunksMeta(d);
 
         if (typeof d.day_time === "number" && d.day_time > 0) updateClockBadge(d.day_time);
         if (Array.isArray(d.players)) {
@@ -5581,7 +5839,7 @@
         } else if (nowSleeping) {
           simLoadedChunkKeys.clear();
         }
-        if (!nowSleeping && pendingSimCenterBlocks) {
+        if (!nowSleeping && !nowStarting && pendingSimCenterBlocks) {
           const [px, pz] = pendingSimCenterBlocks;
           pendingSimCenterBlocks = null;
           selectSimCenterAt(px, pz, false);
@@ -5596,7 +5854,7 @@
         }
 
         // If the server is awake and still needs simulation-radius chunks loaded for mob simulation, supply them from WASM
-        if (!nowSleeping && !isPlayerInGameLocked() && explorerReady && Array.isArray(d.missing_spawn_chunks) && d.missing_spawn_chunks.length > 0) {
+        if (!nowSleeping && !nowStarting && !isPlayerInGameLocked() && explorerReady && Array.isArray(d.missing_spawn_chunks) && d.missing_spawn_chunks.length > 0) {
           const nowMs = Date.now();
           const batch = [];
           for (const pair of d.missing_spawn_chunks) {
@@ -5611,12 +5869,19 @@
             if (batch.length >= 8) break;
           }
           if (batch.length > 0) {
-            const simUrl = `/api/map/sim-chunk${qs.toString() ? "?" + qs.toString() : ""}`;
+            const simQs = new URLSearchParams();
+            if (worldId && worldId !== "world") simQs.set("world", worldId);
+            if (pairCode) simQs.set("code", pairCode);
+            if (pairToken) simQs.set("token", pairToken);
+            const simUrl = `/api/map/sim-chunk${simQs.toString() ? "?" + simQs.toString() : ""}`;
             supervisor.postMessage({ type: "UPLOAD_SIM_CHUNKS", uploadUrl: simUrl, chunks: batch });
           }
         }
         scheduleDrawRadar();
-      } catch (_) {}
+      } catch (_) {
+      } finally {
+        standaloneLiveInFlight = false;
+      }
     }
 
     function startStandaloneLivePoll(skipImmediate = false) {
@@ -5624,12 +5889,56 @@
         stopStandaloneLivePoll();
         return;
       }
-      const desiredMs = wakingWorldInFlight ? 1500 : (explorerWorldInfo.sleeping ? 5000 : 2000);
+      const desiredMs = (wakingWorldInFlight || explorerWorldInfo.starting) ? 1500 : (explorerWorldInfo.sleeping ? 5000 : 2000);
       if (standaloneLiveTimer && standaloneLiveIntervalMs === desiredMs) return;
       stopStandaloneLivePoll();
       standaloneLiveIntervalMs = desiredMs;
       if (!skipImmediate) fetchStandaloneLiveOnce();
       standaloneLiveTimer = setInterval(fetchStandaloneLiveOnce, desiredMs);
+    }
+
+    async function fetchServerTerrainMetaForPairedTab() {
+      try {
+        const qs = new URLSearchParams();
+        if (worldId && worldId !== "world") qs.set("world", worldId);
+        if (pairCode) qs.set("code", pairCode);
+        if (pairToken) qs.set("token", pairToken);
+        const res = await fetch(`/api/map/info${qs.toString() ? "?" + qs.toString() : ""}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (data && data.ok) {
+          explorerWorldInfo = data;
+          ingestServerSavedChunksMeta(data);
+          requestVisibleServerTerrain(false);
+        }
+      } catch (_) {}
+    }
+
+    async function probeSleepingFallbackAfterWsClose() {
+      const now = Date.now();
+      if (wsSleepProbeInFlight || (now - lastWsSleepProbeMs) < 2500) return;
+      wsSleepProbeInFlight = true;
+      lastWsSleepProbeMs = now;
+      try {
+        const qs = new URLSearchParams();
+        if (worldId && worldId !== "world") qs.set("world", worldId);
+        if (pairCode) qs.set("code", pairCode);
+        if (pairToken) qs.set("token", pairToken);
+        const res = await fetch(`/api/map/info${qs.toString() ? "?" + qs.toString() : ""}`, { cache: "no-store" });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data && data.ok && data.sleeping) {
+          pairAuthPending = true;
+          playerPos = null;
+          syncInGameMapLockUi();
+          releaseBackgroundAntiThrottle();
+          supervisor.postMessage({ type: "PAUSE_WS" });
+          addLog("#38bdf8", "WORLD", `World "${worldId}" is sleeping — switched to offline WASM + saved server terrain mode (tap Wake World anytime).`);
+          await bootStandaloneExplorer(false);
+        }
+      } catch (_) {
+      } finally {
+        wsSleepProbeInFlight = false;
+      }
     }
 
     async function bootStandaloneExplorer(expiredUrlCode = false) {
@@ -5678,18 +5987,22 @@
 
         // Update greeting badge cleanly for standalone world exploration (no Minecraft required!)
         if (pairAuthPending) {
-          updateStandaloneExplorerBadge(Boolean(data.sleeping));
+          updateStandaloneExplorerBadge(Boolean(data.sleeping), Boolean(data.starting));
           if (!expiredUrlCode) {
             document.getElementById("pairAuthBanner")?.classList.remove("visible");
           }
         }
 
+        ingestServerSavedChunksMeta(data);
         updateMapOverlayStatus();
         syncMapCacheForSeed(data.seed_lo, data.seed_hi, data.level_type || "normal");
+        requestVisibleServerTerrain(false);
         supervisor.postMessage({
           type: "BOOT_EXPLORER",
           seedLo: data.seed_lo >>> 0,
           seedHi: data.seed_hi >>> 0,
+          spawnX: typeof data.spawn_x === "number" ? (data.spawn_x | 0) : null,
+          spawnZ: typeof data.spawn_z === "number" ? (data.spawn_z | 0) : null,
           levelType: data.level_type || "normal",
           generateStructures: data.generate_structures !== false,
           edition: currentWorldEdition,
@@ -5712,7 +6025,7 @@
       }
     }
 
-    const supervisor = new Worker("/worker.js");
+    const supervisor = new Worker("/scripts/worker.js");
     supervisor.onerror = (err) => {
       const msg = err?.message || "Failed to start WASM chunk worker";
       addLog("#ef4444", "WORKER", msg);
@@ -5889,6 +6202,7 @@
         renderHeldInspector(false);
         updateMapOverlayStatus();
         if (explorerReady) requestVisibleMapTiles(true);
+        fetchServerTerrainMetaForPairedTab();
         scheduleDrawRadar();
         if (chestSearchEnabled) requestChestSearch(true);
       } else if (m.type === "VIEW_RANGE_STATE" && m.data) {
@@ -5968,7 +6282,7 @@
           const badge = document.getElementById("pairBadge");
           if (badge) {
             badge.className = "pill st-info";
-            badge.textContent = m.text || "Loading WASM...";
+            badge.textContent = m.detail || m.text || "Loading WASM...";
           }
         }
       } else if (m.type === "PLAYER_POS") {
@@ -6165,6 +6479,9 @@
       } else if (m.type === "WS_CLOSED") {
         if (!pairAuthPending) {
           updateBadge(false, true, undefined, undefined, m.manual ? "Paused · Resting" : "Disconnected · Reconnecting...");
+          if (!m.manual) {
+            probeSleepingFallbackAfterWsClose();
+          }
         }
         const closeDetail = m.code ? ` (code ${m.code}${m.reason ? ": " + m.reason : ""})` : "";
         addLog(
@@ -6298,7 +6615,7 @@
     });
 
     function buildSafePhoneUrl() {
-      const u = new URL(window.location.origin + "/");
+      const u = new URL(window.location.origin + "/companion");
       if (worldId && worldId !== "world") u.searchParams.set("world", worldId);
       if (pairCode) u.searchParams.set("code", pairCode);
       return u.toString();
@@ -6344,10 +6661,24 @@
     }
 
     function resetWorldClientState() {
+      clientWorldResetSeq++;
       builtChunks.clear();
       tileCache.clear();
       tileCacheV2.clear();
       requestedMapKeys.clear();
+      fetchedServerTerrainKeys.clear();
+      inFlightServerTerrainKeys.clear();
+      serverVisitedChunks.clear();
+      if (typeof discoveredStructures !== "undefined" && discoveredStructures.clear) discoveredStructures.clear();
+      if (typeof uploadedSimChunkAt !== "undefined" && uploadedSimChunkAt.clear) uploadedSimChunkAt.clear();
+      if (typeof simLoadedChunkKeys !== "undefined" && simLoadedChunkKeys.clear) simLoadedChunkKeys.clear();
+      liveMobs = [];
+      hoveredMob = null;
+      hoveredStructure = null;
+      for (const s of serverSavedChunksByDim) s.clear();
+      serverSavedChunkCount = 0;
+      serverTerrainRev = "";
+      wakingQueueMsg = "";
       pendingMapTilesCount = 0;
       loadedMapSeedSig = "";
       chestSearchResults = [];

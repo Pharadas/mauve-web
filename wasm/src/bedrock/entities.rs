@@ -4,7 +4,7 @@
 //! All loot table paths and Bedrock actor identifiers are verified directly against
 //! `bedrock-server-1.26.71.1/behavior_packs/vanilla*/`.
 
-use crate::bedrock_blocks::{
+use crate::bedrock::blocks::{
     TAG_COMPOUND, TAG_END, TAG_FLOAT, TAG_LIST, TAG_STRING, write_le_byte, write_le_float,
     write_le_int, write_le_long, write_le_short, write_le_str, write_le_string,
     write_le_tag_header,
@@ -127,7 +127,11 @@ pub fn encode_item_frame_be_nbt(
     write_le_string(
         &mut out,
         "id",
-        if is_glow { "GlowItemFrame" } else { "ItemFrame" },
+        if is_glow {
+            "GlowItemFrame"
+        } else {
+            "ItemFrame"
+        },
     );
     write_le_int(&mut out, "x", pos[0]);
     write_le_int(&mut out, "y", pos[1]);
@@ -416,7 +420,14 @@ pub fn encode_block_entities_0x31_from_slice<'a, F>(
 where
     F: FnMut(i32, i32, i32) -> &'a str,
 {
-    encode_block_entities_0x31_from_slice_with_extras(block_entities, block_name_at, &[], cx, cz, out)
+    encode_block_entities_0x31_from_slice_with_extras(
+        block_entities,
+        block_name_at,
+        &[],
+        cx,
+        cz,
+        out,
+    )
 }
 
 pub fn encode_block_entities_0x31_from_slice_with_extras<'a, F>(
@@ -474,20 +485,23 @@ where
                 if let Some(lt) = loot_table {
                     let b_lt = map_java_loot_table_to_bedrock(&lt);
                     write_le_string(&mut single, "LootTable", &b_lt);
-                    write_le_int(&mut single, "LootTableSeed", (loot_seed & 0xFFFF_FFFF) as i32);
-                } else if let Some(JavaNbtTag::List(items)) = bnbt.get(&JavaString::from("Items"))
-                {
+                    write_le_int(
+                        &mut single,
+                        "LootTableSeed",
+                        (loot_seed & 0xFFFF_FFFF) as i32,
+                    );
+                } else if let Some(JavaNbtTag::List(items)) = bnbt.get(&JavaString::from("Items")) {
                     let mut parsed_items: Vec<(String, i8, i8)> = Vec::new();
                     for item in items.iter().take(54) {
-                        if let JavaNbtTag::Compound(ic) = item {
-                            if let Some(iid) = get_nbt_str(ic, "id") {
-                                let cnt = get_nbt_i64(ic, "count")
-                                    .or_else(|| get_nbt_i64(ic, "Count"))
-                                    .unwrap_or(1)
-                                    .clamp(1, 64) as i8;
-                                let slot = get_nbt_i64(ic, "Slot").unwrap_or(0).clamp(0, 53) as i8;
-                                parsed_items.push((iid, cnt, slot));
-                            }
+                        if let JavaNbtTag::Compound(ic) = item
+                            && let Some(iid) = get_nbt_str(ic, "id")
+                        {
+                            let cnt = get_nbt_i64(ic, "count")
+                                .or_else(|| get_nbt_i64(ic, "Count"))
+                                .unwrap_or(1)
+                                .clamp(1, 64) as i8;
+                            let slot = get_nbt_i64(ic, "Slot").unwrap_or(0).clamp(0, 53) as i8;
+                            parsed_items.push((iid, cnt, slot));
                         }
                     }
                     if parsed_items.is_empty() {
@@ -521,7 +535,11 @@ where
                     .unwrap_or_else(|| "minecraft:pig".to_owned());
                 let b_mob = map_java_entity_id_to_bedrock(&raw_mob);
                 write_le_string(&mut single, "EntityIdentifier", &b_mob);
-                write_le_short(&mut single, "Delay", get_nbt_i64(bnbt, "Delay").unwrap_or(20) as i16);
+                write_le_short(
+                    &mut single,
+                    "Delay",
+                    get_nbt_i64(bnbt, "Delay").unwrap_or(20) as i16,
+                );
                 write_le_short(
                     &mut single,
                     "MinSpawnDelay",
@@ -584,14 +602,22 @@ where
                 if let Some(lt) = loot_table {
                     let b_lt = map_java_loot_table_to_bedrock(&lt);
                     write_le_string(&mut single, "LootTable", &b_lt);
-                    write_le_int(&mut single, "LootTableSeed", (loot_seed & 0xFFFF_FFFF) as i32);
+                    write_le_int(
+                        &mut single,
+                        "LootTableSeed",
+                        (loot_seed & 0xFFFF_FFFF) as i32,
+                    );
                 }
             }
             "DecoratedPot" => {
                 if let Some(lt) = loot_table {
                     let b_lt = map_java_loot_table_to_bedrock(&lt);
                     write_le_string(&mut single, "LootTable", &b_lt);
-                    write_le_int(&mut single, "LootTableSeed", (loot_seed & 0xFFFF_FFFF) as i32);
+                    write_le_int(
+                        &mut single,
+                        "LootTableSeed",
+                        (loot_seed & 0xFFFF_FFFF) as i32,
+                    );
                 }
             }
             "Furnace" | "BlastFurnace" | "Smoker" => {
@@ -644,9 +670,12 @@ where
 /// Deterministic positive 64-bit Bedrock `UniqueID` from `(seed, dim, cx, cz, idx)`.
 fn deterministic_actor_uid(seed: i64, dim: u8, cx: i32, cz: i32, idx: u16) -> i64 {
     let mut h = (seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    h ^= (u64::from(dim) << 56) ^ ((cx as u32 as u64) << 28) ^ (cz as u32 as u64);
+    h ^= ((cx as u32 as u64) << 32) | (cz as u32 as u64);
     h = (h ^ (h >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    h ^= u64::from(idx).wrapping_add(1).wrapping_mul(0x94D0_49BB_1331_11EB);
+    h ^= (u64::from(dim) << 48)
+        ^ u64::from(idx)
+            .wrapping_add(1)
+            .wrapping_mul(0x94D0_49BB_1331_11EB);
     h = (h ^ (h >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     h ^= h >> 31;
     // Keep strictly positive non-zero i64
@@ -686,12 +715,11 @@ fn villager_biome_to_mark_variant(v: &str) -> i32 {
 
 fn extract_equipment_slot(ent: &JavaNbtCompound, slot: &str) -> Option<String> {
     // 1.21.5+ `equipment` compound
-    if let Some(JavaNbtTag::Compound(eq)) = ent.get(&JavaString::from("equipment")) {
-        if let Some(JavaNbtTag::Compound(item)) = eq.get(&JavaString::from(slot)) {
-            if let Some(id) = get_nbt_str(item, "id") {
-                return Some(id);
-            }
-        }
+    if let Some(JavaNbtTag::Compound(eq)) = ent.get(&JavaString::from("equipment"))
+        && let Some(JavaNbtTag::Compound(item)) = eq.get(&JavaString::from(slot))
+        && let Some(id) = get_nbt_str(item, "id")
+    {
+        return Some(id);
     }
     // Legacy `HandItems` / `ArmorItems`
     let (list_key, idx) = match slot {
@@ -703,10 +731,10 @@ fn extract_equipment_slot(ent: &JavaNbtCompound, slot: &str) -> Option<String> {
         "head" => ("ArmorItems", 3),
         _ => return None,
     };
-    if let Some(JavaNbtTag::List(list)) = ent.get(&JavaString::from(list_key)) {
-        if let Some(JavaNbtTag::Compound(item)) = list.get(idx) {
-            return get_nbt_str(item, "id");
-        }
+    if let Some(JavaNbtTag::List(list)) = ent.get(&JavaString::from(list_key))
+        && let Some(JavaNbtTag::Compound(item)) = list.get(idx)
+    {
+        return get_nbt_str(item, "id");
     }
     None
 }
@@ -759,43 +787,83 @@ pub struct BedrockAttribute {
 
 #[inline]
 fn attr_health(hp: f32) -> BedrockAttribute {
-    BedrockAttribute { name: "minecraft:health", base: hp, min: 0.0, max: hp }
+    BedrockAttribute {
+        name: "minecraft:health",
+        base: hp,
+        min: 0.0,
+        max: hp,
+    }
 }
 
 #[inline]
 fn attr_movement(spd: f32) -> BedrockAttribute {
     let max = if spd == 0.0 { 0.0 } else { f32::MAX };
-    BedrockAttribute { name: "minecraft:movement", base: spd, min: 0.0, max }
+    BedrockAttribute {
+        name: "minecraft:movement",
+        base: spd,
+        min: 0.0,
+        max,
+    }
 }
 
 #[inline]
 fn attr_follow_range(base: f32, max: f32) -> BedrockAttribute {
-    BedrockAttribute { name: "minecraft:follow_range", base, min: 0.0, max }
+    BedrockAttribute {
+        name: "minecraft:follow_range",
+        base,
+        min: 0.0,
+        max,
+    }
 }
 
 #[inline]
 fn attr_attack_damage(base: f32, min: f32, max: f32) -> BedrockAttribute {
-    BedrockAttribute { name: "minecraft:attack_damage", base, min, max }
+    BedrockAttribute {
+        name: "minecraft:attack_damage",
+        base,
+        min,
+        max,
+    }
 }
 
 #[inline]
 fn attr_jump_strength(base: f32) -> BedrockAttribute {
-    BedrockAttribute { name: "minecraft:horse.jump_strength", base, min: 0.0, max: f32::MAX }
+    BedrockAttribute {
+        name: "minecraft:horse.jump_strength",
+        base,
+        min: 0.0,
+        max: f32::MAX,
+    }
 }
 
 #[inline]
 fn attr_knockback_resistance(base: f32) -> BedrockAttribute {
-    BedrockAttribute { name: "minecraft:knockback_resistance", base, min: -2.0, max: 1.0 }
+    BedrockAttribute {
+        name: "minecraft:knockback_resistance",
+        base,
+        min: -2.0,
+        max: 1.0,
+    }
 }
 
 #[inline]
 fn attr_underwater_movement(base: f32) -> BedrockAttribute {
-    BedrockAttribute { name: "minecraft:underwater_movement", base, min: 0.0, max: f32::MAX }
+    BedrockAttribute {
+        name: "minecraft:underwater_movement",
+        base,
+        min: 0.0,
+        max: f32::MAX,
+    }
 }
 
 #[inline]
 fn attr_lava_movement(base: f32) -> BedrockAttribute {
-    BedrockAttribute { name: "minecraft:lava_movement", base, min: 0.0, max: f32::MAX }
+    BedrockAttribute {
+        name: "minecraft:lava_movement",
+        base,
+        min: 0.0,
+        max: f32::MAX,
+    }
 }
 
 /// SplitMix64 helper for deterministic per-entity stat rolls (horse speed/jump/health).
@@ -871,7 +939,11 @@ pub fn default_bedrock_attributes(b_id: &str, is_baby: bool, uid: i64) -> Vec<Be
         "minecraft:goat" => vec![
             attr_health(10.0),
             attr_movement(0.4),
-            attr_attack_damage(if is_baby { 1.0 } else { 2.0 }, if is_baby { 1.0 } else { 2.0 }, if is_baby { 1.0 } else { 2.0 }),
+            attr_attack_damage(
+                if is_baby { 1.0 } else { 2.0 },
+                if is_baby { 1.0 } else { 2.0 },
+                if is_baby { 1.0 } else { 2.0 },
+            ),
         ],
         "minecraft:polar_bear" => {
             let mut v = vec![
@@ -1195,7 +1267,11 @@ fn default_bedrock_definitions(
         "minecraft:sheep" => {
             let mut v = vec![
                 "+minecraft:sheep",
-                if is_baby { "+minecraft:sheep_baby" } else { "+minecraft:sheep_adult" },
+                if is_baby {
+                    "+minecraft:sheep_baby"
+                } else {
+                    "+minecraft:sheep_adult"
+                },
                 "+minecraft:sheep_dyeable",
             ];
             if !is_baby {
@@ -1207,27 +1283,47 @@ fn default_bedrock_definitions(
         }
         "minecraft:cow" => vec![
             "+minecraft:cow",
-            if is_baby { "+minecraft:cow_baby" } else { "+minecraft:cow_adult" },
+            if is_baby {
+                "+minecraft:cow_baby"
+            } else {
+                "+minecraft:cow_adult"
+            },
         ],
         "minecraft:pig" => {
             if is_baby {
                 vec!["+minecraft:pig", "+minecraft:pig_baby"]
             } else {
-                vec!["+minecraft:pig", "+minecraft:pig_adult", "+minecraft:pig_unsaddled"]
+                vec![
+                    "+minecraft:pig",
+                    "+minecraft:pig_adult",
+                    "+minecraft:pig_unsaddled",
+                ]
             }
         }
         "minecraft:chicken" => vec![
             "+minecraft:chicken",
-            if is_baby { "+minecraft:chicken_baby" } else { "+minecraft:chicken_adult" },
+            if is_baby {
+                "+minecraft:chicken_baby"
+            } else {
+                "+minecraft:chicken_adult"
+            },
         ],
         "minecraft:wolf" => vec![
             "+minecraft:wolf",
-            if is_baby { "+minecraft:wolf_baby" } else { "+minecraft:wolf_adult" },
+            if is_baby {
+                "+minecraft:wolf_baby"
+            } else {
+                "+minecraft:wolf_adult"
+            },
             "+minecraft:wolf_wild",
             "+minecraft:wolf_leashable",
         ],
         "minecraft:fox" => {
-            let coat = if variant == Some(1) { "+minecraft:fox_arctic" } else { "+minecraft:fox_red" };
+            let coat = if variant == Some(1) {
+                "+minecraft:fox_arctic"
+            } else {
+                "+minecraft:fox_red"
+            };
             if is_baby {
                 vec![
                     "+minecraft:fox",
@@ -1257,7 +1353,11 @@ fn default_bedrock_definitions(
         "minecraft:horse" => {
             let mut v = vec![
                 "+minecraft:horse",
-                if is_baby { "+minecraft:horse_baby" } else { "+minecraft:horse_adult" },
+                if is_baby {
+                    "+minecraft:horse_baby"
+                } else {
+                    "+minecraft:horse_adult"
+                },
             ];
             if !is_baby {
                 v.push("+minecraft:horse_wild");
@@ -1274,14 +1374,22 @@ fn default_bedrock_definitions(
             if is_baby {
                 vec!["+minecraft:donkey", "+minecraft:donkey_baby"]
             } else {
-                vec!["+minecraft:donkey", "+minecraft:donkey_adult", "+minecraft:donkey_wild"]
+                vec![
+                    "+minecraft:donkey",
+                    "+minecraft:donkey_adult",
+                    "+minecraft:donkey_wild",
+                ]
             }
         }
         "minecraft:mule" => {
             if is_baby {
                 vec!["+minecraft:mule", "+minecraft:mule_baby"]
             } else {
-                vec!["+minecraft:mule", "+minecraft:mule_adult", "+minecraft:mule_wild"]
+                vec![
+                    "+minecraft:mule",
+                    "+minecraft:mule_adult",
+                    "+minecraft:mule_wild",
+                ]
             }
         }
         "minecraft:goat" => vec![
@@ -1298,7 +1406,11 @@ fn default_bedrock_definitions(
                 "+minecraft:llama"
             };
             if is_baby {
-                vec![root, "+minecraft:llama_baby", llama_color_definition(variant.unwrap_or(0))]
+                vec![
+                    root,
+                    "+minecraft:llama_baby",
+                    llama_color_definition(variant.unwrap_or(0)),
+                ]
             } else {
                 vec![
                     root,
@@ -1312,18 +1424,34 @@ fn default_bedrock_definitions(
         }
         "minecraft:polar_bear" => {
             if is_baby {
-                vec!["+minecraft:polar_bear", "+minecraft:baby", "+minecraft:baby_wild"]
+                vec![
+                    "+minecraft:polar_bear",
+                    "+minecraft:baby",
+                    "+minecraft:baby_wild",
+                ]
             } else {
-                vec!["+minecraft:polar_bear", "+minecraft:adult", "+minecraft:adult_wild"]
+                vec![
+                    "+minecraft:polar_bear",
+                    "+minecraft:adult",
+                    "+minecraft:adult_wild",
+                ]
             }
         }
         "minecraft:panda" => vec![
             "+minecraft:panda",
-            if is_baby { "+minecraft:panda_baby" } else { "+minecraft:panda_adult" },
+            if is_baby {
+                "+minecraft:panda_baby"
+            } else {
+                "+minecraft:panda_adult"
+            },
         ],
         "minecraft:ocelot" => vec![
             "+minecraft:ocelot",
-            if is_baby { "+minecraft:ocelot_baby" } else { "+minecraft:ocelot_adult" },
+            if is_baby {
+                "+minecraft:ocelot_baby"
+            } else {
+                "+minecraft:ocelot_adult"
+            },
             "+minecraft:ocelot_wild",
         ],
         "minecraft:parrot" => vec![
@@ -1335,9 +1463,17 @@ fn default_bedrock_definitions(
         ],
         "minecraft:camel" => {
             if is_baby {
-                vec!["+minecraft:camel", "+minecraft:camel_baby", "+minecraft:camel_baby_standing"]
+                vec![
+                    "+minecraft:camel",
+                    "+minecraft:camel_baby",
+                    "+minecraft:camel_baby_standing",
+                ]
             } else {
-                vec!["+minecraft:camel", "+minecraft:camel_adult", "+minecraft:camel_standing"]
+                vec![
+                    "+minecraft:camel",
+                    "+minecraft:camel_adult",
+                    "+minecraft:camel_standing",
+                ]
             }
         }
         "minecraft:armadillo" => {
@@ -1357,14 +1493,25 @@ fn default_bedrock_definitions(
                 ]
             }
         }
-        "minecraft:frog" => vec!["+minecraft:frog", frog_variant_definition(variant.unwrap_or(0))],
+        "minecraft:frog" => vec![
+            "+minecraft:frog",
+            frog_variant_definition(variant.unwrap_or(0)),
+        ],
         "minecraft:turtle" => vec![
             "+minecraft:turtle",
-            if is_baby { "+minecraft:baby" } else { "+minecraft:adult" },
+            if is_baby {
+                "+minecraft:baby"
+            } else {
+                "+minecraft:adult"
+            },
         ],
         "minecraft:mooshroom" => vec![
             "+minecraft:mooshroom",
-            if is_baby { "+minecraft:cow_baby" } else { "+minecraft:cow_adult" },
+            if is_baby {
+                "+minecraft:cow_baby"
+            } else {
+                "+minecraft:cow_adult"
+            },
             "+minecraft:mooshroom_red",
         ],
         "minecraft:strider" => {
@@ -1392,7 +1539,11 @@ fn default_bedrock_definitions(
         ],
         "minecraft:sniffer" => vec![
             "+minecraft:sniffer",
-            if is_baby { "+sniffer_baby" } else { "+sniffer_adult" },
+            if is_baby {
+                "+sniffer_baby"
+            } else {
+                "+sniffer_adult"
+            },
             "+pushable",
         ],
         "minecraft:villager_v2" => {
@@ -1423,7 +1574,11 @@ fn default_bedrock_definitions(
         "minecraft:witch" => vec!["+minecraft:witch"],
         "minecraft:cat" => vec![
             "+minecraft:cat",
-            if is_baby { "+minecraft:cat_baby" } else { "+minecraft:cat_adult" },
+            if is_baby {
+                "+minecraft:cat_baby"
+            } else {
+                "+minecraft:cat_adult"
+            },
             "+minecraft:cat_wild",
         ],
         "minecraft:iron_golem" => vec!["+minecraft:iron_golem"],
@@ -1434,7 +1589,11 @@ fn default_bedrock_definitions(
         "minecraft:pillager" => vec!["+minecraft:pillager", "+minecraft:ranged_attack"],
         "minecraft:piglin" => vec![
             "+minecraft:piglin",
-            if is_baby { "+piglin_baby" } else { "+piglin_adult" },
+            if is_baby {
+                "+piglin_baby"
+            } else {
+                "+piglin_adult"
+            },
             "+alert_for_attack_targets",
             "+melee_unit",
             "+attack_cooldown",
@@ -1450,31 +1609,51 @@ fn default_bedrock_definitions(
         ],
         "minecraft:hoglin" => vec![
             "+minecraft:hoglin",
-            if is_baby { "+minecraft:hoglin_baby" } else { "+minecraft:hoglin_adult" },
+            if is_baby {
+                "+minecraft:hoglin_baby"
+            } else {
+                "+minecraft:hoglin_adult"
+            },
         ],
         "minecraft:allay" => vec!["+minecraft:allay", "+pickup_item"],
         "minecraft:zombie" => vec![
             "+minecraft:zombie",
             "+minecraft:zombie_default",
-            if is_baby { "+minecraft:zombie_baby" } else { "+minecraft:zombie_adult" },
+            if is_baby {
+                "+minecraft:zombie_baby"
+            } else {
+                "+minecraft:zombie_adult"
+            },
             "+minecraft:not_on_zombie_horse",
             "+minecraft:can_have_equipment",
         ],
         "minecraft:husk" => vec![
             "+minecraft:husk",
-            if is_baby { "+minecraft:zombie_husk_baby" } else { "+minecraft:zombie_husk_adult" },
+            if is_baby {
+                "+minecraft:zombie_husk_baby"
+            } else {
+                "+minecraft:zombie_husk_adult"
+            },
             "+minecraft:not_on_camel_husk",
         ],
         "minecraft:drowned" => vec![
             "+minecraft:drowned",
             "+minecraft:melee_equipment",
             "+minecraft:melee_mode",
-            if is_baby { "+minecraft:baby_drowned" } else { "+minecraft:adult_drowned" },
+            if is_baby {
+                "+minecraft:baby_drowned"
+            } else {
+                "+minecraft:adult_drowned"
+            },
             "+minecraft:wander_mode",
         ],
         "minecraft:zombie_pigman" => vec![
             "+minecraft:zombie_pigman",
-            if is_baby { "+minecraft:pig_zombie_baby" } else { "+minecraft:pig_zombie_adult" },
+            if is_baby {
+                "+minecraft:pig_zombie_baby"
+            } else {
+                "+minecraft:pig_zombie_adult"
+            },
             "+minecraft:pig_zombie_calm",
         ],
         "minecraft:skeleton" => vec!["+minecraft:skeleton", "+minecraft:ranged_attack"],
@@ -1484,15 +1663,27 @@ fn default_bedrock_definitions(
         "minecraft:creeper" => vec!["+minecraft:creeper"],
         "minecraft:spider" => vec!["+minecraft:spider", "+minecraft:spider_neutral"],
         "minecraft:cave_spider" => vec!["+minecraft:cave_spider", "+minecraft:spider_neutral"],
-        "minecraft:enderman" => vec!["+minecraft:enderman", "+minecraft:enderman_calm", "+minecraft:not_riding"],
+        "minecraft:enderman" => vec![
+            "+minecraft:enderman",
+            "+minecraft:enderman_calm",
+            "+minecraft:not_riding",
+        ],
         "minecraft:blaze" => vec!["+minecraft:blaze", "+mode_switcher"],
         "minecraft:ghast" => vec!["+minecraft:ghast"],
         "minecraft:guardian" => vec!["+minecraft:guardian"],
         "minecraft:elder_guardian" => vec!["+minecraft:elder_guardian"],
         "minecraft:silverfish" => vec!["+minecraft:silverfish", "+minecraft:silverfish_calm"],
         "minecraft:breeze" => vec!["+minecraft:breeze"],
-        "minecraft:slime" => vec!["+minecraft:slime", "+minecraft:slime_medium", "+minecraft:slime_aggressive"],
-        "minecraft:magma_cube" => vec!["+minecraft:magma_cube", "+minecraft:slime_medium", "+minecraft:slime_aggressive"],
+        "minecraft:slime" => vec![
+            "+minecraft:slime",
+            "+minecraft:slime_medium",
+            "+minecraft:slime_aggressive",
+        ],
+        "minecraft:magma_cube" => vec![
+            "+minecraft:magma_cube",
+            "+minecraft:slime_medium",
+            "+minecraft:slime_aggressive",
+        ],
         _ => Vec::new(),
     }
 }
@@ -1524,7 +1715,11 @@ fn write_bedrock_properties(out: &mut Vec<u8>, b_id: &str, climate_variant: Opti
     match b_id {
         "minecraft:pig" | "minecraft:cow" | "minecraft:chicken" => {
             write_le_tag_header(out, TAG_COMPOUND, "properties");
-            write_le_string(out, "minecraft:climate_variant", climate_variant.unwrap_or("temperate"));
+            write_le_string(
+                out,
+                "minecraft:climate_variant",
+                climate_variant.unwrap_or("temperate"),
+            );
             write_le_string(out, "minecraft:sound_variant", "default");
             out.push(TAG_END);
         }
@@ -1636,9 +1831,8 @@ pub fn encode_bedrock_entities_from_slice_with_extras(
             continue;
         }
         let b_id = map_java_entity_id_to_bedrock(&raw_id);
-        let pos_vec = get_nbt_f32_list(ent, "Pos").unwrap_or_else(|| {
-            vec![(cx * 16 + 8) as f32, 64.0, (cz * 16 + 8) as f32]
-        });
+        let pos_vec = get_nbt_f32_list(ent, "Pos")
+            .unwrap_or_else(|| vec![(cx * 16 + 8) as f32, 64.0, (cz * 16 + 8) as f32]);
         if pos_vec.len() < 3 {
             continue;
         }
@@ -1690,8 +1884,10 @@ pub fn encode_bedrock_entities_from_slice_with_extras(
 
         match src {
             PreparedActor::JavaStructure(ent) => {
-                let is_baby =
-                    matches!(ent.get(&JavaString::from("IsBaby")), Some(JavaNbtTag::Byte(1)));
+                let is_baby = matches!(
+                    ent.get(&JavaString::from("IsBaby")),
+                    Some(JavaNbtTag::Byte(1))
+                );
                 let attrs = default_bedrock_attributes(&b_id, is_baby, uid);
                 write_bedrock_attributes(&mut nbt, &attrs);
                 if is_baby {
@@ -1725,19 +1921,19 @@ pub fn encode_bedrock_entities_from_slice_with_extras(
                         variant_opt = Some(*v);
                         write_le_int(&mut nbt, "Variant", *v);
                     }
-                } else if let Some(vstr) = get_nbt_str(ent, "variant") {
-                    if b_id == "minecraft:cat" {
-                        let cv = cat_variant_str_to_bedrock_int(&vstr);
-                        variant_opt = Some(cv);
-                        write_le_int(&mut nbt, "Variant", cv);
-                    }
+                } else if let Some(vstr) = get_nbt_str(ent, "variant")
+                    && b_id == "minecraft:cat"
+                {
+                    let cv = cat_variant_str_to_bedrock_int(&vstr);
+                    variant_opt = Some(cv);
+                    write_le_int(&mut nbt, "Variant", cv);
                 }
-                if let Some(JavaNbtTag::Compound(vd)) = ent.get(&JavaString::from("VillagerData")) {
-                    if let Some(vtype) = get_nbt_str(vd, "type") {
-                        let mv = villager_biome_to_mark_variant(&vtype);
-                        mark_variant_opt = Some(mv);
-                        write_le_int(&mut nbt, "MarkVariant", mv);
-                    }
+                if let Some(JavaNbtTag::Compound(vd)) = ent.get(&JavaString::from("VillagerData"))
+                    && let Some(vtype) = get_nbt_str(vd, "type")
+                {
+                    let mv = villager_biome_to_mark_variant(&vtype);
+                    mark_variant_opt = Some(mv);
+                    write_le_int(&mut nbt, "MarkVariant", mv);
                 }
 
                 let defs = default_bedrock_definitions(
@@ -1912,8 +2108,12 @@ pub fn encode_hardcoded_spawn_areas_0x39(
                 for p in &s.pieces {
                     let pb = p.bounding_box();
                     for k in 0..3 {
-                        if pb.min[k] < umin[k] { umin[k] = pb.min[k]; }
-                        if pb.max[k] > umax[k] { umax[k] = pb.max[k]; }
+                        if pb.min[k] < umin[k] {
+                            umin[k] = pb.min[k];
+                        }
+                        if pb.max[k] > umax[k] {
+                            umax[k] = pb.max[k];
+                        }
                     }
                 }
                 if umin[0] <= umax[0]
@@ -2168,49 +2368,108 @@ mod tests {
         let pig = by_id(b"minecraft:pig");
         assert!(pig.len() < 1200, "pig NBT size {}", pig.len());
         let pig_attrs = extract_attributes_from_le_nbt(pig);
-        let (_, pmv, pcur, pmin, pmax) = pig_attrs.iter().find(|a| a.0 == "minecraft:movement").unwrap();
+        let (_, pmv, pcur, pmin, pmax) = pig_attrs
+            .iter()
+            .find(|a| a.0 == "minecraft:movement")
+            .unwrap();
         assert!((*pmv - 0.25).abs() < 1e-6 && (*pcur - 0.25).abs() < 1e-6);
         assert_eq!(*pmin, 0.0);
         assert_eq!(*pmax, f32::MAX);
-        assert!(pig.windows(b"+minecraft:pig_unsaddled".len()).any(|w| w == b"+minecraft:pig_unsaddled"));
-        assert!(pig.windows(b"minecraft:sound_variant".len()).any(|w| w == b"minecraft:sound_variant"));
+        assert!(
+            pig.windows(b"+minecraft:pig_unsaddled".len())
+                .any(|w| w == b"+minecraft:pig_unsaddled")
+        );
+        assert!(
+            pig.windows(b"minecraft:sound_variant".len())
+                .any(|w| w == b"minecraft:sound_variant")
+        );
 
         // Horse: mv in [0.1125, 0.3375], hp in [15, 30] (NOT FLT_MAX!), jump in [0.4, 1.0], coat+markings defs
         let horse = by_id(b"minecraft:horse");
         let h_attrs = extract_attributes_from_le_nbt(horse);
-        let (_, hmv, _, _, _) = h_attrs.iter().find(|a| a.0 == "minecraft:movement").unwrap();
+        let (_, hmv, _, _, _) = h_attrs
+            .iter()
+            .find(|a| a.0 == "minecraft:movement")
+            .unwrap();
         let (_, hhp, _, _, hhp_max) = h_attrs.iter().find(|a| a.0 == "minecraft:health").unwrap();
-        let (_, hjmp, _, _, _) = h_attrs.iter().find(|a| a.0 == "minecraft:horse.jump_strength").unwrap();
+        let (_, hjmp, _, _, _) = h_attrs
+            .iter()
+            .find(|a| a.0 == "minecraft:horse.jump_strength")
+            .unwrap();
         assert!((0.1125..=0.3375).contains(hmv), "horse mv={hmv}");
-        assert!((15.0..=30.0).contains(hhp) && (*hhp - *hhp_max).abs() < 1e-6, "horse hp={hhp}/{hhp_max}");
+        assert!(
+            (15.0..=30.0).contains(hhp) && (*hhp - *hhp_max).abs() < 1e-6,
+            "horse hp={hhp}/{hhp_max}"
+        );
         assert!((0.4..=1.0).contains(hjmp), "horse jump={hjmp}");
-        assert!(horse.windows(b"+minecraft:base_chestnut".len()).any(|w| w == b"+minecraft:base_chestnut"));
-        assert!(horse.windows(b"+minecraft:markings_white_details".len()).any(|w| w == b"+minecraft:markings_white_details"));
+        assert!(
+            horse
+                .windows(b"+minecraft:base_chestnut".len())
+                .any(|w| w == b"+minecraft:base_chestnut")
+        );
+        assert!(
+            horse
+                .windows(b"+minecraft:markings_white_details".len())
+                .any(|w| w == b"+minecraft:markings_white_details")
+        );
 
         // Baby sheep: mv=0.25, hp=8, must NOT have +minecraft:loot_wooly or +minecraft:rideable_wooly
         let sheep = by_id(b"minecraft:sheep");
         let s_attrs = extract_attributes_from_le_nbt(sheep);
-        assert!((s_attrs.iter().find(|a| a.0 == "minecraft:movement").unwrap().1 - 0.25).abs() < 1e-6);
-        assert!(sheep.windows(b"+minecraft:sheep_baby".len()).any(|w| w == b"+minecraft:sheep_baby"));
-        assert!(!sheep.windows(b"+minecraft:loot_wooly".len()).any(|w| w == b"+minecraft:loot_wooly"));
+        assert!(
+            (s_attrs
+                .iter()
+                .find(|a| a.0 == "minecraft:movement")
+                .unwrap()
+                .1
+                - 0.25)
+                .abs()
+                < 1e-6
+        );
+        assert!(
+            sheep
+                .windows(b"+minecraft:sheep_baby".len())
+                .any(|w| w == b"+minecraft:sheep_baby")
+        );
+        assert!(
+            !sheep
+                .windows(b"+minecraft:loot_wooly".len())
+                .any(|w| w == b"+minecraft:loot_wooly")
+        );
 
         // Rabbit: authentic +adult + +coat_desert (NOT +minecraft:adult)
         let rabbit = by_id(b"minecraft:rabbit");
         let r_attrs = extract_attributes_from_le_nbt(rabbit);
-        assert!((r_attrs.iter().find(|a| a.0 == "minecraft:movement").unwrap().1 - 0.3).abs() < 1e-6);
+        assert!(
+            (r_attrs
+                .iter()
+                .find(|a| a.0 == "minecraft:movement")
+                .unwrap()
+                .1
+                - 0.3)
+                .abs()
+                < 1e-6
+        );
         assert!(rabbit.windows(b"+adult".len()).any(|w| w == b"+adult"));
-        assert!(rabbit.windows(b"+coat_desert".len()).any(|w| w == b"+coat_desert"));
+        assert!(
+            rabbit
+                .windows(b"+coat_desert".len())
+                .any(|w| w == b"+coat_desert")
+        );
     }
 
     #[test]
     fn java_structure_horse_splits_packed_variant_and_emits_attributes() {
         let mut horse = JavaNbtCompound::new();
         horse.insert("id".into(), JavaNbtTag::String("minecraft:horse".into()));
-        horse.insert("Pos".into(), JavaNbtTag::List(vec![
-            JavaNbtTag::Double(8.5f64.to_bits()),
-            JavaNbtTag::Double(65.0f64.to_bits()),
-            JavaNbtTag::Double(8.5f64.to_bits()),
-        ]));
+        horse.insert(
+            "Pos".into(),
+            JavaNbtTag::List(vec![
+                JavaNbtTag::Double(8.5f64.to_bits()),
+                JavaNbtTag::Double(65.0f64.to_bits()),
+                JavaNbtTag::Double(8.5f64.to_bits()),
+            ]),
+        );
         // Java packed Variant: coat=3 (brown), markings=4 (black_dots) -> 3 | (4 << 8) = 1027
         horse.insert("Variant".into(), JavaNbtTag::Int(3 | (4 << 8)));
 
@@ -2218,37 +2477,93 @@ mod tests {
         assert_eq!(encoded.len(), 1);
         let nbt = &encoded[0].1;
         let attrs = extract_attributes_from_le_nbt(nbt);
-        let mv = attrs.iter().find(|a| a.0 == "minecraft:movement").unwrap().1;
+        let mv = attrs
+            .iter()
+            .find(|a| a.0 == "minecraft:movement")
+            .unwrap()
+            .1;
         assert!((0.1125..=0.3375).contains(&mv), "structure horse mv={mv}");
-        assert!(nbt.windows(b"+minecraft:base_brown".len()).any(|w| w == b"+minecraft:base_brown"));
-        assert!(nbt.windows(b"+minecraft:markings_black_dots".len()).any(|w| w == b"+minecraft:markings_black_dots"));
-        assert!(nbt.windows(b"MarkVariant".len()).any(|w| w == b"MarkVariant"));
+        assert!(
+            nbt.windows(b"+minecraft:base_brown".len())
+                .any(|w| w == b"+minecraft:base_brown")
+        );
+        assert!(
+            nbt.windows(b"+minecraft:markings_black_dots".len())
+                .any(|w| w == b"+minecraft:markings_black_dots")
+        );
+        assert!(
+            nbt.windows(b"MarkVariant".len())
+                .any(|w| w == b"MarkVariant")
+        );
     }
 
     #[test]
     fn every_species_and_fallback_has_finite_movement_and_health_attributes() {
         let species = [
-            "minecraft:pig", "minecraft:horse", "minecraft:cow", "minecraft:sheep",
-            "minecraft:chicken", "minecraft:wolf", "minecraft:fox", "minecraft:rabbit",
-            "minecraft:donkey", "minecraft:mule", "minecraft:goat", "minecraft:llama",
-            "minecraft:trader_llama", "minecraft:polar_bear", "minecraft:panda",
-            "minecraft:ocelot", "minecraft:parrot", "minecraft:camel", "minecraft:armadillo",
-            "minecraft:frog", "minecraft:turtle", "minecraft:mooshroom", "minecraft:strider",
-            "minecraft:bee", "minecraft:sniffer", "minecraft:villager_v2",
-            "minecraft:wandering_trader", "minecraft:iron_golem", "minecraft:snow_golem",
-            "minecraft:witch", "minecraft:cat", "minecraft:shulker", "minecraft:vindicator",
-            "minecraft:evocation_illager", "minecraft:pillager", "minecraft:piglin",
-            "minecraft:piglin_brute", "minecraft:hoglin", "minecraft:allay",
-            "minecraft:zombie", "minecraft:skeleton", "minecraft:creeper", "minecraft:spider",
+            "minecraft:pig",
+            "minecraft:horse",
+            "minecraft:cow",
+            "minecraft:sheep",
+            "minecraft:chicken",
+            "minecraft:wolf",
+            "minecraft:fox",
+            "minecraft:rabbit",
+            "minecraft:donkey",
+            "minecraft:mule",
+            "minecraft:goat",
+            "minecraft:llama",
+            "minecraft:trader_llama",
+            "minecraft:polar_bear",
+            "minecraft:panda",
+            "minecraft:ocelot",
+            "minecraft:parrot",
+            "minecraft:camel",
+            "minecraft:armadillo",
+            "minecraft:frog",
+            "minecraft:turtle",
+            "minecraft:mooshroom",
+            "minecraft:strider",
+            "minecraft:bee",
+            "minecraft:sniffer",
+            "minecraft:villager_v2",
+            "minecraft:wandering_trader",
+            "minecraft:iron_golem",
+            "minecraft:snow_golem",
+            "minecraft:witch",
+            "minecraft:cat",
+            "minecraft:shulker",
+            "minecraft:vindicator",
+            "minecraft:evocation_illager",
+            "minecraft:pillager",
+            "minecraft:piglin",
+            "minecraft:piglin_brute",
+            "minecraft:hoglin",
+            "minecraft:allay",
+            "minecraft:zombie",
+            "minecraft:skeleton",
+            "minecraft:creeper",
+            "minecraft:spider",
             "minecraft:unknown_future_mob",
         ];
         for id in species {
             for is_baby in [false, true] {
                 let attrs = default_bedrock_attributes(id, is_baby, 424242);
-                let hp = attrs.iter().find(|a| a.name == "minecraft:health").expect("health");
-                let mv = attrs.iter().find(|a| a.name == "minecraft:movement").expect("movement");
-                assert!(hp.base > 0.0 && hp.base.is_finite() && hp.max == hp.base, "{id}: bad hp {hp:?}");
-                assert!(mv.base >= 0.0 && mv.base <= 0.6 && mv.base.is_finite(), "{id}: bad mv {mv:?}");
+                let hp = attrs
+                    .iter()
+                    .find(|a| a.name == "minecraft:health")
+                    .expect("health");
+                let mv = attrs
+                    .iter()
+                    .find(|a| a.name == "minecraft:movement")
+                    .expect("movement");
+                assert!(
+                    hp.base > 0.0 && hp.base.is_finite() && hp.max == hp.base,
+                    "{id}: bad hp {hp:?}"
+                );
+                assert!(
+                    mv.base >= 0.0 && mv.base <= 0.6 && mv.base.is_finite(),
+                    "{id}: bad mv {mv:?}"
+                );
             }
         }
     }

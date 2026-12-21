@@ -29,7 +29,7 @@ pub fn locate_structure_json(
         None => (names_csv, None),
     };
     let names: Vec<String> = names_part
-        .split(|c| c == ',' || c == '\n' || c == ';')
+        .split([',', '\n', ';'])
         .map(|s| s.trim())
         .filter(|s| !s.is_empty())
         .map(|s| {
@@ -48,7 +48,7 @@ pub fn locate_structure_json(
     let found = if skip_known {
         let mut explicit_skips: HashSet<(i32, i32)> = HashSet::new();
         if let Some(skip_str) = explicit_skip_part {
-            for tok in skip_str.split(|c| c == ',' || c == ';' || c == '\n') {
+            for tok in skip_str.split([',', ';', '\n']) {
                 let tok = tok.trim();
                 if let Some((x_s, z_s)) = tok.split_once(':')
                     && let (Ok(cx), Ok(cz)) = (x_s.trim().parse::<i32>(), z_s.trim().parse::<i32>())
@@ -79,6 +79,7 @@ pub fn locate_structure_json(
 
 /// Locates the closest 3D biome matching any of `names_csv` (comma-separated biome IDs).
 /// Returns compact JSON: `{"found":true,"name":"...","x":...,"y":...,"z":...}` or `{"found":false}`.
+#[allow(clippy::too_many_arguments)]
 pub fn locate_biome_json(
     worker: &mut GeneratorWorker,
     names_csv: &str,
@@ -90,7 +91,7 @@ pub fn locate_biome_json(
     max_y: i32,
 ) -> String {
     let targets: Vec<String> = names_csv
-        .split(|c| c == ',' || c == '\n' || c == ';')
+        .split([',', '\n', ';'])
         .map(|s| s.trim())
         .filter(|s| !s.is_empty())
         .map(|s| {

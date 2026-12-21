@@ -17,12 +17,13 @@ where rustup >nul 2>&1 && (
   )
 )
 
-echo [MAUVE-WEB] Building web\mauve-worldgen.wasm (SIMD128 + bulk-memory)...
+echo [MAUVE-WEB] Building web\wasm\mauve-worldgen.wasm (SIMD128 + bulk-memory)...
 pushd "%ROOT_DIR%\wasm"
 set "RUSTFLAGS=-C target-feature=+simd128,+bulk-memory"
 cargo build --target wasm32-unknown-unknown --release || (popd & exit /b 1)
 popd
 
-copy /y "%ROOT_DIR%\wasm\target\wasm32-unknown-unknown\release\mauve_worldgen.wasm" "%ROOT_DIR%\web\mauve-worldgen.wasm" >nul
-echo [MAUVE-WEB] Build complete: web\mauve-worldgen.wasm
+if not exist "%ROOT_DIR%\web\wasm" mkdir "%ROOT_DIR%\web\wasm"
+copy /y "%ROOT_DIR%\wasm\target\wasm32-unknown-unknown\release\mauve_worldgen.wasm" "%ROOT_DIR%\web\wasm\mauve-worldgen.wasm" >nul
+echo [MAUVE-WEB] Build complete: web\wasm\mauve-worldgen.wasm
 exit /b 0

@@ -20,11 +20,11 @@
 //!    cauldrons (`cauldron_liquid: "water", fill_level: 2|4|6`) + `Cauldron` BlockEntity (`PotionId`,
 //!    `PotionType: 0s`) matching vanilla Bedrock Witch Hut potion probabilities.
 
-use crate::bedrock_blocks::{
+use crate::bedrock::blocks::{
     BedrockBlockCache, cauldron_block_nbt, frame_block_nbt, huge_mushroom_block_nbt, log_block_nbt,
     simple_block_nbt, snow_layer_block_nbt, vine_block_nbt,
 };
-use crate::bedrock_entities::{
+use crate::bedrock::entities::{
     BedrockSpawnMob, encode_cauldron_be_nbt, encode_item_frame_be_nbt, is_java_item_frame_entity,
 };
 use crate::bundle::WasmWorldgenBundle;
@@ -330,7 +330,10 @@ fn is_replaceable_surface(name: &str) -> bool {
 
 #[inline]
 fn is_air_like(name: &str) -> bool {
-    matches!(name, "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air")
+    matches!(
+        name,
+        "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+    )
 }
 
 /// Returns `true` for Bedrock 1.26.71.1 snow-loggable 1-block flora (aligned with
@@ -384,7 +387,7 @@ fn compute_surface_top_y(proto: &ProtoChunk, bundle: &WasmWorldgenBundle) -> [i3
 
     let mut sec_non_air = [false; 24];
     let mut top_sec: isize = -1;
-    for sec in 0..num_sections {
+    for (sec, has_solid) in sec_non_air.iter_mut().enumerate().take(num_sections) {
         if let Some(s) = proto.terrain.section(sec) {
             let (pal, cnts, _, _) = s.raw_palette_parts();
             if pal
@@ -392,7 +395,7 @@ fn compute_surface_top_y(proto: &ProtoChunk, bundle: &WasmWorldgenBundle) -> [i3
                 .zip(cnts)
                 .any(|(&st, &cnt)| cnt > 0 && !block_states.get(st).is_air())
             {
-                sec_non_air[sec] = true;
+                *has_solid = true;
                 top_sec = sec as isize;
             }
         }
@@ -551,7 +554,8 @@ pub fn convert_item_frame_entities(
         let drop_chance = get_nbt_f32(ent, "ItemDropChance").unwrap_or(1.0);
 
         overlay.set_layer0(lx, by, lz, frame_block_nbt(is_glow, facing, is_map));
-        let be_nbt = encode_item_frame_be_nbt(is_glow, [bx, by, bz], item_id.as_deref(), rot, drop_chance);
+        let be_nbt =
+            encode_item_frame_be_nbt(is_glow, [bx, by, bz], item_id.as_deref(), rot, drop_chance);
         overlay
             .extra_bes
             .push(([bx, by, bz], be_nbt, item_id.is_some()));
@@ -623,8 +627,12 @@ fn populate_swamp_hut_cauldrons(
             for p in &s.pieces {
                 let pb = p.bounding_box();
                 for k in 0..3 {
-                    if pb.min[k] < umin[k] { umin[k] = pb.min[k]; }
-                    if pb.max[k] > umax[k] { umax[k] = pb.max[k]; }
+                    if pb.min[k] < umin[k] {
+                        umin[k] = pb.min[k];
+                    }
+                    if pb.max[k] > umax[k] {
+                        umax[k] = pb.max[k];
+                    }
                 }
             }
             if umin[0] <= umax[0] {
@@ -872,7 +880,13 @@ fn place_fallen_log(
         let sx = rng.range_inclusive(sx_lo as usize, sx_hi as usize) as i32;
         let sz = rng.range_inclusive(sz_lo as usize, sz_hi as usize) as i32;
 
-        let Some(ground_y) = find_ground_y(proto, reg, sx as usize, sz as usize, tops[((sz as usize) << 4) | (sx as usize)]) else {
+        let Some(ground_y) = find_ground_y(
+            proto,
+            reg,
+            sx as usize,
+            sz as usize,
+            tops[((sz as usize) << 4) | (sx as usize)],
+        ) else {
             continue;
         };
         let base_y = ground_y + 1;
@@ -912,7 +926,9 @@ fn place_fallen_log(
             }
             if step == 0 && stump_h == 2 {
                 let above = block_name_at(proto, reg, lx, base_y + 1, lz);
-                if !is_replaceable_surface(above) || in_any_structure(struct_boxes, wx, base_y + 1, wz) {
+                if !is_replaceable_surface(above)
+                    || in_any_structure(struct_boxes, wx, base_y + 1, wz)
+                {
                     valid = false;
                     break;
                 }
@@ -928,7 +944,7 @@ fn place_fallen_log(
 
         // 1. Stump (height 1 or 2)
         for h in 0..stump_h {
-            overlay.set_layer0(sx as usize, base_y + h as i32, sz as usize, vertical_log.clone());
+            overlay.set_layer0(sx as usize, base_y + h, sz as usize, vertical_log.clone());
         }
 
         // 2. Gap at step 1: clear any grass/snow cleanly to air if replaceable non-air
@@ -947,14 +963,21 @@ fn place_fallen_log(
 
             // Top embellishments (mushrooms, moss carpet, snow)
             let above_name = block_name_at(proto, reg, lx as usize, base_y + 1, lz as usize);
-            if is_air_like(above_name) && !overlay.has_layer0_override(lx as usize, base_y + 1, lz as usize) {
+            if is_air_like(above_name)
+                && !overlay.has_layer0_override(lx as usize, base_y + 1, lz as usize)
+            {
                 if spec.allow_mushrooms && rng.chance_pct(24) {
                     let mush = if rng.chance_pct(50) {
                         "minecraft:red_mushroom"
                     } else {
                         "minecraft:brown_mushroom"
                     };
-                    overlay.set_layer0(lx as usize, base_y + 1, lz as usize, simple_block_nbt(mush));
+                    overlay.set_layer0(
+                        lx as usize,
+                        base_y + 1,
+                        lz as usize,
+                        simple_block_nbt(mush),
+                    );
                 } else if spec.allow_moss && rng.chance_pct(35) {
                     overlay.set_layer0(
                         lx as usize,
@@ -993,7 +1016,12 @@ fn place_fallen_log(
                     {
                         let bits = vine_bits_toward(vx, vz, lx, lz);
                         if bits != 0 {
-                            overlay.set_layer0(vx as usize, base_y, vz as usize, vine_block_nbt(bits));
+                            overlay.set_layer0(
+                                vx as usize,
+                                base_y,
+                                vz as usize,
+                                vine_block_nbt(bits),
+                            );
                         }
                     }
                 }
@@ -1045,7 +1073,13 @@ fn place_swamp_huge_mushroom(
     for _ in 0..6 {
         let sx = rng.range_inclusive(3, 12) as i32;
         let sz = rng.range_inclusive(3, 12) as i32;
-        let Some(ground_y) = find_ground_y(proto, reg, sx as usize, sz as usize, tops[((sz as usize) << 4) | (sx as usize)]) else {
+        let Some(ground_y) = find_ground_y(
+            proto,
+            reg,
+            sx as usize,
+            sz as usize,
+            tops[((sz as usize) << 4) | (sx as usize)],
+        ) else {
             continue;
         };
         let base_y = ground_y + 1;
@@ -1062,7 +1096,11 @@ fn place_swamp_huge_mushroom(
 
         // Verify stem column & cap clearance + structure avoidance
         let cap_rad = if is_red { 1i32 } else { 2i32 };
-        let cap_y_lo = if is_red { base_y + stem_h - 3 } else { base_y + stem_h };
+        let cap_y_lo = if is_red {
+            base_y + stem_h - 3
+        } else {
+            base_y + stem_h
+        };
         let cap_y_hi = base_y + stem_h;
         let mut clear = true;
         for h in 0..stem_h {
@@ -1288,6 +1326,7 @@ fn apply_vined_dying_tree(
 /// 1.26.71.1 snow-logged blocks:
 /// - **Layer 0**: `minecraft:snow_layer { covered_bit: 1b, height: 0 }`
 /// - **Layer 1**: the plant's mapped Bedrock NBT (`minecraft:short_grass`, `minecraft:fern`, etc.)
+#[allow(clippy::too_many_arguments)]
 fn apply_snow_logged_flora(
     proto: &ProtoChunk,
     bundle: &WasmWorldgenBundle,
@@ -1381,152 +1420,537 @@ struct PassiveHerdEntry {
 /// Vanilla Bedrock-accurate Overworld biome initial passive herd spawn table.
 fn biome_passive_herd_table(bed_bio: i32) -> &'static [PassiveHerdEntry] {
     const PLAINS: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:sheep", weight: 12, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:pig", weight: 10, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:chicken", weight: 10, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:cow", weight: 8, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:horse", weight: 5, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:donkey", weight: 1, min_count: 1, max_count: 2 },
+        PassiveHerdEntry {
+            id: "minecraft:sheep",
+            weight: 12,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:pig",
+            weight: 10,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:chicken",
+            weight: 10,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:cow",
+            weight: 8,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:horse",
+            weight: 5,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:donkey",
+            weight: 1,
+            min_count: 1,
+            max_count: 2,
+        },
     ];
     const FOREST: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:sheep", weight: 12, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:pig", weight: 10, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:chicken", weight: 10, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:cow", weight: 8, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:wolf", weight: 5, min_count: 2, max_count: 4 },
+        PassiveHerdEntry {
+            id: "minecraft:sheep",
+            weight: 12,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:pig",
+            weight: 10,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:chicken",
+            weight: 10,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:cow",
+            weight: 8,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:wolf",
+            weight: 5,
+            min_count: 2,
+            max_count: 4,
+        },
     ];
     const WOODLAND: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:sheep", weight: 12, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:pig", weight: 10, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:chicken", weight: 10, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:cow", weight: 8, min_count: 2, max_count: 4 },
+        PassiveHerdEntry {
+            id: "minecraft:sheep",
+            weight: 12,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:pig",
+            weight: 10,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:chicken",
+            weight: 10,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:cow",
+            weight: 8,
+            min_count: 2,
+            max_count: 4,
+        },
     ];
     const TAIGA: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:sheep", weight: 12, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:pig", weight: 10, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:chicken", weight: 10, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:cow", weight: 8, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:wolf", weight: 8, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:fox", weight: 8, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:rabbit", weight: 4, min_count: 2, max_count: 3 },
+        PassiveHerdEntry {
+            id: "minecraft:sheep",
+            weight: 12,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:pig",
+            weight: 10,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:chicken",
+            weight: 10,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:cow",
+            weight: 8,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:wolf",
+            weight: 8,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:fox",
+            weight: 8,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:rabbit",
+            weight: 4,
+            min_count: 2,
+            max_count: 3,
+        },
     ];
     const SNOWY_TAIGA: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:wolf", weight: 8, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:fox", weight: 8, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:rabbit", weight: 6, min_count: 2, max_count: 3 },
-        PassiveHerdEntry { id: "minecraft:sheep", weight: 10, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:pig", weight: 8, min_count: 2, max_count: 4 },
+        PassiveHerdEntry {
+            id: "minecraft:wolf",
+            weight: 8,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:fox",
+            weight: 8,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:rabbit",
+            weight: 6,
+            min_count: 2,
+            max_count: 3,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:sheep",
+            weight: 10,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:pig",
+            weight: 8,
+            min_count: 2,
+            max_count: 4,
+        },
     ];
     const SNOWY_PLAINS: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:rabbit", weight: 10, min_count: 2, max_count: 3 },
-        PassiveHerdEntry { id: "minecraft:polar_bear", weight: 3, min_count: 1, max_count: 2 },
+        PassiveHerdEntry {
+            id: "minecraft:rabbit",
+            weight: 10,
+            min_count: 2,
+            max_count: 3,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:polar_bear",
+            weight: 3,
+            min_count: 1,
+            max_count: 2,
+        },
     ];
     const SNOWY_SLOPES: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:goat", weight: 6, min_count: 1, max_count: 3 },
-        PassiveHerdEntry { id: "minecraft:rabbit", weight: 4, min_count: 2, max_count: 3 },
+        PassiveHerdEntry {
+            id: "minecraft:goat",
+            weight: 6,
+            min_count: 1,
+            max_count: 3,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:rabbit",
+            weight: 4,
+            min_count: 2,
+            max_count: 3,
+        },
     ];
-    const PEAKS: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:goat", weight: 6, min_count: 1, max_count: 3 },
-    ];
+    const PEAKS: &[PassiveHerdEntry] = &[PassiveHerdEntry {
+        id: "minecraft:goat",
+        weight: 6,
+        min_count: 1,
+        max_count: 3,
+    }];
     const GROVE: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:wolf", weight: 8, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:fox", weight: 8, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:rabbit", weight: 8, min_count: 2, max_count: 3 },
+        PassiveHerdEntry {
+            id: "minecraft:wolf",
+            weight: 8,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:fox",
+            weight: 8,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:rabbit",
+            weight: 8,
+            min_count: 2,
+            max_count: 3,
+        },
     ];
     const MEADOW: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:sheep", weight: 6, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:rabbit", weight: 4, min_count: 2, max_count: 3 },
-        PassiveHerdEntry { id: "minecraft:donkey", weight: 2, min_count: 1, max_count: 2 },
+        PassiveHerdEntry {
+            id: "minecraft:sheep",
+            weight: 6,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:rabbit",
+            weight: 4,
+            min_count: 2,
+            max_count: 3,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:donkey",
+            weight: 2,
+            min_count: 1,
+            max_count: 2,
+        },
     ];
     const CHERRY_GROVE: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:sheep", weight: 6, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:pig", weight: 6, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:rabbit", weight: 4, min_count: 2, max_count: 3 },
+        PassiveHerdEntry {
+            id: "minecraft:sheep",
+            weight: 6,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:pig",
+            weight: 6,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:rabbit",
+            weight: 4,
+            min_count: 2,
+            max_count: 3,
+        },
     ];
     const HILLS: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:sheep", weight: 12, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:pig", weight: 10, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:chicken", weight: 10, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:cow", weight: 8, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:llama", weight: 6, min_count: 2, max_count: 4 },
+        PassiveHerdEntry {
+            id: "minecraft:sheep",
+            weight: 12,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:pig",
+            weight: 10,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:chicken",
+            weight: 10,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:cow",
+            weight: 8,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:llama",
+            weight: 6,
+            min_count: 2,
+            max_count: 4,
+        },
     ];
     const SAVANNA: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:armadillo", weight: 10, min_count: 2, max_count: 3 },
-        PassiveHerdEntry { id: "minecraft:sheep", weight: 12, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:pig", weight: 10, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:chicken", weight: 10, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:cow", weight: 8, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:horse", weight: 4, min_count: 2, max_count: 4 },
+        PassiveHerdEntry {
+            id: "minecraft:armadillo",
+            weight: 10,
+            min_count: 2,
+            max_count: 3,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:sheep",
+            weight: 12,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:pig",
+            weight: 10,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:chicken",
+            weight: 10,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:cow",
+            weight: 8,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:horse",
+            weight: 4,
+            min_count: 2,
+            max_count: 4,
+        },
     ];
     const SAVANNA_PLATEAU: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:llama", weight: 8, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:armadillo", weight: 10, min_count: 2, max_count: 3 },
-        PassiveHerdEntry { id: "minecraft:sheep", weight: 10, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:cow", weight: 8, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:horse", weight: 4, min_count: 2, max_count: 4 },
+        PassiveHerdEntry {
+            id: "minecraft:llama",
+            weight: 8,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:armadillo",
+            weight: 10,
+            min_count: 2,
+            max_count: 3,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:sheep",
+            weight: 10,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:cow",
+            weight: 8,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:horse",
+            weight: 4,
+            min_count: 2,
+            max_count: 4,
+        },
     ];
-    const BADLANDS: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:armadillo", weight: 10, min_count: 2, max_count: 3 },
-    ];
+    const BADLANDS: &[PassiveHerdEntry] = &[PassiveHerdEntry {
+        id: "minecraft:armadillo",
+        weight: 10,
+        min_count: 2,
+        max_count: 3,
+    }];
     const DESERT: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:rabbit", weight: 8, min_count: 2, max_count: 3 },
-        PassiveHerdEntry { id: "minecraft:camel", weight: 2, min_count: 1, max_count: 2 },
+        PassiveHerdEntry {
+            id: "minecraft:rabbit",
+            weight: 8,
+            min_count: 2,
+            max_count: 3,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:camel",
+            weight: 2,
+            min_count: 1,
+            max_count: 2,
+        },
     ];
     const JUNGLE: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:parrot", weight: 18, min_count: 1, max_count: 2 },
-        PassiveHerdEntry { id: "minecraft:chicken", weight: 10, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:pig", weight: 10, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:sheep", weight: 8, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:cow", weight: 6, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:ocelot", weight: 4, min_count: 1, max_count: 2 },
-        PassiveHerdEntry { id: "minecraft:panda", weight: 3, min_count: 1, max_count: 2 },
+        PassiveHerdEntry {
+            id: "minecraft:parrot",
+            weight: 18,
+            min_count: 1,
+            max_count: 2,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:chicken",
+            weight: 10,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:pig",
+            weight: 10,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:sheep",
+            weight: 8,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:cow",
+            weight: 6,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:ocelot",
+            weight: 4,
+            min_count: 1,
+            max_count: 2,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:panda",
+            weight: 3,
+            min_count: 1,
+            max_count: 2,
+        },
     ];
     const BAMBOO_JUNGLE: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:panda", weight: 24, min_count: 1, max_count: 2 },
-        PassiveHerdEntry { id: "minecraft:parrot", weight: 14, min_count: 1, max_count: 2 },
-        PassiveHerdEntry { id: "minecraft:chicken", weight: 8, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:ocelot", weight: 3, min_count: 1, max_count: 2 },
+        PassiveHerdEntry {
+            id: "minecraft:panda",
+            weight: 24,
+            min_count: 1,
+            max_count: 2,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:parrot",
+            weight: 14,
+            min_count: 1,
+            max_count: 2,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:chicken",
+            weight: 8,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:ocelot",
+            weight: 3,
+            min_count: 1,
+            max_count: 2,
+        },
     ];
     const SWAMP: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:frog", weight: 12, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:sheep", weight: 10, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:pig", weight: 10, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:chicken", weight: 8, min_count: 2, max_count: 4 },
-        PassiveHerdEntry { id: "minecraft:cow", weight: 6, min_count: 2, max_count: 4 },
+        PassiveHerdEntry {
+            id: "minecraft:frog",
+            weight: 12,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:sheep",
+            weight: 10,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:pig",
+            weight: 10,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:chicken",
+            weight: 8,
+            min_count: 2,
+            max_count: 4,
+        },
+        PassiveHerdEntry {
+            id: "minecraft:cow",
+            weight: 6,
+            min_count: 2,
+            max_count: 4,
+        },
     ];
-    const MANGROVE: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:frog", weight: 12, min_count: 2, max_count: 4 },
-    ];
-    const MUSHROOM: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:mooshroom", weight: 10, min_count: 2, max_count: 4 },
-    ];
-    const BEACH: &[PassiveHerdEntry] = &[
-        PassiveHerdEntry { id: "minecraft:turtle", weight: 8, min_count: 1, max_count: 3 },
-    ];
+    const MANGROVE: &[PassiveHerdEntry] = &[PassiveHerdEntry {
+        id: "minecraft:frog",
+        weight: 12,
+        min_count: 2,
+        max_count: 4,
+    }];
+    const MUSHROOM: &[PassiveHerdEntry] = &[PassiveHerdEntry {
+        id: "minecraft:mooshroom",
+        weight: 10,
+        min_count: 2,
+        max_count: 4,
+    }];
+    const BEACH: &[PassiveHerdEntry] = &[PassiveHerdEntry {
+        id: "minecraft:turtle",
+        weight: 8,
+        min_count: 1,
+        max_count: 3,
+    }];
 
     match bed_bio {
-        1 | 129 => PLAINS,                       // plains, sunflower_plains
-        4 | 132 => FOREST,                       // forest, flower_forest
-        27 | 29 | 34 | 155 | 193 => WOODLAND,    // birch, dark_forest, windswept_forest, og_birch, pale_garden
-        5 | 32 | 160 => TAIGA,                   // taiga, og_pine_taiga, og_spruce_taiga
-        30 => SNOWY_TAIGA,                       // snowy_taiga
-        12 | 140 => SNOWY_PLAINS,                // snowy_plains, ice_spikes
-        184 => SNOWY_SLOPES,                     // snowy_slopes
-        182 | 183 => PEAKS,                      // jagged_peaks, frozen_peaks
-        185 => GROVE,                            // grove
-        186 => MEADOW,                           // meadow
-        192 => CHERRY_GROVE,                     // cherry_grove
-        3 | 131 => HILLS,                        // windswept_hills, windswept_gravelly_hills
-        35 | 163 => SAVANNA,                     // savanna, windswept_savanna
-        36 => SAVANNA_PLATEAU,                   // savanna_plateau
-        37 | 38 | 165 => BADLANDS,               // badlands, wooded_badlands, eroded_badlands
-        2 => DESERT,                             // desert
-        21 | 23 => JUNGLE,                       // jungle, sparse_jungle
-        48 => BAMBOO_JUNGLE,                     // bamboo_jungle
-        6 => SWAMP,                              // swamp
-        191 => MANGROVE,                         // mangrove_swamp
-        14 => MUSHROOM,                          // mushroom_fields
-        16 => BEACH,                             // beach
+        1 | 129 => PLAINS,                    // plains, sunflower_plains
+        4 | 132 => FOREST,                    // forest, flower_forest
+        27 | 29 | 34 | 155 | 193 => WOODLAND, // birch, dark_forest, windswept_forest, og_birch, pale_garden
+        5 | 32 | 160 => TAIGA,                // taiga, og_pine_taiga, og_spruce_taiga
+        30 => SNOWY_TAIGA,                    // snowy_taiga
+        12 | 140 => SNOWY_PLAINS,             // snowy_plains, ice_spikes
+        184 => SNOWY_SLOPES,                  // snowy_slopes
+        182 | 183 => PEAKS,                   // jagged_peaks, frozen_peaks
+        185 => GROVE,                         // grove
+        186 => MEADOW,                        // meadow
+        192 => CHERRY_GROVE,                  // cherry_grove
+        3 | 131 => HILLS,                     // windswept_hills, windswept_gravelly_hills
+        35 | 163 => SAVANNA,                  // savanna, windswept_savanna
+        36 => SAVANNA_PLATEAU,                // savanna_plateau
+        37 | 38 | 165 => BADLANDS,            // badlands, wooded_badlands, eroded_badlands
+        2 => DESERT,                          // desert
+        21 | 23 => JUNGLE,                    // jungle, sparse_jungle
+        48 => BAMBOO_JUNGLE,                  // bamboo_jungle
+        6 => SWAMP,                           // swamp
+        191 => MANGROVE,                      // mangrove_swamp
+        14 => MUSHROOM,                       // mushroom_fields
+        16 => BEACH,                          // beach
         _ => &[],
     }
 }
@@ -1600,7 +2024,10 @@ fn is_valid_passive_ground(mob_id: &str, ground_name: &str) -> bool {
         ),
         "minecraft:rabbit" => matches!(
             ground_name,
-            "minecraft:grass_block" | "minecraft:sand" | "minecraft:snow_block" | "minecraft:podzol"
+            "minecraft:grass_block"
+                | "minecraft:sand"
+                | "minecraft:snow_block"
+                | "minecraft:podzol"
         ),
         "minecraft:frog" => matches!(
             ground_name,
@@ -1656,6 +2083,7 @@ fn is_canopy_or_passable(name: &str) -> bool {
 /// Descends through tree canopies (`*_leaves`, `vine`) and thin ground cover (`snow`,
 /// `short_grass`, etc.) — matching vanilla's `MOTION_BLOCKING_NO_LEAVES` heightmap — so
 /// forest, taiga, dark forest, jungle, and swamp herds spawn reliably on the forest floor!
+#[allow(clippy::too_many_arguments)]
 fn find_mob_ground_y(
     proto: &ProtoChunk,
     reg: &BlockRegistry,
@@ -1716,9 +2144,7 @@ fn make_biome_passive_mob(
     rng: &mut ChunkRng,
 ) -> BedrockSpawnMob {
     let yaw = ((rng.next_u64() % 360) as f32) - 180.0;
-    let is_baby = mob_id != "minecraft:parrot"
-        && mob_id != "minecraft:frog"
-        && rng.chance_pct(8);
+    let is_baby = mob_id != "minecraft:parrot" && mob_id != "minecraft:frog" && rng.chance_pct(8);
     let color = if mob_id == "minecraft:sheep" {
         Some(roll_natural_sheep_color(rng))
     } else {
@@ -1733,9 +2159,9 @@ fn make_biome_passive_mob(
     let variant = match mob_id {
         "minecraft:fox" => Some(if matches!(bed_bio, 30 | 185) { 1 } else { 0 }),
         "minecraft:rabbit" => Some(match bed_bio {
-            2 => 4,                                      // gold desert rabbit
+            2 => 4, // gold desert rabbit
             12 | 30 | 140 | 184 | 185 => {
-                if rng.chance_pct(80) { 1 } else { 3 }   // white / black-and-white snowy rabbit
+                if rng.chance_pct(80) { 1 } else { 3 } // white / black-and-white snowy rabbit
             }
             _ => match rng.next_usize(3) {
                 0 => 0,
@@ -1769,6 +2195,7 @@ fn make_biome_passive_mob(
 /// Pass 6: Deterministically spawns initial chunk-generation passive biome herds in Overworld
 /// (~14% of land chunks -> ~11 herds / ~30–40 animals across a 9×9 spawn neighborhood) and
 /// Striders on open Nether lava lakes (~10% of Nether chunks).
+#[allow(clippy::too_many_arguments)]
 fn spawn_initial_passive_mobs(
     proto: &ProtoChunk,
     bundle: &WasmWorldgenBundle,
@@ -1908,9 +2335,9 @@ fn spawn_initial_passive_mobs(
             used[col] = true;
             let wx = cx * 16 + lx as i32;
             let wz = cz * 16 + lz as i32;
-            overlay.extra_mobs.push(make_biome_passive_mob(
-                chosen.id, bed_bio, wx, gy, wz, rng,
-            ));
+            overlay
+                .extra_mobs
+                .push(make_biome_passive_mob(chosen.id, bed_bio, wx, gy, wz, rng));
             spawned += 1;
         }
     }
@@ -2094,11 +2521,11 @@ pub fn build_bedrock_parity_overlay_with_tops(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bedrock::{BedrockAuditStats, encode_subchunk_v8_from_yzx_with_overlay};
-    use crate::bedrock_blocks::{TAG_COMPOUND, TAG_END, TAG_STRING, map_java_state_to_bedrock};
-    use crate::bedrock_entities::{
+    use crate::bedrock::blocks::{TAG_COMPOUND, TAG_END, TAG_STRING, map_java_state_to_bedrock};
+    use crate::bedrock::entities::{
         encode_bedrock_entities_from_slice, encode_block_entities_0x31_from_slice_with_extras,
     };
+    use crate::bedrock::{BedrockAuditStats, encode_subchunk_v8_from_yzx_with_overlay};
 
     #[test]
     fn item_frame_entities_convert_to_bedrock_blocks_and_bes_without_armor_stands() {
@@ -2107,7 +2534,10 @@ mod tests {
         elytra_item.insert("count".into(), JavaNbtTag::Int(1));
 
         let mut frame_ent = JavaNbtCompound::new();
-        frame_ent.insert("id".into(), JavaNbtTag::String("minecraft:item_frame".into()));
+        frame_ent.insert(
+            "id".into(),
+            JavaNbtTag::String("minecraft:item_frame".into()),
+        );
         frame_ent.insert("TileX".into(), JavaNbtTag::Int(20)); // chunk cx=1, lx=4
         frame_ent.insert("TileY".into(), JavaNbtTag::Int(80)); // sec=(80 - (-64))/16 = 9, ly=0
         frame_ent.insert("TileZ".into(), JavaNbtTag::Int(-11)); // chunk cz=-1, lz=5
@@ -2116,11 +2546,17 @@ mod tests {
         frame_ent.insert("Item".into(), JavaNbtTag::Compound(elytra_item));
 
         let mut map_item = JavaNbtCompound::new();
-        map_item.insert("id".into(), JavaNbtTag::String("minecraft:filled_map".into()));
+        map_item.insert(
+            "id".into(),
+            JavaNbtTag::String("minecraft:filled_map".into()),
+        );
         map_item.insert("Count".into(), JavaNbtTag::Byte(1));
 
         let mut glow_ent = JavaNbtCompound::new();
-        glow_ent.insert("id".into(), JavaNbtTag::String("minecraft:glow_item_frame".into()));
+        glow_ent.insert(
+            "id".into(),
+            JavaNbtTag::String("minecraft:glow_item_frame".into()),
+        );
         glow_ent.insert("TileX".into(), JavaNbtTag::Int(21));
         glow_ent.insert("TileY".into(), JavaNbtTag::Int(80));
         glow_ent.insert("TileZ".into(), JavaNbtTag::Int(-11));
@@ -2135,11 +2571,20 @@ mod tests {
         assert_eq!(overlay.extra_bes.len(), 2);
 
         // Verify Layer-0 blocks are real minecraft:frame and minecraft:glow_frame
-        let f0 = overlay.layer0.get(&(9, (4 << 8) | (5 << 4) | 0)).unwrap();
-        assert!(f0.windows(b"minecraft:frame".len()).any(|w| w == b"minecraft:frame"));
-        assert!(f0.windows(b"facing_direction".len()).any(|w| w == b"facing_direction"));
-        let f1 = overlay.layer0.get(&(9, (5 << 8) | (5 << 4) | 0)).unwrap();
-        assert!(f1.windows(b"minecraft:glow_frame".len()).any(|w| w == b"minecraft:glow_frame"));
+        let f0 = overlay.layer0.get(&(9, ((4 << 8) | (5 << 4)))).unwrap();
+        assert!(
+            f0.windows(b"minecraft:frame".len())
+                .any(|w| w == b"minecraft:frame")
+        );
+        assert!(
+            f0.windows(b"facing_direction".len())
+                .any(|w| w == b"facing_direction")
+        );
+        let f1 = overlay.layer0.get(&(9, ((5 << 8) | (5 << 4)))).unwrap();
+        assert!(
+            f1.windows(b"minecraft:glow_frame".len())
+                .any(|w| w == b"minecraft:glow_frame")
+        );
 
         // Verify 0x31 BEs contain ItemFrame+elytra and GlowItemFrame+filled_map
         let mut be_out = Vec::new();
@@ -2153,14 +2598,33 @@ mod tests {
         );
         assert_eq!(be_cnt, 2);
         assert_eq!(loot_cnt, 2);
-        assert!(be_out.windows(b"ItemFrame".len()).any(|w| w == b"ItemFrame"));
-        assert!(be_out.windows(b"GlowItemFrame".len()).any(|w| w == b"GlowItemFrame"));
-        assert!(be_out.windows(b"minecraft:elytra".len()).any(|w| w == b"minecraft:elytra"));
-        assert!(be_out.windows(b"minecraft:filled_map".len()).any(|w| w == b"minecraft:filled_map"));
+        assert!(
+            be_out
+                .windows(b"ItemFrame".len())
+                .any(|w| w == b"ItemFrame")
+        );
+        assert!(
+            be_out
+                .windows(b"GlowItemFrame".len())
+                .any(|w| w == b"GlowItemFrame")
+        );
+        assert!(
+            be_out
+                .windows(b"minecraft:elytra".len())
+                .any(|w| w == b"minecraft:elytra")
+        );
+        assert!(
+            be_out
+                .windows(b"minecraft:filled_map".len())
+                .any(|w| w == b"minecraft:filled_map")
+        );
 
         // Verify NO fake minecraft:armor_stand actors are emitted!
         let actors = encode_bedrock_entities_from_slice(&ents, 42, 2, 1, -1);
-        assert!(actors.is_empty(), "item_frame/glow_item_frame must NOT emit armor_stand actors");
+        assert!(
+            actors.is_empty(),
+            "item_frame/glow_item_frame must NOT emit armor_stand actors"
+        );
     }
 
     #[test]
@@ -2181,10 +2645,12 @@ mod tests {
                 "minecraft:poppy": 4
             }
         }"#;
-        let reg = BlockRegistry::from_facts_json_bytes(states_json.as_bytes()).unwrap().0;
+        let reg = BlockRegistry::from_facts_json_bytes(states_json.as_bytes())
+            .unwrap()
+            .0;
 
         let mut yzx = [0u32; 4096];
-        yzx[(0 << 8) | (0 << 4) | 0] = 1; // grass_block
+        yzx[0] = 1; // grass_block
         yzx[(1 << 8) | (2 << 4) | 3] = 2; // waterlogged oak_stairs at (x=3, y=1, z=2)
         yzx[(1 << 8) | (4 << 4) | 5] = 3; // short_grass at (x=5, y=1, z=4)
         yzx[(1 << 8) | (6 << 4) | 7] = 4; // poppy at (x=7, y=1, z=6)
@@ -2192,8 +2658,20 @@ mod tests {
         // Overlay snow-logging at (x=5, y=1, z=4) and (x=7, y=1, z=6):
         // Layer 0 = snow_layer{covered_bit: 1b, height: 0}, Layer 1 = short_grass / poppy!
         let mut overlay = BedrockChunkOverlay::new(0, 16);
-        overlay.set_layer0_and_layer1(5, 1, 4, snow_layer_block_nbt(0, true), simple_block_nbt("minecraft:short_grass"));
-        overlay.set_layer0_and_layer1(7, 1, 6, snow_layer_block_nbt(0, true), simple_block_nbt("minecraft:poppy"));
+        overlay.set_layer0_and_layer1(
+            5,
+            1,
+            4,
+            snow_layer_block_nbt(0, true),
+            simple_block_nbt("minecraft:short_grass"),
+        );
+        overlay.set_layer0_and_layer1(
+            7,
+            1,
+            6,
+            snow_layer_block_nbt(0, true),
+            simple_block_nbt("minecraft:poppy"),
+        );
 
         let mut cache = BedrockBlockCache::new();
         let mut stats = BedrockAuditStats::default();
@@ -2212,11 +2690,26 @@ mod tests {
         assert_eq!(out[1], 2);
 
         // Verify SubChunk blob contains snow_layer + covered_bit in Layer 0, AND water + short_grass + poppy in Layer 1!
-        assert!(out.windows(b"minecraft:snow_layer".len()).any(|w| w == b"minecraft:snow_layer"));
-        assert!(out.windows(b"covered_bit".len()).any(|w| w == b"covered_bit"));
-        assert!(out.windows(b"minecraft:water".len()).any(|w| w == b"minecraft:water"));
-        assert!(out.windows(b"minecraft:short_grass".len()).any(|w| w == b"minecraft:short_grass"));
-        assert!(out.windows(b"minecraft:poppy".len()).any(|w| w == b"minecraft:poppy"));
+        assert!(
+            out.windows(b"minecraft:snow_layer".len())
+                .any(|w| w == b"minecraft:snow_layer")
+        );
+        assert!(
+            out.windows(b"covered_bit".len())
+                .any(|w| w == b"covered_bit")
+        );
+        assert!(
+            out.windows(b"minecraft:water".len())
+                .any(|w| w == b"minecraft:water")
+        );
+        assert!(
+            out.windows(b"minecraft:short_grass".len())
+                .any(|w| w == b"minecraft:short_grass")
+        );
+        assert!(
+            out.windows(b"minecraft:poppy".len())
+                .any(|w| w == b"minecraft:poppy")
+        );
 
         // Walk the exact SubChunk v8 structure to verify 0 trailing bytes & valid Layer 1 palette size = 4 (air, water, short_grass, poppy)
         fn skip_compound(buf: &[u8], mut p: usize) -> usize {
@@ -2230,7 +2723,9 @@ mod tests {
             loop {
                 let tid = buf[p];
                 p += 1;
-                if tid == TAG_END { return p; }
+                if tid == TAG_END {
+                    return p;
+                }
                 let klen = u16::from_le_bytes([buf[p], buf[p + 1]]) as usize;
                 p += 2 + klen;
                 p = match tid {
@@ -2255,7 +2750,7 @@ mod tests {
             assert_eq!(hdr & 1, 0);
             let bits = (hdr >> 1) as usize;
             let pw = 32 / bits;
-            let nw = (4096 + pw - 1) / pw;
+            let nw = 4096_usize.div_ceil(pw);
             p += nw * 4;
             let plen = i32::from_le_bytes(out[p..p + 4].try_into().unwrap()) as usize;
             p += 4;
@@ -2265,7 +2760,10 @@ mod tests {
             }
         }
         assert_eq!(p, out.len());
-        assert_eq!(pal_lens[1], 4, "Layer 1 must have [air, water, short_grass, poppy]");
+        assert_eq!(
+            pal_lens[1], 4,
+            "Layer 1 must have [air, water, short_grass, poppy]"
+        );
     }
 
     #[test]
@@ -2285,7 +2783,10 @@ mod tests {
 
         // Verify Cauldron block + BE encoding
         let cb = cauldron_block_nbt("water", 4);
-        assert!(cb.windows(b"cauldron_liquid".len()).any(|w| w == b"cauldron_liquid"));
+        assert!(
+            cb.windows(b"cauldron_liquid".len())
+                .any(|w| w == b"cauldron_liquid")
+        );
         assert!(cb.windows(b"fill_level".len()).any(|w| w == b"fill_level"));
         let cbe = encode_cauldron_be_nbt([10, 66, -20], 21, 0);
         assert!(cbe.windows(b"Cauldron".len()).any(|w| w == b"Cauldron"));
@@ -2327,11 +2828,23 @@ mod tests {
         // Verify huge mushroom block mapping includes huge_mushroom_bits
         let red_cap = map_java_state_to_bedrock(
             "minecraft:red_mushroom_block",
-            &[("up".into(), "true".into()), ("north".into(), "true".into())],
+            &[
+                ("up".into(), "true".into()),
+                ("north".into(), "true".into()),
+            ],
         );
-        assert!(red_cap.nbt.windows(b"huge_mushroom_bits".len()).any(|w| w == b"huge_mushroom_bits"));
+        assert!(
+            red_cap
+                .nbt
+                .windows(b"huge_mushroom_bits".len())
+                .any(|w| w == b"huge_mushroom_bits")
+        );
         let stem = map_java_state_to_bedrock("minecraft:mushroom_stem", &[]);
-        assert!(stem.nbt.windows(b"huge_mushroom_bits".len()).any(|w| w == b"huge_mushroom_bits"));
+        assert!(
+            stem.nbt
+                .windows(b"huge_mushroom_bits".len())
+                .any(|w| w == b"huge_mushroom_bits")
+        );
 
         // Verify snowy biomes & snow-loggable flora allowlist
         assert!(is_snowy_bedrock_biome(30)); // snowy_taiga
@@ -2345,12 +2858,12 @@ mod tests {
 
     #[test]
     fn passive_biome_mobs_and_structure_mobs_encode_valid_bedrock_nbt_deterministically() {
-        use crate::bedrock_entities::encode_bedrock_entities_from_slice_with_extras;
+        use crate::bedrock::entities::encode_bedrock_entities_from_slice_with_extras;
 
         // Every major Overworld land biome must have a non-empty passive herd table
         for bio in [
-            1, 2, 3, 4, 5, 6, 12, 14, 16, 21, 23, 27, 29, 30, 32, 34, 35, 36, 37, 38, 48, 129,
-            131, 132, 140, 155, 160, 163, 165, 182, 183, 184, 185, 186, 191, 192, 193,
+            1, 2, 3, 4, 5, 6, 12, 14, 16, 21, 23, 27, 29, 30, 32, 34, 35, 36, 37, 38, 48, 129, 131,
+            132, 140, 155, 160, 163, 165, 182, 183, 184, 185, 186, 191, 192, 193,
         ] {
             assert!(
                 !biome_passive_herd_table(bio).is_empty(),
@@ -2394,13 +2907,44 @@ mod tests {
         assert_ne!(encoded[0].0, encoded[2].0);
 
         // Verify authentic BDS 1.26.71.1 fields (`definitions`, `Persistent`, `minecraft:climate_variant`, `minecraft:villager_v2`)
-        let all_bytes: Vec<u8> = encoded.iter().flat_map(|(_, b)| b.iter().copied()).collect();
-        assert!(all_bytes.windows(b"minecraft:sheep".len()).any(|w| w == b"minecraft:sheep"));
-        assert!(all_bytes.windows(b"minecraft:cow".len()).any(|w| w == b"minecraft:cow"));
-        assert!(all_bytes.windows(b"minecraft:villager_v2".len()).any(|w| w == b"minecraft:villager_v2"));
-        assert!(all_bytes.windows(b"definitions".len()).any(|w| w == b"definitions"));
-        assert!(all_bytes.windows(b"+minecraft:sheep_dyeable".len()).any(|w| w == b"+minecraft:sheep_dyeable"));
-        assert!(all_bytes.windows(b"minecraft:climate_variant".len()).any(|w| w == b"minecraft:climate_variant"));
-        assert!(all_bytes.windows(b"LeasherID".len()).any(|w| w == b"LeasherID"));
+        let all_bytes: Vec<u8> = encoded
+            .iter()
+            .flat_map(|(_, b)| b.iter().copied())
+            .collect();
+        assert!(
+            all_bytes
+                .windows(b"minecraft:sheep".len())
+                .any(|w| w == b"minecraft:sheep")
+        );
+        assert!(
+            all_bytes
+                .windows(b"minecraft:cow".len())
+                .any(|w| w == b"minecraft:cow")
+        );
+        assert!(
+            all_bytes
+                .windows(b"minecraft:villager_v2".len())
+                .any(|w| w == b"minecraft:villager_v2")
+        );
+        assert!(
+            all_bytes
+                .windows(b"definitions".len())
+                .any(|w| w == b"definitions")
+        );
+        assert!(
+            all_bytes
+                .windows(b"+minecraft:sheep_dyeable".len())
+                .any(|w| w == b"+minecraft:sheep_dyeable")
+        );
+        assert!(
+            all_bytes
+                .windows(b"minecraft:climate_variant".len())
+                .any(|w| w == b"minecraft:climate_variant")
+        );
+        assert!(
+            all_bytes
+                .windows(b"LeasherID".len())
+                .any(|w| w == b"LeasherID")
+        );
     }
 }

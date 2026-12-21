@@ -70,9 +70,13 @@ impl LeafDistanceTable {
                 continue;
             };
             let name = st.name.as_str();
+            let short_name = name.strip_prefix("minecraft:").unwrap_or(name);
             if name.ends_with("_log")
                 || name.ends_with("_wood")
-                || name.ends_with("_stem")
+                || short_name == "crimson_stem"
+                || short_name == "warped_stem"
+                || short_name == "stripped_crimson_stem"
+                || short_name == "stripped_warped_stem"
                 || name.ends_with("_hyphae")
             {
                 prevents_decay[i] = true;
@@ -115,7 +119,11 @@ impl LeafDistanceTable {
 
     #[inline]
     pub fn with_distance(&self, state_raw: u32, dist: u8) -> u32 {
-        let g = self.leaf_group.get(state_raw as usize).copied().unwrap_or(u16::MAX);
+        let g = self
+            .leaf_group
+            .get(state_raw as usize)
+            .copied()
+            .unwrap_or(u16::MAX);
         if g == u16::MAX || !(1..=7).contains(&dist) {
             return state_raw;
         }
@@ -155,18 +163,44 @@ pub(crate) struct TreePalette {
 impl TreePalette {
     fn from_registry(reg: &BlockRegistry) -> Self {
         let get = |name: &str, fallback: BlockStateId| reg.default_state(name).unwrap_or(fallback);
-        let oak_log = reg.default_state("minecraft:oak_log").unwrap_or(BlockStateId(0));
+        let oak_log = reg
+            .default_state("minecraft:oak_log")
+            .unwrap_or(BlockStateId(0));
         let oak_leaves = reg.default_state("minecraft:oak_leaves").unwrap_or(oak_log);
         Self {
             oak: (oak_log, oak_leaves),
-            birch: (get("minecraft:birch_log", oak_log), get("minecraft:birch_leaves", oak_leaves)),
-            spruce: (get("minecraft:spruce_log", oak_log), get("minecraft:spruce_leaves", oak_leaves)),
-            dark_oak: (get("minecraft:dark_oak_log", oak_log), get("minecraft:dark_oak_leaves", oak_leaves)),
-            pale_oak: (get("minecraft:pale_oak_log", oak_log), get("minecraft:pale_oak_leaves", oak_leaves)),
-            jungle: (get("minecraft:jungle_log", oak_log), get("minecraft:jungle_leaves", oak_leaves)),
-            acacia: (get("minecraft:acacia_log", oak_log), get("minecraft:acacia_leaves", oak_leaves)),
-            cherry: (get("minecraft:cherry_log", oak_log), get("minecraft:cherry_leaves", oak_leaves)),
-            mangrove: (get("minecraft:mangrove_log", oak_log), get("minecraft:mangrove_leaves", oak_leaves)),
+            birch: (
+                get("minecraft:birch_log", oak_log),
+                get("minecraft:birch_leaves", oak_leaves),
+            ),
+            spruce: (
+                get("minecraft:spruce_log", oak_log),
+                get("minecraft:spruce_leaves", oak_leaves),
+            ),
+            dark_oak: (
+                get("minecraft:dark_oak_log", oak_log),
+                get("minecraft:dark_oak_leaves", oak_leaves),
+            ),
+            pale_oak: (
+                get("minecraft:pale_oak_log", oak_log),
+                get("minecraft:pale_oak_leaves", oak_leaves),
+            ),
+            jungle: (
+                get("minecraft:jungle_log", oak_log),
+                get("minecraft:jungle_leaves", oak_leaves),
+            ),
+            acacia: (
+                get("minecraft:acacia_log", oak_log),
+                get("minecraft:acacia_leaves", oak_leaves),
+            ),
+            cherry: (
+                get("minecraft:cherry_log", oak_log),
+                get("minecraft:cherry_leaves", oak_leaves),
+            ),
+            mangrove: (
+                get("minecraft:mangrove_log", oak_log),
+                get("minecraft:mangrove_leaves", oak_leaves),
+            ),
             soil_states: [
                 reg.default_state("minecraft:grass_block"),
                 reg.default_state("minecraft:podzol"),
@@ -191,7 +225,9 @@ fn classify_biome_tree_style(name: &str) -> (BiomeTreeStyle, u8) {
         "minecraft:forest" | "minecraft:flower_forest" | "minecraft:windswept_forest" => {
             (BiomeTreeStyle::ForestOakBirch, 7)
         }
-        "minecraft:birch_forest" | "minecraft:old_growth_birch_forest" => (BiomeTreeStyle::Birch, 7),
+        "minecraft:birch_forest" | "minecraft:old_growth_birch_forest" => {
+            (BiomeTreeStyle::Birch, 7)
+        }
         "minecraft:dark_forest" => (BiomeTreeStyle::DarkOak, 10),
         "minecraft:pale_garden" => (BiomeTreeStyle::PaleOak, 10),
         "minecraft:taiga"
@@ -401,11 +437,17 @@ fn build_delta_priority(data: &GeneratorData) -> Vec<u8> {
                 || name == "minecraft:sculk_sensor"
                 || name == "minecraft:sculk_shrieker"
                 || name == "minecraft:dripstone_block"
-                || name == "minecraft:pointed_dripstone" => 3,
+                || name == "minecraft:pointed_dripstone" =>
+            {
+                3
+            }
             _ if name.ends_with("_log")
                 || name.ends_with("_wood")
                 || name.ends_with("_stem")
-                || name.ends_with("_hyphae") => 4,
+                || name.ends_with("_hyphae") =>
+            {
+                4
+            }
             _ if name.ends_with("_planks")
                 || name.ends_with("_bricks")
                 || name.ends_with("_brick_stairs")
@@ -438,7 +480,10 @@ fn build_delta_priority(data: &GeneratorData) -> Vec<u8> {
                 || name.starts_with("minecraft:waxed_")
                 || name.starts_with("minecraft:oxidized_")
                 || name.starts_with("minecraft:weathered_")
-                || name.starts_with("minecraft:exposed_") => 5,
+                || name.starts_with("minecraft:exposed_") =>
+            {
+                5
+            }
             _ => 2,
         };
         prio.push(p);
@@ -448,11 +493,11 @@ fn build_delta_priority(data: &GeneratorData) -> Vec<u8> {
 
 /// Multi-version Minecraft `1.18.2`–`26.3+` chunk wire format capability flags (stored in `MLGT` v3).
 pub const WIRE_FLAG_HEIGHTMAPS_BINARY: u32 = 1 << 0; // 1.21.5+ (proto >= 770)
-pub const WIRE_FLAG_NBT_NAMED_ROOT: u32 = 1 << 1;    // 1.18.0-1.20.1 (proto <= 763)
-pub const WIRE_FLAG_FIXED_SIZE_LONGS: u32 = 1 << 2;  // 1.21.5+ (proto >= 770)
+pub const WIRE_FLAG_NBT_NAMED_ROOT: u32 = 1 << 1; // 1.18.0-1.20.1 (proto <= 763)
+pub const WIRE_FLAG_FIXED_SIZE_LONGS: u32 = 1 << 2; // 1.21.5+ (proto >= 770)
 pub const WIRE_FLAG_SECTION_FLUID_CNT: u32 = 1 << 3; // 26.1+ (proto >= 775)
 pub const WIRE_FLAG_LIGHT_TRUST_EDGES: u32 = 1 << 4; // 1.18.0-1.19.4 (proto <= 762)
-pub const WIRE_FLAG_BIOMES_4096: u32 = 1 << 5;       // 26.4+ (proto >= 778): 16x16x16 per-block biomes
+pub const WIRE_FLAG_BIOMES_4096: u32 = 1 << 5; // 26.4+ (proto >= 778): 16x16x16 per-block biomes
 
 pub const WIRE_FLAGS_26_3: u32 =
     WIRE_FLAG_HEIGHTMAPS_BINARY | WIRE_FLAG_FIXED_SIZE_LONGS | WIRE_FLAG_SECTION_FLUID_CNT;
@@ -531,7 +576,9 @@ fn parse_mlgt_footer(bytes: &[u8], expected_states: usize) -> Result<Option<Mlgt
     let be_count = get_u32(&mut cur)? as usize;
     // Each BE type entry encodes at least `id: u32` (4B) + `slen: u16` (2B) = 6 bytes.
     if be_count > cur.len() / 6 {
-        return Err(format!("truncated MLGT block entity table (count={be_count})"));
+        return Err(format!(
+            "truncated MLGT block entity table (count={be_count})"
+        ));
     }
     let mut be_types = HashMap::with_capacity(be_count);
     for _ in 0..be_count {
@@ -587,126 +634,159 @@ fn build_fallback_light_table(data: &GeneratorData) -> Vec<u16> {
         };
         let is_lit = prop("lit") == Some("true") || prop("berries") == Some("true");
 
-        let emit: u16 = match name {
-            "minecraft:lava"
-            | "minecraft:lava_cauldron"
-            | "minecraft:fire"
-            | "minecraft:glowstone"
-            | "minecraft:sea_lantern"
-            | "minecraft:lantern"
-            | "minecraft:jack_o_lantern"
-            | "minecraft:shroomlight"
-            | "minecraft:beacon"
-            | "minecraft:conduit"
-            | "minecraft:end_gateway"
-            | "minecraft:end_portal"
-            | "minecraft:ochre_froglight"
-            | "minecraft:verdant_froglight"
-            | "minecraft:pearlescent_froglight" => 15,
-            "minecraft:campfire"
-            | "minecraft:redstone_lamp"
-            | "minecraft:copper_bulb"
-            | "minecraft:waxed_copper_bulb" => {
-                if is_lit { 15 } else { 0 }
-            }
-            "minecraft:exposed_copper_bulb" | "minecraft:waxed_exposed_copper_bulb" => {
-                if is_lit { 12 } else { 0 }
-            }
-            "minecraft:weathered_copper_bulb" | "minecraft:waxed_weathered_copper_bulb" => {
-                if is_lit { 8 } else { 0 }
-            }
-            "minecraft:oxidized_copper_bulb" | "minecraft:waxed_oxidized_copper_bulb" => {
-                if is_lit { 4 } else { 0 }
-            }
-            "minecraft:torch"
-            | "minecraft:wall_torch"
-            | "minecraft:end_rod"
-            | "minecraft:copper_torch"
-            | "minecraft:copper_wall_torch" => 14,
-            "minecraft:cave_vines" | "minecraft:cave_vines_plant" => {
-                if is_lit { 14 } else { 0 }
-            }
-            "minecraft:furnace" | "minecraft:blast_furnace" | "minecraft:smoker" => {
-                if is_lit { 13 } else { 0 }
-            }
-            "minecraft:nether_portal" => 11,
-            "minecraft:crying_obsidian"
-            | "minecraft:soul_fire"
-            | "minecraft:soul_torch"
-            | "minecraft:soul_wall_torch"
-            | "minecraft:soul_lantern" => 10,
-            "minecraft:soul_campfire" => {
-                if is_lit { 10 } else { 0 }
-            }
-            "minecraft:redstone_ore" | "minecraft:deepslate_redstone_ore" => {
-                if is_lit { 9 } else { 0 }
-            }
-            "minecraft:trial_spawner" => match prop("trial_spawner_state") {
-                Some("inactive") => 0,
-                Some("active" | "waiting_for_reward_ejection" | "ejecting_reward") => 8,
-                _ => 4,
-            },
-            "minecraft:vault" => match prop("vault_state") {
-                Some("active" | "unlocking" | "ejecting") => 12,
-                _ => 6,
-            },
-            "minecraft:glow_lichen"
-            | "minecraft:ender_chest"
-            | "minecraft:enchanting_table" => 7,
-            "minecraft:redstone_torch" | "minecraft:redstone_wall_torch" => {
-                if is_lit { 7 } else { 0 }
-            }
-            "minecraft:sea_pickle" => {
-                if prop("waterlogged") == Some("true") {
-                    let pickles = prop("pickles")
-                        .and_then(|v| v.parse::<u16>().ok())
-                        .unwrap_or(1)
-                        .clamp(1, 4);
-                    3 + 3 * pickles
-                } else {
-                    0
+        let emit: u16 =
+            match name {
+                "minecraft:lava"
+                | "minecraft:lava_cauldron"
+                | "minecraft:fire"
+                | "minecraft:glowstone"
+                | "minecraft:sea_lantern"
+                | "minecraft:lantern"
+                | "minecraft:jack_o_lantern"
+                | "minecraft:shroomlight"
+                | "minecraft:beacon"
+                | "minecraft:conduit"
+                | "minecraft:end_gateway"
+                | "minecraft:end_portal"
+                | "minecraft:ochre_froglight"
+                | "minecraft:verdant_froglight"
+                | "minecraft:pearlescent_froglight" => 15,
+                "minecraft:campfire"
+                | "minecraft:redstone_lamp"
+                | "minecraft:copper_bulb"
+                | "minecraft:waxed_copper_bulb" => {
+                    if is_lit {
+                        15
+                    } else {
+                        0
+                    }
                 }
-            }
-            "minecraft:sculk_catalyst" => 6,
-            "minecraft:amethyst_cluster" => 5,
-            "minecraft:large_amethyst_bud" => 4,
-            "minecraft:magma_block" => 3,
-            "minecraft:medium_amethyst_bud" | "minecraft:firefly_bush" => 2,
-            "minecraft:brown_mushroom"
-            | "minecraft:brewing_stand"
-            | "minecraft:dragon_egg"
-            | "minecraft:end_portal_frame"
-            | "minecraft:sculk_sensor"
-            | "minecraft:calibrated_sculk_sensor"
-            | "minecraft:small_amethyst_bud" => 1,
-            "minecraft:respawn_anchor" => match prop("charges") {
-                Some("1") => 3,
-                Some("2") => 7,
-                Some("3") => 11,
-                Some("4") => 15,
+                "minecraft:exposed_copper_bulb" | "minecraft:waxed_exposed_copper_bulb" => {
+                    if is_lit { 12 } else { 0 }
+                }
+                "minecraft:weathered_copper_bulb" | "minecraft:waxed_weathered_copper_bulb" => {
+                    if is_lit {
+                        8
+                    } else {
+                        0
+                    }
+                }
+                "minecraft:oxidized_copper_bulb" | "minecraft:waxed_oxidized_copper_bulb" => {
+                    if is_lit {
+                        4
+                    } else {
+                        0
+                    }
+                }
+                "minecraft:torch"
+                | "minecraft:wall_torch"
+                | "minecraft:end_rod"
+                | "minecraft:copper_torch"
+                | "minecraft:copper_wall_torch" => 14,
+                "minecraft:cave_vines" | "minecraft:cave_vines_plant" => {
+                    if is_lit {
+                        14
+                    } else {
+                        0
+                    }
+                }
+                "minecraft:furnace" | "minecraft:blast_furnace" | "minecraft:smoker" => {
+                    if is_lit {
+                        13
+                    } else {
+                        0
+                    }
+                }
+                "minecraft:nether_portal" => 11,
+                "minecraft:crying_obsidian"
+                | "minecraft:soul_fire"
+                | "minecraft:soul_torch"
+                | "minecraft:soul_wall_torch"
+                | "minecraft:soul_lantern" => 10,
+                "minecraft:soul_campfire" => {
+                    if is_lit {
+                        10
+                    } else {
+                        0
+                    }
+                }
+                "minecraft:redstone_ore" | "minecraft:deepslate_redstone_ore" => {
+                    if is_lit {
+                        9
+                    } else {
+                        0
+                    }
+                }
+                "minecraft:trial_spawner" => match prop("trial_spawner_state") {
+                    Some("inactive") => 0,
+                    Some("active" | "waiting_for_reward_ejection" | "ejecting_reward") => 8,
+                    _ => 4,
+                },
+                "minecraft:vault" => match prop("vault_state") {
+                    Some("active" | "unlocking" | "ejecting") => 12,
+                    _ => 6,
+                },
+                "minecraft:glow_lichen"
+                | "minecraft:ender_chest"
+                | "minecraft:enchanting_table" => 7,
+                "minecraft:redstone_torch" | "minecraft:redstone_wall_torch" => {
+                    if is_lit {
+                        7
+                    } else {
+                        0
+                    }
+                }
+                "minecraft:sea_pickle" => {
+                    if prop("waterlogged") == Some("true") {
+                        let pickles = prop("pickles")
+                            .and_then(|v| v.parse::<u16>().ok())
+                            .unwrap_or(1)
+                            .clamp(1, 4);
+                        3 + 3 * pickles
+                    } else {
+                        0
+                    }
+                }
+                "minecraft:sculk_catalyst" => 6,
+                "minecraft:amethyst_cluster" => 5,
+                "minecraft:large_amethyst_bud" => 4,
+                "minecraft:magma_block" => 3,
+                "minecraft:medium_amethyst_bud" | "minecraft:firefly_bush" => 2,
+                "minecraft:brown_mushroom"
+                | "minecraft:brewing_stand"
+                | "minecraft:dragon_egg"
+                | "minecraft:end_portal_frame"
+                | "minecraft:sculk_sensor"
+                | "minecraft:calibrated_sculk_sensor"
+                | "minecraft:small_amethyst_bud" => 1,
+                "minecraft:respawn_anchor" => match prop("charges") {
+                    Some("1") => 3,
+                    Some("2") => 7,
+                    Some("3") => 11,
+                    Some("4") => 15,
+                    _ => 0,
+                },
+                "minecraft:light" => prop("level")
+                    .and_then(|v| v.parse::<u16>().ok())
+                    .unwrap_or(15)
+                    .min(15),
+                _ if name == "minecraft:candle" || name.ends_with("_candle") => {
+                    if is_lit {
+                        let count = prop("candles")
+                            .and_then(|v| v.parse::<u16>().ok())
+                            .unwrap_or(1)
+                            .clamp(1, 4);
+                        3 * count
+                    } else {
+                        0
+                    }
+                }
+                _ if name == "minecraft:candle_cake" || name.ends_with("_candle_cake") => {
+                    if is_lit { 3 } else { 0 }
+                }
+                _ if name.ends_with("_copper_lantern") || name == "minecraft:copper_lantern" => 15,
                 _ => 0,
-            },
-            "minecraft:light" => prop("level")
-                .and_then(|v| v.parse::<u16>().ok())
-                .unwrap_or(15)
-                .min(15),
-            _ if name == "minecraft:candle" || name.ends_with("_candle") => {
-                if is_lit {
-                    let count = prop("candles")
-                        .and_then(|v| v.parse::<u16>().ok())
-                        .unwrap_or(1)
-                        .clamp(1, 4);
-                    3 * count
-                } else {
-                    0
-                }
-            }
-            _ if name == "minecraft:candle_cake" || name.ends_with("_candle_cake") => {
-                if is_lit { 3 } else { 0 }
-            }
-            _ if name.ends_with("_copper_lantern") || name == "minecraft:copper_lantern" => 15,
-            _ => 0,
-        };
+            };
 
         let (damp, prop_sky): (u16, bool) = if gs.air {
             (0, true)
@@ -833,14 +913,24 @@ impl WasmWorldgenBundle {
             .map(|n| classify_biome_tree_style(n))
             .collect();
         let (light_table, be_type_ids, protocol_version, wire_flags) = match mlgt {
-            Some(ext) => (ext.light_table, ext.be_types, ext.protocol_version, ext.wire_flags),
-            None => (build_fallback_light_table(&data), HashMap::new(), 777, WIRE_FLAGS_26_3),
+            Some(ext) => (
+                ext.light_table,
+                ext.be_types,
+                ext.protocol_version,
+                ext.wire_flags,
+            ),
+            None => (
+                build_fallback_light_table(&data),
+                HashMap::new(),
+                777,
+                WIRE_FLAGS_26_3,
+            ),
         };
         let delta_priority = build_delta_priority(&data);
         let leaf_table = LeafDistanceTable::build(&data);
         let block_map_colors = crate::map::build_block_map_colors(&data);
         let biome_map_tints = crate::map::build_biome_map_tints(&data);
-        let gen_biome_to_bedrock = crate::bedrock_biomes::build_gen_biome_to_bedrock(&data);
+        let gen_biome_to_bedrock = crate::bedrock::biomes::build_gen_biome_to_bedrock(&data);
         Arc::new(Self {
             data,
             gen_biome_to_net,

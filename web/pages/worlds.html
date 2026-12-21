@@ -8,9 +8,9 @@
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#141118" />
   <link rel="canonical" href="https://mauve.world/" />
-  <link rel="manifest" href="/site.webmanifest" />
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="/mauve-logo.png" />
+  <link rel="manifest" href="/assets/site.webmanifest" />
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/assets/mauve-logo.png" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Mauve" />
   <meta property="og:title" content="Mauve — Free Vanilla Minecraft Server Hosting" />
@@ -50,8 +50,8 @@
     ]
   }
   </script>
-  <link rel="stylesheet" href="/mauve.css" />
-  <script src="/mauve-common.js"></script>
+  <link rel="stylesheet" href="/styles/mauve.css" />
+  <script src="/scripts/mauve-common.js"></script>
   <style>
     .topbar-inner, .stage-inner { max-width: 1200px; }
 
@@ -181,8 +181,20 @@
     }
 
     .cat-tabs-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-width: 340px; }
+    .cat-tabs-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 510px; }
     .cat-tabs-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
     .cat-tabs-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+    .wcon-warn { color: #f6c453; }
+    .wcon-lvl-tag {
+      display: inline-block; font-size: 10px; font-weight: 700; padding: 0 5px; margin-right: 6px;
+      border-radius: 4px; background: rgba(148,163,184,.16); color: #cbd5e1;
+    }
+    .wcon-lvl-tag.warn { background: rgba(245,158,11,.2); color: #fbbf24; }
+    .wcon-lvl-tag.err { background: rgba(239,68,68,.22); color: #fca5a5; }
+    .plugin-card-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 12px; border-radius: 8px; background: var(--content); border: 1px solid var(--border);
+    }
     .cat-tab {
       padding: 10px 13px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface); color: var(--fg);
       cursor: pointer; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -558,7 +570,7 @@
     @media (max-width: 600px) {
       .launch-rules-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .privacy-grid { grid-template-columns: minmax(0, 1fr); }
-      .cat-tabs-2 { max-width: none; }
+      .cat-tabs-2, .cat-tabs-3 { max-width: none; }
     }
   </style>
 </head>
@@ -1243,14 +1255,29 @@
     const CONFIG_CATEGORIES = [
       { id: "core", title: "Settings", sub: "", meta: "WORLD" }
     ];
+    const PLUGINS_CATEGORY = {
+      id: "plugins",
+      title: "Plugins",
+      sub: "",
+      meta: "JAR"
+    };
     const CONSOLE_CATEGORY = {
       id: "console",
       title: "Console",
       sub: "",
-      meta: "CMD"
+      meta: "LOGS"
     };
+    function canEditWorldPlugins() {
+      if (!app.editingWorldId || !app.pluginsEnabled) return false;
+      const ed = currentDraftEdition();
+      return ed !== "bedrock" && draft.loader !== "fabric";
+    }
     function activeConfigCategories() {
-      return app.editingWorldId ? [...CONFIG_CATEGORIES, CONSOLE_CATEGORY] : CONFIG_CATEGORIES;
+      if (!app.editingWorldId) return CONFIG_CATEGORIES;
+      const list = [...CONFIG_CATEGORIES];
+      if (canEditWorldPlugins()) list.push(PLUGINS_CATEGORY);
+      list.push(CONSOLE_CATEGORY);
+      return list;
     }
 
     const SAMPLE_SEEDS = [
@@ -1344,12 +1371,29 @@
         error: ""
       },
       bedrockEnabled: true,
+      pluginsEnabled: true,
       bedrockHostnameMode: null,
       bedrockHostnamePort: 19132,
       geyserAvailable: true,
       geyserMaxVersion: "26.3",
       editionSwitchHint: "",
+      worldPlugins: [],
+      worldPluginsWorldId: "",
+      worldPluginsLoading: false,
+      worldPluginsBusy: false,
+      worldPluginsError: "",
+      worldPluginsMax: 32,
+      worldPluginSearchQuery: "",
+      worldPluginSearchSource: "modrinth",
+      worldPluginSearchResults: [],
+      worldPluginSearchBusy: false,
+      worldPluginSearchError: "",
       consoleLogs: {},
+      consoleLastId: {},
+      consoleFilterLevel: "ALL",
+      consoleSearchQuery: "",
+      consoleLogPollTimer: null,
+      consoleLogInFlight: false,
       consoleHistory: [],
       consoleHistIdx: -1,
       consoleBusy: false
@@ -1843,15 +1887,33 @@
     }
 
     const prefersReducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    function dioramaLoop(ts) {
-      if (app.page === "create" && !document.hidden && !prefersReducedMotion()) {
-        drawDiorama(ts);
-      } else {
+    let dioramaRunning = false;
+    function syncDioramaLoop() {
+      const shouldRun = app.page === "create" && !document.hidden && !prefersReducedMotion();
+      if (shouldRun && !dioramaRunning) {
+        dioramaRunning = true;
         dioramaLastTs = 0;
+        dioramaRafId = requestAnimationFrame(dioramaLoop);
+      } else if (!shouldRun && dioramaRunning) {
+        dioramaRunning = false;
+        dioramaLastTs = 0;
+        if (dioramaRafId) cancelAnimationFrame(dioramaRafId);
+        dioramaRafId = 0;
       }
+    }
+    function dioramaLoop(ts) {
+      if (app.page !== "create" || document.hidden || prefersReducedMotion()) {
+        dioramaRunning = false;
+        dioramaLastTs = 0;
+        dioramaRafId = 0;
+        return;
+      }
+      drawDiorama(ts);
       dioramaRafId = requestAnimationFrame(dioramaLoop);
     }
-    dioramaRafId = requestAnimationFrame(dioramaLoop);
+    document.addEventListener("visibilitychange", syncDioramaLoop);
+    setInterval(syncDioramaLoop, 500);
+    syncDioramaLoop();
 
     function openCreateWithPrivacy(priv) {
       app.editingWorldId = "";
@@ -1890,7 +1952,8 @@
         draft._lastSubByMajor = {};
         draft.slug = makeSlug();
         app.showAdvanced = false;
-        if (app.configCat === "console") app.configCat = "core";
+        if (app.configCat === "console" || app.configCat === "plugins") app.configCat = "core";
+        stopWorldConsoleLogPolling();
       }
       if (p === "create" && !keepEdit && !app.editingWorldId && app.page !== "create") {
         app.showAdvanced = false;
@@ -1900,7 +1963,8 @@
         app.editingOrigOfflineMode = false;
         app.editionSwitchHint = "";
         app.showAdvanced = false;
-        if (app.configCat === "console") app.configCat = "core";
+        if (app.configCat === "console" || app.configCat === "plugins") app.configCat = "core";
+        stopWorldConsoleLogPolling();
       }
       app.page = p;
       document.querySelectorAll(".page-view").forEach((el) => el.classList.add("hidden"));
@@ -1930,7 +1994,13 @@
       app.worldPacksWorldId = "";
       app.worldPacksError = "";
       app.editionSwitchHint = "";
-      if (app.configCat === "console") app.configCat = "core";
+      app.worldPlugins = [];
+      app.worldPluginsWorldId = "";
+      app.worldPluginsError = "";
+      app.worldPluginSearchResults = [];
+      app.worldPluginSearchError = "";
+      if (app.configCat === "console" || app.configCat === "plugins") app.configCat = "core";
+      stopWorldConsoleLogPolling();
       goPage("hub");
     }
 
@@ -1995,7 +2065,7 @@
         app.editingWorldId = id;
         app.editingOrigOfflineMode = c.online_mode === false;
         app.editionSwitchHint = "";
-        app.configCat = initialCat === "console" ? "console" : "core";
+        app.configCat = (initialCat === "console" || initialCat === "plugins") ? initialCat : "core";
         app.showAdvanced = Boolean(scrollToId);
         app.worldMods = [];
         app.worldModsWorldId = id;
@@ -2004,14 +2074,28 @@
         app.worldPacks = [];
         app.worldPacksWorldId = id;
         app.worldPacksError = "";
+        app.worldPlugins = [];
+        app.worldPluginsWorldId = id;
+        app.worldPluginsError = "";
+        app.worldPluginSearchResults = [];
+        app.worldPluginSearchError = "";
+        if (app.configCat === "plugins" && !canEditWorldPlugins()) {
+          app.configCat = "core";
+        }
         goPage("create", true);
         if (resolvedEd === "bedrock") {
           loadWorldPacks(id);
+        } else if (app.configCat === "plugins") {
+          loadWorldPlugins(id);
         }
         if (app.configCat === "console") {
+          startWorldConsoleLogPolling(id);
           setTimeout(() => document.getElementById("worldConsoleInput")?.focus(), 40);
-        } else if (scrollToId) {
-          setTimeout(() => document.getElementById(scrollToId)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+        } else {
+          stopWorldConsoleLogPolling();
+          if (scrollToId) {
+            setTimeout(() => document.getElementById(scrollToId)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+          }
         }
       } catch (e) { showToast(e.message); }
     }
@@ -2189,12 +2273,13 @@
                   : (w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="stop" data-id="${esc(w.id)}">${MauveUI.iconSvg("stop", "ico-sm")} Sleep</button>` : ""))}
               <button type="button" class="${(w.status === "sleeping" && wakeOnJoinOnly) ? "mc-btn ok btn-sm" : "mc-btn-secondary btn-sm"}" data-action="launch" data-id="${esc(w.id)}">Connect</button>
               <a class="mc-btn btn-sm" href="${esc(fieldBookHref)}" title="Open Field Book map &amp; terrain worker">Field Book</a>
-              ${((isBedrock || isBoth) && w.bedrock_uri) ? `<a class="mc-btn-secondary btn-sm" href="${esc(w.bedrock_uri)}" title="Add directly to Minecraft Bedrock">${MauveUI.iconSvg("phone", "ico-sm")} Bedrock</a>` : ""}
+              ${((isBedrock || isBoth) && typeof w.bedrock_uri === "string" && w.bedrock_uri.startsWith("minecraft://")) ? `<a class="mc-btn-secondary btn-sm" href="${esc(w.bedrock_uri)}" title="Add directly to Minecraft Bedrock">${MauveUI.iconSvg("phone", "ico-sm")} Bedrock</a>` : ""}
             </div>
             <div class="row-gap">
               ${app.isAdminOwner ? `<a class="mc-btn-secondary btn-sm" href="/stats?world=${encodeURIComponent(w.id)}">Stats</a>` : ""}
               ${app.isAdminOwner ? `<a class="mc-btn-secondary btn-sm" href="/admin?world=${encodeURIComponent(w.id)}">Admin</a>` : ""}
               ${(w.owned && isBedrock) ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="edit-packs" data-id="${esc(w.id)}" title="Manage .mcpack / .mcaddon add-ons">${MauveUI.iconSvg("package", "ico-sm")} Packs${Number(w.pack_count || 0) > 0 ? ` (${Number(w.pack_count)})` : ""}</button>` : ""}
+              ${(w.owned && !isBedrock && w.loader !== "fabric" && w.plugins_enabled !== false && app.pluginsEnabled) ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="edit-plugins" data-id="${esc(w.id)}" title="Install or manage Paper plugins">${MauveUI.iconSvg("package", "ico-sm")} Plugins${Number(w.plugin_count || 0) > 0 ? ` (${Number(w.plugin_count)})` : ""}</button>` : ""}
               ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="edit-console" data-id="${esc(w.id)}">${MauveUI.iconSvg("terminal", "ico-sm")} Console</button>` : ""}
               ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="edit-core" data-id="${esc(w.id)}">${MauveUI.iconSvg("settings", "ico-sm")} Settings</button>` : ""}
               ${w.owned ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="recovery-key" data-id="${esc(w.id)}" title="Copy Recovery Key">${MauveUI.iconSvg("link", "ico-sm")} Key</button>` : ""}
@@ -2435,6 +2520,7 @@
         else if (act === "stop") stopWorld(btn.dataset.id);
         else if (act === "launch") openLaunchFor(btn.dataset.id);
         else if (act === "edit-mods") openEditWorld(btn.dataset.id, "core");
+        else if (act === "edit-plugins") openEditWorld(btn.dataset.id, "plugins");
         else if (act === "edit-packs") openEditWorld(btn.dataset.id, "core", "bedrockPacksSection");
         else if (act === "edit-console") openEditWorld(btn.dataset.id, "console");
         else if (act === "edit-core") openEditWorld(btn.dataset.id, "core");
@@ -2539,7 +2625,15 @@
     function setConfigCat(c) {
       app.configCat = c;
       renderCreatePage();
-      if (c === "console") setTimeout(() => document.getElementById("worldConsoleInput")?.focus(), 20);
+      if (c === "console") {
+        startWorldConsoleLogPolling(app.editingWorldId);
+        setTimeout(() => document.getElementById("worldConsoleInput")?.focus(), 20);
+      } else {
+        stopWorldConsoleLogPolling();
+      }
+      if (c === "plugins" && app.editingWorldId) {
+        loadWorldPlugins(app.editingWorldId);
+      }
     }
     function currentDraftEdition() {
       return normalizeEdition(draft.edition, draft.loader, draft.geyserEnabled);
@@ -3173,8 +3267,11 @@
     function renderCreatePage() {
       const isEdit = Boolean(app.editingWorldId);
       const cats = activeConfigCategories();
-      if (!isEdit && app.configCat === "console") app.configCat = "core";
+      if (!isEdit && (app.configCat === "console" || app.configCat === "plugins")) app.configCat = "core";
+      if (isEdit && app.configCat === "plugins" && !canEditWorldPlugins()) app.configCat = "core";
       const isConsole = isEdit && app.configCat === "console";
+      const isPlugins = isEdit && app.configCat === "plugins";
+      const isSpecialTab = isConsole || isPlugins;
 
       const ed = currentDraftEdition();
       const edMeta = editionMeta(ed);
@@ -3218,7 +3315,7 @@
       const tabsEl = document.getElementById("configCatTabs");
       tabsEl.classList.toggle("hidden", !isEdit);
       if (isEdit) {
-        tabsEl.className = "cat-tabs-2";
+        tabsEl.className = cats.length >= 3 ? "cat-tabs-3" : "cat-tabs-2";
         tabsEl.innerHTML = cats.map((c) => `
           <button type="button" data-action="set-cat" data-cat="${esc(c.id)}" class="cat-tab ${app.configCat === c.id ? "active" : ""}">
             <div style="min-width:0;">
@@ -3231,27 +3328,39 @@
       }
 
       const nameCard = document.getElementById("worldNameCard");
-      if (nameCard) nameCard.classList.toggle("hidden", isConsole);
+      if (nameCard) nameCard.classList.toggle("hidden", isSpecialTab);
       const nameInp = document.getElementById("worldNameInput");
       if (document.activeElement !== nameInp) nameInp.value = draft.name;
 
       const panelHead = document.getElementById("workbenchPanelHead");
-      if (panelHead) panelHead.classList.toggle("hidden", !isConsole);
+      if (panelHead) panelHead.classList.toggle("hidden", !isSpecialTab);
       const catObj = cats.find((c) => c.id === app.configCat) || cats[0];
-      document.getElementById("lblCatTitle").textContent = isConsole ? "World Console" : catObj.title;
+      document.getElementById("lblCatTitle").textContent = isConsole ? "World Console & Logs" : (isPlugins ? "Paper Plugins" : catObj.title);
       document.getElementById("lblCatSub").textContent = "";
       document.getElementById("lblCatMeta").textContent = catObj.meta;
 
       const box = document.getElementById("workbenchControls");
-      if (isConsole) {
+      if (isPlugins) {
+        box.innerHTML = renderWorldPluginsPanelHtml();
+      } else if (isConsole) {
         box.innerHTML = `
           <div>
             <div class="row-between" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;">
-              <div class="row-gap" style="gap:8px;">
+              <div class="row-gap" style="gap:8px;flex-wrap:wrap;">
                 <span id="wconStatusBadge" class="badge st-info">Checking...</span>
-                <span class="muted" style="font-size:12px;">&uarr; / &darr; for command history</span>
+                <span id="wconLineCount" class="badge">0 lines</span>
+                <span class="muted" style="font-size:12px;">Complete live server &amp; plugin logs</span>
               </div>
-              <button type="button" class="mc-btn-secondary btn-sm" onclick="clearWorldConsole()">Clear Output</button>
+              <div class="row-gap" style="gap:6px;flex-wrap:wrap;">
+                <input id="wconSearch" type="text" placeholder="Filter logs..." value="${esc(app.consoleSearchQuery)}"
+                  style="width:150px;padding:4px 8px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--fg);"
+                  oninput="setWorldConsoleSearch(this.value)" />
+                <button type="button" class="mc-btn-secondary btn-sm ${app.consoleFilterLevel === "ALL" ? "active" : ""}" onclick="setWorldConsoleLevel('ALL')">All</button>
+                <button type="button" class="mc-btn-secondary btn-sm ${app.consoleFilterLevel === "WARN" ? "active" : ""}" onclick="setWorldConsoleLevel('WARN')">Warn+</button>
+                <button type="button" class="mc-btn-secondary btn-sm ${app.consoleFilterLevel === "ERROR" ? "active" : ""}" onclick="setWorldConsoleLevel('ERROR')">Errors</button>
+                <button type="button" class="mc-btn-secondary btn-sm" onclick="downloadWorldConsoleLogs()">Download</button>
+                <button type="button" class="mc-btn-secondary btn-sm" onclick="clearWorldConsole()">Clear</button>
+              </div>
             </div>
             <div id="wconSleepBanner" class="wcon-sleep-banner hidden">
               <span id="wconSleepMsg" class="muted">World is sleeping — start it first to run commands.</span>
@@ -3262,13 +3371,14 @@
               <div class="wcon-prompt-wrap">
                 <span class="wcon-slash">/</span>
                 <input id="worldConsoleInput" type="text" class="wcon-input" maxlength="512" autocomplete="off" spellcheck="false"
-                  placeholder="Enter command (e.g. list, time set day, weather clear, op Steve, tp Steve 0 80 0)"
+                  placeholder="Enter command (e.g. list, plugins, time set day, weather clear, op Steve)"
                   onkeydown="onWorldConsoleKeydown(event)" />
               </div>
               <button type="submit" id="wconSendBtn" class="mc-btn" style="padding:8px 16px;">Send</button>
             </form>
             <div class="wcon-chip-row">
               <button type="button" class="wcon-chip" onclick="runWorldConsoleCommand('list')">list</button>
+              <button type="button" class="wcon-chip" onclick="runWorldConsoleCommand('plugins')">plugins</button>
               <button type="button" class="wcon-chip" onclick="runWorldConsoleCommand('time set day')">time set day</button>
               <button type="button" class="wcon-chip" onclick="runWorldConsoleCommand('time set night')">time set night</button>
               <button type="button" class="wcon-chip" onclick="runWorldConsoleCommand('weather clear')">weather clear</button>
@@ -3280,7 +3390,7 @@
               <button type="button" class="wcon-chip" onclick="prefillWorldCommand('say ')">say &hellip;</button>
             </div>
             <div class="muted" style="font-size:11.5px;margin-top:10px;">
-              Gameplay &amp; moderation commands run directly inside this world. Server-process commands (<code class="mono">stop</code>, <code class="mono">restart</code>, <code class="mono">reload</code>, <code class="mono">debug</code>, <code class="mono">tick</code>, etc.) are disabled here &mdash; use Sleep on My Worlds to stop it.
+              Shows complete server startup, plugin, and runtime logs (even while starting or sleeping). Server-process commands (<code class="mono">stop</code>, <code class="mono">restart</code>, <code class="mono">reload</code>, <code class="mono">debug</code>) are disabled here &mdash; use Sleep on My Worlds to stop it.
             </div>
           </div>`;
         renderWorldConsoleLog();
@@ -3478,8 +3588,8 @@
 
       const navFooter = document.getElementById("workbenchNavFooter");
       if (navFooter) {
-        navFooter.classList.toggle("hidden", !isConsole);
-        navFooter.innerHTML = isConsole
+        navFooter.classList.toggle("hidden", !isSpecialTab);
+        navFooter.innerHTML = isSpecialTab
           ? `<button type="button" class="mc-btn-secondary" data-action="set-cat" data-cat="core">&larr; Settings</button>
              <button type="button" class="mc-btn-secondary" data-action="cancel-edit">Done</button>`
           : "";
@@ -3519,6 +3629,9 @@
       else if (act === "set-privacy") { draft.privacy = el.dataset.privacy; renderCreatePage(); }
       else if (act === "toggle-pack") toggleWorldPack(el.dataset.packId);
       else if (act === "delete-pack") deleteWorldPack(el.dataset.packId, el.dataset.packName);
+      else if (act === "toggle-plugin") toggleWorldPlugin(el.dataset.file);
+      else if (act === "delete-plugin") deleteWorldPlugin(el.dataset.file);
+      else if (act === "install-plugin") installWorldPluginFromCatalog(el.dataset.source, el.dataset.project, el);
       else if (act === "remove-pending-pack") {
         const idx = parseInt(el.dataset.idx, 10);
         if (Number.isFinite(idx) && idx >= 0 && idx < app.pendingPackFiles.length) {
@@ -3534,22 +3647,26 @@
       }
     });
     document.getElementById("workbenchControls").addEventListener("dragover", (ev) => {
-      const dz = ev.target.closest("#bedrockPackDropzone");
+      const dz = ev.target.closest("#bedrockPackDropzone, #worldPluginDropzone");
       if (!dz) return;
       ev.preventDefault();
       dz.classList.add("drag");
     });
     document.getElementById("workbenchControls").addEventListener("dragleave", (ev) => {
-      const dz = ev.target.closest("#bedrockPackDropzone");
+      const dz = ev.target.closest("#bedrockPackDropzone, #worldPluginDropzone");
       if (dz) dz.classList.remove("drag");
     });
     document.getElementById("workbenchControls").addEventListener("drop", (ev) => {
-      const dz = ev.target.closest("#bedrockPackDropzone");
+      const dz = ev.target.closest("#bedrockPackDropzone, #worldPluginDropzone");
       if (!dz) return;
       ev.preventDefault();
       dz.classList.remove("drag");
       if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) {
-        handleBedrockPackFiles(ev.dataTransfer.files);
+        if (dz.id === "worldPluginDropzone") {
+          handleWorldPluginUploadFiles(ev.dataTransfer.files);
+        } else {
+          handleBedrockPackFiles(ev.dataTransfer.files);
+        }
       }
     });
     document.getElementById("workbenchControls").addEventListener("keydown", (ev) => {
@@ -3561,8 +3678,283 @@
     });
 
     // =========================================================================
-    // WORLD COMMAND CONSOLE (SELF-SERVICE OWNER)
+    // WORLD PAPER PLUGINS MANAGER (SELF-SERVICE OWNER)
     // =========================================================================
+    function formatPluginBytes(n) {
+      const v = Number(n || 0);
+      if (v >= 1024 * 1024) return (v / (1024 * 1024)).toFixed(2) + " MB";
+      if (v >= 1024) return Math.round(v / 1024) + " KB";
+      return v + " B";
+    }
+
+    function renderWorldPluginsPanelHtml() {
+      const w = getEditingWorld();
+      const isLive = w && (w.status === "live" || w.status === "starting");
+      const list = Array.isArray(app.worldPlugins) ? app.worldPlugins : [];
+      const errHtml = app.worldPluginsError
+        ? `<div class="ver-note-banner" style="border-color:rgba(239,68,68,.5);color:#fca5a5;">${esc(app.worldPluginsError)}</div>` : "";
+      const restartNote = isLive
+        ? `<div class="ver-note-banner">Plugin changes apply after your world sleeps and restarts.</div>` : "";
+
+      const listHtml = app.worldPluginsLoading
+        ? `<div class="muted" style="padding:12px 0;">Loading installed plugins...</div>`
+        : (!list.length
+          ? `<div class="muted" style="padding:12px 0;">No plugins installed yet. Upload a Paper/Spigot <code class="mono">.jar</code> below or browse Modrinth / PaperMC Hangar.</div>`
+          : `<div class="stack" style="gap:8px;margin-top:8px;">` + list.map((p) => `
+              <div class="plugin-card-row">
+                <div style="min-width:0;flex:1;">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <strong>${esc(p.name || p.fileName)}</strong>
+                    <span class="mono muted" style="font-size:11.5px;">v${esc(p.version || "—")}</span>
+                    <span class="badge ${p.enabled ? "st-live" : "st-warn"}">${p.enabled ? "ENABLED" : "DISABLED"}</span>
+                  </div>
+                  ${p.description ? `<div class="muted" style="font-size:12px;margin-top:2px;">${esc(p.description)}</div>` : ""}
+                  <div class="mono muted" style="font-size:11px;margin-top:3px;">${esc(p.fileName)} · ${formatPluginBytes(p.sizeBytes)}${p.author ? ` · by ${esc(p.author)}` : ""}</div>
+                </div>
+                <div class="row-gap" style="gap:6px;">
+                  <button type="button" class="mc-btn-secondary btn-sm" data-action="toggle-plugin" data-file="${esc(p.fileName)}" ${app.worldPluginsBusy ? "disabled" : ""}>${p.enabled ? "Disable" : "Enable"}</button>
+                  <button type="button" class="mc-btn danger btn-sm" data-action="delete-plugin" data-file="${esc(p.fileName)}" ${app.worldPluginsBusy ? "disabled" : ""}>Delete</button>
+                </div>
+              </div>`).join("") + `</div>`);
+
+      const searchResults = Array.isArray(app.worldPluginSearchResults) ? app.worldPluginSearchResults : [];
+      const searchErrHtml = app.worldPluginSearchError
+        ? `<div class="muted" style="color:#fca5a5;font-size:12px;margin-top:8px;">${esc(app.worldPluginSearchError)}</div>` : "";
+      const resultsHtml = searchResults.length
+        ? `<div class="stack" style="gap:8px;margin-top:10px;">` + searchResults.map((r) => `
+            <div class="plugin-card-row">
+              <div style="min-width:0;flex:1;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <strong>${esc(r.name || r.projectId)}</strong>
+                  <span class="badge st-info">${esc(r.source || "modrinth")}</span>
+                  ${Number(r.downloads || 0) > 0 ? `<span class="mono muted" style="font-size:11px;">${Number(r.downloads).toLocaleString()} dl</span>` : ""}
+                </div>
+                ${r.description ? `<div class="muted" style="font-size:12px;margin-top:2px;">${esc(r.description)}</div>` : ""}
+              </div>
+              <button type="button" class="mc-btn btn-sm" data-action="install-plugin" data-source="${esc(r.source || "modrinth")}" data-project="${esc(r.projectId || "")}" ${app.worldPluginsBusy ? "disabled" : ""}>Install</button>
+            </div>`).join("") + `</div>`
+        : "";
+
+      return `
+        <div class="stack" style="gap:14px;">
+          ${restartNote}
+          ${errHtml}
+          <div class="wt-panel panel-pad">
+            <div class="row-between" style="gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+              <div>
+                <div style="font-weight:700;font-size:14px;">Installed Plugins (${list.length} / ${app.worldPluginsMax || 32})</div>
+                <div class="muted" style="font-size:12px;">Paper &amp; Spigot plugins (<code class="mono">.jar</code>, up to 32 MB each).</div>
+              </div>
+              <div class="row-gap" style="gap:6px;">
+                <input id="worldPluginFileInput" type="file" accept=".jar" multiple style="display:none;" onchange="handleWorldPluginUploadFiles(this.files); this.value='';" />
+                <button type="button" class="mc-btn btn-sm" onclick="document.getElementById('worldPluginFileInput')?.click()" ${app.worldPluginsBusy ? "disabled" : ""}>Upload .jar</button>
+              </div>
+            </div>
+            <div id="worldPluginDropzone" class="pack-dropzone" onclick="document.getElementById('worldPluginFileInput')?.click()" style="margin-bottom:10px;cursor:pointer;">
+              Drop <code class="mono">.jar</code> plugin files here or click to browse
+            </div>
+            ${listHtml}
+          </div>
+
+          <div class="wt-panel panel-pad">
+            <div style="font-weight:700;font-size:14px;margin-bottom:4px;">Browse &amp; 1-Click Install</div>
+            <div class="muted" style="font-size:12px;margin-bottom:10px;">Search verified plugins on Modrinth or PaperMC Hangar (SHA-verified download).</div>
+            <form onsubmit="searchWorldPluginsForm(event)" style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input id="worldPluginSearchInput" type="text" placeholder="Search plugins (e.g. EssentialsX, LuckPerms, WorldEdit, Chunky...)"
+                value="${esc(app.worldPluginSearchQuery)}"
+                style="flex:1;min-width:180px;padding:7px 10px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--fg);" />
+              <select id="worldPluginSearchSource" style="padding:7px 10px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--fg);">
+                <option value="modrinth" ${app.worldPluginSearchSource === "modrinth" ? "selected" : ""}>Modrinth</option>
+                <option value="hangar" ${app.worldPluginSearchSource === "hangar" ? "selected" : ""}>PaperMC Hangar</option>
+              </select>
+              <button type="submit" class="mc-btn btn-sm" ${app.worldPluginSearchBusy ? "disabled" : ""}>${app.worldPluginSearchBusy ? "Searching..." : "Search"}</button>
+            </form>
+            ${searchErrHtml}
+            ${resultsHtml}
+          </div>
+        </div>`;
+    }
+
+    async function loadWorldPlugins(worldId) {
+      if (!worldId) return;
+      app.worldPluginsWorldId = worldId;
+      app.worldPluginsLoading = true;
+      app.worldPluginsError = "";
+      if (app.configCat === "plugins" && app.editingWorldId === worldId) renderCreatePage();
+      try {
+        const res = await fetch(`/api/worlds/plugins?id=${encodeURIComponent(worldId)}`, { credentials: "same-origin" });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Failed to load plugins");
+        if (app.worldPluginsWorldId !== worldId) return;
+        app.worldPlugins = Array.isArray(d.plugins) ? d.plugins : [];
+        if (Number(d.maxPlugins) > 0) app.worldPluginsMax = Number(d.maxPlugins);
+      } catch (e) {
+        if (app.worldPluginsWorldId === worldId) {
+          app.worldPluginsError = e.message || "Failed to load plugins";
+        }
+      } finally {
+        if (app.worldPluginsWorldId === worldId) {
+          app.worldPluginsLoading = false;
+          if (app.configCat === "plugins" && app.editingWorldId === worldId) renderCreatePage();
+        }
+      }
+    }
+
+    async function handleWorldPluginUploadFiles(fileList) {
+      const worldId = app.editingWorldId;
+      if (!worldId || !fileList || !fileList.length || app.worldPluginsBusy) return;
+      app.worldPluginsBusy = true;
+      app.worldPluginsError = "";
+      renderCreatePage();
+      let uploaded = 0;
+      try {
+        const hdrs = await mutationHeaders(false);
+        for (const f of Array.from(fileList)) {
+          if (!f.name.toLowerCase().endsWith(".jar")) {
+            throw new Error(`'${f.name}' is not a .jar file.`);
+          }
+          const res = await fetch(`/api/worlds/plugins/upload?id=${encodeURIComponent(worldId)}&name=${encodeURIComponent(f.name)}`, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { ...hdrs, "Content-Type": "application/octet-stream", "X-File-Name": f.name },
+            body: f
+          });
+          const d = await safeJson(res);
+          if (!res.ok || !d.ok) throw new Error(d.error || `Upload failed for ${f.name}`);
+          app.worldPlugins = Array.isArray(d.plugins) ? d.plugins : app.worldPlugins;
+          uploaded++;
+        }
+        if (uploaded > 0) {
+          showToast(`Uploaded ${uploaded} plugin${uploaded === 1 ? "" : "s"}. Restart world to load.`);
+          loadWorlds();
+        }
+      } catch (e) {
+        app.worldPluginsError = e.message || "Plugin upload failed";
+        showToast(app.worldPluginsError);
+      } finally {
+        app.worldPluginsBusy = false;
+        if (app.configCat === "plugins" && app.editingWorldId === worldId) renderCreatePage();
+      }
+    }
+
+    async function toggleWorldPlugin(fileName) {
+      const worldId = app.editingWorldId;
+      if (!worldId || !fileName || app.worldPluginsBusy) return;
+      app.worldPluginsBusy = true;
+      app.worldPluginsError = "";
+      renderCreatePage();
+      try {
+        const res = await fetch("/api/worlds/plugins/toggle", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ id: worldId, fileName })
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Toggle failed");
+        app.worldPlugins = Array.isArray(d.plugins) ? d.plugins : app.worldPlugins;
+        showToast(`${d.enabled ? "Enabled" : "Disabled"} ${d.fileName || fileName}.`);
+        loadWorlds();
+      } catch (e) {
+        app.worldPluginsError = e.message || "Failed to toggle plugin";
+        showToast(app.worldPluginsError);
+      } finally {
+        app.worldPluginsBusy = false;
+        if (app.configCat === "plugins" && app.editingWorldId === worldId) renderCreatePage();
+      }
+    }
+
+    async function deleteWorldPlugin(fileName) {
+      const worldId = app.editingWorldId;
+      if (!worldId || !fileName || app.worldPluginsBusy) return;
+      if (!confirm(`Delete plugin "${fileName}" from this world?`)) return;
+      app.worldPluginsBusy = true;
+      app.worldPluginsError = "";
+      renderCreatePage();
+      try {
+        const res = await fetch("/api/worlds/plugins/delete", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ id: worldId, fileName })
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Delete failed");
+        app.worldPlugins = Array.isArray(d.plugins) ? d.plugins : app.worldPlugins;
+        showToast(`Deleted ${fileName}.`);
+        loadWorlds();
+      } catch (e) {
+        app.worldPluginsError = e.message || "Failed to delete plugin";
+        showToast(app.worldPluginsError);
+      } finally {
+        app.worldPluginsBusy = false;
+        if (app.configCat === "plugins" && app.editingWorldId === worldId) renderCreatePage();
+      }
+    }
+
+    async function searchWorldPluginsForm(ev) {
+      ev.preventDefault();
+      const worldId = app.editingWorldId;
+      const qInp = document.getElementById("worldPluginSearchInput");
+      const srcSel = document.getElementById("worldPluginSearchSource");
+      const q = (qInp ? qInp.value : app.worldPluginSearchQuery).trim();
+      const source = srcSel ? srcSel.value : app.worldPluginSearchSource;
+      app.worldPluginSearchQuery = q;
+      app.worldPluginSearchSource = source;
+      if (!q) return;
+      app.worldPluginSearchBusy = true;
+      app.worldPluginSearchError = "";
+      renderCreatePage();
+      try {
+        const res = await fetch(
+          `/api/worlds/plugins/search?id=${encodeURIComponent(worldId)}&q=${encodeURIComponent(q)}&source=${encodeURIComponent(source)}`,
+          { credentials: "same-origin" });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Search failed");
+        app.worldPluginSearchResults = Array.isArray(d.results) ? d.results : [];
+        if (!app.worldPluginSearchResults.length) {
+          app.worldPluginSearchError = "No matching plugins found.";
+        }
+      } catch (e) {
+        app.worldPluginSearchError = e.message || "Plugin search failed";
+      } finally {
+        app.worldPluginSearchBusy = false;
+        if (app.configCat === "plugins" && app.editingWorldId === worldId) renderCreatePage();
+      }
+    }
+
+    async function installWorldPluginFromCatalog(source, projectId, btn) {
+      const worldId = app.editingWorldId;
+      if (!worldId || !projectId || app.worldPluginsBusy) return;
+      app.worldPluginsBusy = true;
+      app.worldPluginsError = "";
+      if (btn) { btn.disabled = true; btn.textContent = "Installing..."; }
+      try {
+        const res = await fetch("/api/worlds/plugins/install", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: await mutationHeaders(),
+          body: JSON.stringify({ id: worldId, source: source || "modrinth", projectId })
+        });
+        const d = await safeJson(res);
+        if (!res.ok || !d.ok) throw new Error(d.error || "Install failed");
+        app.worldPlugins = Array.isArray(d.plugins) ? d.plugins : app.worldPlugins;
+        showToast(`Installed ${d.installed || d.fileName || projectId}! Restart world to load.`);
+        loadWorlds();
+      } catch (e) {
+        app.worldPluginsError = e.message || "Plugin install failed";
+        showToast(app.worldPluginsError);
+      } finally {
+        app.worldPluginsBusy = false;
+        if (app.configCat === "plugins" && app.editingWorldId === worldId) renderCreatePage();
+      }
+    }
+
+    // =========================================================================
+    // WORLD COMMAND CONSOLE & COMPLETE LIVE LOG STREAM (SELF-SERVICE OWNER)
+    // =========================================================================
+    const MAX_WORLD_CONSOLE_LINES = 20000;
+
     function getEditingWorld() {
       if (!app.editingWorldId) return null;
       return app.worldsById[app.editingWorldId]
@@ -3580,28 +3972,149 @@
     function appendWorldConsoleEntry(worldId, entry) {
       const list = getWorldConsoleEntries(worldId);
       list.push(entry);
-      if (list.length > 250) list.splice(0, list.length - 250);
+      if (list.length > MAX_WORLD_CONSOLE_LINES) list.splice(0, list.length - MAX_WORLD_CONSOLE_LINES);
       if (worldId === app.editingWorldId && app.configCat === "console") {
         renderWorldConsoleLog();
       }
+    }
+
+    function stopWorldConsoleLogPolling() {
+      if (app.consoleLogPollTimer) {
+        clearInterval(app.consoleLogPollTimer);
+        app.consoleLogPollTimer = null;
+      }
+    }
+
+    function startWorldConsoleLogPolling(worldId) {
+      stopWorldConsoleLogPolling();
+      if (!worldId) return;
+      pollWorldConsoleLogs(worldId);
+      app.consoleLogPollTimer = setInterval(() => {
+        if (app.page === "create" && app.configCat === "console" && app.editingWorldId === worldId && !document.hidden) {
+          pollWorldConsoleLogs(worldId);
+        }
+      }, 1500);
+    }
+
+    async function pollWorldConsoleLogs(worldId) {
+      if (!worldId || app.consoleLogInFlight) return;
+      app.consoleLogInFlight = true;
+      try {
+        const prevId = Number(app.consoleLastId[worldId] || 0);
+        const lim = prevId === 0 ? 0 : 2000;
+        const res = await fetch(
+          `/api/worlds/logs?id=${encodeURIComponent(worldId)}&since=${prevId}&limit=${lim}`,
+          { credentials: "same-origin" });
+        if (!res.ok) return;
+        const d = await safeJson(res);
+        if (!d || !d.ok) return;
+        const latest = Number(d.latest_id || 0);
+        const didReset = Boolean(d.reset) || (prevId > 0 && latest > 0 && latest < prevId);
+        if (didReset) {
+          app.consoleLogs[worldId] = [];
+          app.consoleLastId[worldId] = 0;
+        }
+        const list = getWorldConsoleEntries(worldId);
+        let changed = didReset;
+        if (Array.isArray(d.lines) && d.lines.length) {
+          for (const ln of d.lines) {
+            const lvl = String(ln.level || "INFO").toUpperCase();
+            list.push({
+              kind: lvl === "ERROR" ? "err" : (lvl === "WARN" ? "warn" : "out"),
+              level: lvl,
+              text: String(ln.text || "")
+            });
+            if (Number(ln.id || 0) > Number(app.consoleLastId[worldId] || 0)) {
+              app.consoleLastId[worldId] = Number(ln.id);
+            }
+          }
+          if (list.length > MAX_WORLD_CONSOLE_LINES) {
+            list.splice(0, list.length - MAX_WORLD_CONSOLE_LINES);
+          }
+          changed = true;
+        }
+        if (changed && worldId === app.editingWorldId && app.configCat === "console") {
+          renderWorldConsoleLog();
+        }
+      } catch (_) {
+      } finally {
+        app.consoleLogInFlight = false;
+      }
+    }
+
+    function setWorldConsoleLevel(lvl) {
+      app.consoleFilterLevel = lvl || "ALL";
+      if (app.configCat === "console") renderCreatePage();
+    }
+
+    function setWorldConsoleSearch(q) {
+      app.consoleSearchQuery = String(q || "");
+      renderWorldConsoleLog();
+    }
+
+    function downloadWorldConsoleLogs() {
+      const worldId = app.editingWorldId;
+      if (!worldId) return;
+      const entries = getWorldConsoleEntries(worldId);
+      const text = entries.map((e) => e.kind === "cmd" ? `[${e.ts || ""}] > ${e.text || ""}` : String(e.text || "")).join("\n");
+      const blob = new Blob([text + (text ? "\n" : "")], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${worldId}-console.log`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     function renderWorldConsoleLog() {
       const box = document.getElementById("worldConsoleLog");
       if (!box) return;
       const entries = getWorldConsoleEntries(app.editingWorldId);
-      if (!entries.length) {
-        box.innerHTML = `<div class="wcon-empty">Ready for commands. Try <span class="mono">list</span>, <span class="mono">time set day</span>, <span class="mono">weather clear</span>, or <span class="mono">op &lt;player&gt;</span>.</div>`;
+      const q = (app.consoleSearchQuery || "").trim().toLowerCase();
+      const lvlFilter = app.consoleFilterLevel || "ALL";
+      const filtered = entries.filter((e) => {
+        if (lvlFilter === "WARN" && e.kind !== "warn" && e.kind !== "err") return false;
+        if (lvlFilter === "ERROR" && e.kind !== "err") return false;
+        if (q && !String(e.text || "").toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const countEl = document.getElementById("wconLineCount");
+      if (countEl) {
+        countEl.textContent = filtered.length === entries.length
+          ? `${entries.length} lines` : `${filtered.length} / ${entries.length} lines`;
+      }
+      const atBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 48;
+      if (!filtered.length) {
+        box.innerHTML = `<div class="wcon-empty">${entries.length ? "No log lines match the current filter." : "No server logs yet. Start or join your world to see live startup, plugin, and gameplay output."}</div>`;
         return;
       }
-      box.innerHTML = entries.map((e) => {
+      const frag = document.createDocumentFragment();
+      for (const e of filtered) {
+        const div = document.createElement("div");
         if (e.kind === "cmd") {
-          return `<div class="wcon-line wcon-cmd"><span class="wcon-ts">${esc(e.ts || "")}</span>&gt; ${esc(e.text)}</div>`;
+          div.className = "wcon-line wcon-cmd";
+          const ts = document.createElement("span");
+          ts.className = "wcon-ts";
+          ts.textContent = e.ts || "";
+          div.appendChild(ts);
+          div.appendChild(document.createTextNode("> " + String(e.text || "")));
+        } else {
+          const cls = e.kind === "err" ? "wcon-err" : (e.kind === "warn" ? "wcon-warn" : (e.kind === "info" ? "wcon-info" : "wcon-out"));
+          div.className = "wcon-line " + cls;
+          if (e.level && e.level !== "INFO") {
+            const tag = document.createElement("span");
+            tag.className = "wcon-lvl-tag " + (e.level === "ERROR" ? "err" : "warn");
+            tag.textContent = e.level;
+            div.appendChild(tag);
+          }
+          div.appendChild(document.createTextNode(String(e.text || "")));
         }
-        const cls = e.kind === "err" ? "wcon-err" : (e.kind === "info" ? "wcon-info" : "wcon-out");
-        return `<div class="wcon-line ${cls}">${esc(e.text)}</div>`;
-      }).join("");
-      box.scrollTop = box.scrollHeight;
+        frag.appendChild(div);
+      }
+      box.replaceChildren(frag);
+      if (atBottom) box.scrollTop = box.scrollHeight;
     }
 
     function syncWorldConsoleStatus() {
@@ -3723,6 +4236,7 @@
         if (d.sleeping || d.starting) {
           loadWorlds();
         }
+        setTimeout(() => pollWorldConsoleLogs(worldId), 250);
       } catch (e) {
         appendWorldConsoleEntry(worldId, { kind: "err", text: e.message || "Failed to send command." });
       } finally {
@@ -4328,7 +4842,8 @@
         comp.classList.remove("hidden");
       }
       if (ba) {
-        const bUri = w.bedrock_uri || (isBedrock ? `minecraft://?addExternalServer=${encodeURIComponent(w.display_name || w.id)}|${w.bedrock_host || app.publicHost}:${w.bedrock_port || w.port || 19132}` : "");
+        const rawBedrockUri = typeof w.bedrock_uri === "string" && w.bedrock_uri.startsWith("minecraft://") ? w.bedrock_uri : "";
+        const bUri = rawBedrockUri || (isBedrock ? `minecraft://?addExternalServer=${encodeURIComponent(w.display_name || w.id)}|${w.bedrock_host || app.publicHost}:${w.bedrock_port || w.port || 19132}` : "");
         if ((isBedrock || hasGeyser) && bUri) {
           ba.href = bUri;
           ba.classList.remove("hidden");
@@ -4391,6 +4906,7 @@
       if (typeof d.geyser_available === "boolean") app.geyserAvailable = d.geyser_available;
       if (typeof d.geyser_max_version === "string" && d.geyser_max_version) app.geyserMaxVersion = d.geyser_max_version;
       if (typeof d.bedrock_enabled === "boolean") app.bedrockEnabled = d.bedrock_enabled;
+      if (typeof d.plugins_enabled === "boolean") app.pluginsEnabled = d.plugins_enabled;
       if (typeof d.bedrock_hostname_mode === "boolean") app.bedrockHostnameMode = d.bedrock_hostname_mode;
       if (Number(d.bedrock_hostname_port) > 0) app.bedrockHostnamePort = Number(d.bedrock_hostname_port);
       MauveUI.updateOnboardingMeta({ host: app.wildcardDomain || app.publicHost, maxWorlds: app.maxWorldsPerUser });
@@ -4408,6 +4924,28 @@
       if (app.page === "create") renderSummary();
     }
 
+    let turnstileLoadPromise = null;
+    function loadTurnstileApiOnce() {
+      if (window.turnstile) return Promise.resolve(window.turnstile);
+      if (turnstileLoadPromise) return turnstileLoadPromise;
+      turnstileLoadPromise = new Promise((resolve) => {
+        let sc = document.getElementById("mauveTurnstileScript");
+        if (!sc) {
+          sc = document.createElement("script");
+          sc.id = "mauveTurnstileScript";
+          sc.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+          sc.async = true;
+          sc.defer = true;
+          document.head.appendChild(sc);
+        }
+        const done = () => resolve(window.turnstile || null);
+        sc.addEventListener("load", done, { once: true });
+        sc.addEventListener("error", () => { turnstileLoadPromise = null; resolve(null); }, { once: true });
+        if (window.turnstile) done();
+      });
+      return turnstileLoadPromise;
+    }
+
     function ensureTurnstileWidget() {
       const box = document.getElementById("turnstileWidgetBox");
       if (!box || !app.turnstileSiteKey || app.isAdminOwner) return;
@@ -4421,19 +4959,7 @@
           "error-callback": () => { app.turnstileToken = ""; }
         });
       };
-      if (window.turnstile) {
-        renderWidget();
-        return;
-      }
-      if (!document.getElementById("mauveTurnstileScript")) {
-        const sc = document.createElement("script");
-        sc.id = "mauveTurnstileScript";
-        sc.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-        sc.async = true;
-        sc.defer = true;
-        sc.onload = renderWidget;
-        document.head.appendChild(sc);
-      }
+      loadTurnstileApiOnce().then(renderWidget);
     }
 
     function markPortalOffline() {
@@ -4527,6 +5053,7 @@
           app.versionsApiAvailable = true;
           app.allowVersionDownload = d.allow_download !== false;
           if (typeof d.bedrock_enabled === "boolean") app.bedrockEnabled = d.bedrock_enabled;
+          if (typeof d.plugins_enabled === "boolean") app.pluginsEnabled = d.plugins_enabled;
           if (typeof d.bedrock_hostname_mode === "boolean") app.bedrockHostnameMode = d.bedrock_hostname_mode;
           if (Number(d.bedrock_hostname_port) > 0) app.bedrockHostnamePort = Number(d.bedrock_hostname_port);
           if (typeof d.geyser_enabled === "boolean") app.geyserAvailable = d.geyser_enabled;
@@ -4661,10 +5188,12 @@
       try {
         const res = await fetch(`/api/worlds/backups?id=${encodeURIComponent(wid)}`, { credentials: "same-origin" });
         const d = await safeJson(res);
+        if (backupModalState.worldId !== wid) return;
         if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`);
         backupModalState.data = d;
         renderWorldBackupsModal(d);
       } catch (e) {
+        if (backupModalState.worldId !== wid) return;
         document.getElementById("bkListWrap").innerHTML = `<div class="bk-empty">Could not load backups: ${esc(e.message || String(e))}</div>`;
       }
     }
@@ -4674,8 +5203,10 @@
       const ret = Number(d.retention ?? 7);
       const sel = document.getElementById("bkIntervalSelect");
       if (sel) {
+        sel.querySelectorAll("option[data-custom='1']").forEach((o) => o.remove());
         if (![...sel.options].some((o) => Number(o.value) === iv)) {
           const opt = document.createElement("option");
+          opt.dataset.custom = "1";
           opt.value = String(iv);
           opt.textContent = iv > 0 ? `Every ${iv} min` : "Off";
           sel.appendChild(opt);
@@ -4937,24 +5468,7 @@
           "error-callback": () => { app.authTurnstileToken = ""; }
         });
       };
-      if (window.turnstile) {
-        renderWidget();
-        return;
-      }
-      if (!document.getElementById("mauveTurnstileScript")) {
-        const sc = document.createElement("script");
-        sc.id = "mauveTurnstileScript";
-        sc.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-        sc.async = true;
-        sc.defer = true;
-        sc.onload = renderWidget;
-        document.head.appendChild(sc);
-      } else {
-        const t = setInterval(() => {
-          if (window.turnstile) { clearInterval(t); renderWidget(); }
-        }, 250);
-        setTimeout(() => clearInterval(t), 8000);
-      }
+      loadTurnstileApiOnce().then(renderWidget);
     }
 
     function renderPortalAuthModal() {

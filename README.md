@@ -2,7 +2,7 @@
 
 The browser UI, multi-threaded Web Worker pool, and clean-room Rust WebAssembly worldgen co-processor for **[Mauve Server](https://github.com/pharadas/mauve-server)** (`Paper 1.18.2–26.3+`).
 
-> **Zero Mojang assets & zero vendored Horizon source in Git:** `mauve-web` contains only Mauve's own web UI, worker harness, WASM co-processor (`wasm/src/`), and patch (`wasm/patches/horizon-wasm.patch`). The upstream MIT-licensed Horizon worldgen crates (`wasm/vendor/`) and compiled `web/mauve-worldgen.wasm` are gitignored and installed/built locally on demand. All version-specific block, biome, noise, and structure definitions are streamed dynamically at runtime from the server's locally compiled `HWGB+MLGT v3` bundle (`cache/mauve-worldgen*.bin.gz`).
+> **Zero Mojang assets & zero vendored Horizon source in Git:** `mauve-web` contains only Mauve's own web UI, worker harness, WASM co-processor (`wasm/src/`), and patch (`wasm/patches/horizon-wasm.patch`). The upstream MIT-licensed Horizon worldgen crates (`wasm/vendor/`) and compiled `web/wasm/mauve-worldgen.wasm` are gitignored and installed/built locally on demand. All version-specific block, biome, noise, and structure definitions are streamed dynamically at runtime from the server's locally compiled `HWGB+MLGT v3` bundle (`cache/mauve-worldgen*.bin.gz`).
 
 ---
 
@@ -10,23 +10,26 @@ The browser UI, multi-threaded Web Worker pool, and clean-room Rust WebAssembly 
 
 | Path | Purpose |
 | :--- | :--- |
-| `web/index.html` | **Field Book HUD & Browser Chunk Worker** — live 67-biome topographic minimap, discovery-scoped Chest Search, Held-Item & Recipe Inspector, and multi-core WASM worker controls. |
-| `web/worlds.html` | **Self-Service Multi-World Portal (`/worlds`)** — create, configure, wake/queue, sleep, backup, and share Paper, Fabric, and Bedrock worlds with optional Cloudflare Turnstile anti-abuse. |
-| `web/admin.html` | **Admin Workbench (`/admin`)** — self-hosted login, live console & logs, server options/icon/rules, players & pre-wake allowlist/disallowlist, plugins/Bedrock cross-play, sandboxed file manager, and backups. |
-| `web/stats.html` | **Fleet Telemetry Dashboard (`/stats`)** — host RAM/PSS/CoW metrics, SQLite WAL & container/cgroup v2 isolation status, Wake Queue depth, and per-world TPS/MSPT sparklines. |
-| `web/worker.js` | Multi-threaded Web Worker driving `mauve-worldgen.wasm` (`SIMD128 + bulk-memory`) for terrain, structures, and StarLight lighting. |
-| `wasm/src/` | Mauve's Rust WASM co-processor (`bundle.rs`, `decorate.rs`, `light.rs`, `locate.rs`, `wire.rs`, `lib.rs`). |
+| `web/pages/index.html` | **Field Book HUD & Browser Chunk Worker** — live 67-biome topographic minimap, discovery-scoped Chest Search, Held-Item & Recipe Inspector, and multi-core WASM worker controls. |
+| `web/pages/worlds.html` | **Self-Service Multi-World Portal (`/worlds`)** — create, configure, wake/queue, sleep, backup, and share Paper, Fabric, and Bedrock worlds with optional Cloudflare Turnstile anti-abuse. |
+| `web/pages/admin.html` | **Admin Workbench (`/admin`)** — self-hosted login, live console & logs, server options/icon/rules, players & pre-wake allowlist/disallowlist, plugins/Bedrock cross-play, sandboxed file manager, and backups. |
+| `web/pages/stats.html` | **Fleet Telemetry Dashboard (`/stats`)** — host RAM/PSS/CoW metrics, SQLite WAL & container/cgroup v2 isolation status, Wake Queue depth, and per-world TPS/MSPT sparklines. |
+| `web/styles/mauve.css` | Shared Field Book, Portal, and Admin stylesheet. |
+| `web/scripts/mauve-common.js` | Shared browser UI helpers, API utilities, and common components. |
+| `web/scripts/worker.js` | Multi-threaded Web Worker driving `mauve-worldgen.wasm` (`SIMD128 + bulk-memory`) for terrain, structures, and StarLight lighting. |
+| `web/assets/` | Brand icons, social preview card, PWA manifest, and self-hosted `fonts/*.woff2`. |
+| `wasm/src/` | Mauve's Rust WASM co-processor (`lib.rs`, `map.rs`, `locate.rs`, `java/{bundle,decorate,light,wire}.rs`, `bedrock/{mod,biomes,blocks,entities,features}.rs`). |
 | `wasm/setup-horizon.sh` & `wasm/patches/` | Fetches upstream MIT `horizon-{core,threads,world}` crates into gitignored `wasm/vendor/` and applies `horizon-wasm.patch` for `wasm32-unknown-unknown` builds. |
 
 ---
 
-## Installing & Building `web/mauve-worldgen.wasm`
+## Installing & Building `web/wasm/mauve-worldgen.wasm`
 
 Requires **Git**, **Rust 1.95+** (`edition = "2024"`), and the `wasm32-unknown-unknown` target (installed automatically by `build-wasm.sh`):
 
 ```bash
 chmod +x build-wasm.sh wasm/setup-horizon.sh
-./build-wasm.sh            # fetches & patches Horizon into wasm/vendor/, builds web/mauve-worldgen.wasm
+./build-wasm.sh            # fetches & patches Horizon into wasm/vendor/, builds web/wasm/mauve-worldgen.wasm
 ./build-wasm.sh --package  # also creates dist/mauve-web.tar.gz + .sha256
 ```
 
@@ -59,7 +62,7 @@ See [`wasm/README.md`](wasm/README.md) for manual installation steps, compiler f
 Running `./mauve.sh --setup` (or `mauve.bat --setup`) in [`mauve-server`](https://github.com/pharadas/mauve-server) downloads the latest `mauve-web.tar.gz` release bundle into `mauve-server/web/` when available.
 
 ### Option 2: Local Sibling Development (Build From Source)
-Clone both repos side-by-side and build `web/mauve-worldgen.wasm`:
+Clone both repos side-by-side and build `web/wasm/mauve-worldgen.wasm`:
 
 ```bash
 git clone https://github.com/pharadas/mauve-server.git

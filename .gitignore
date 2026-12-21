@@ -3,6 +3,7 @@ wasm/vendor/
 
 # Compiled WASM binary (built locally via ./build-wasm.sh)
 web/mauve-worldgen.wasm
+web/wasm/mauve-worldgen.wasm
 
 # Rust / Cargo build outputs
 wasm/target/

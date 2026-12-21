@@ -6,10 +6,10 @@
   <title>Mauve — Admin</title>
   <meta name="robots" content="noindex, nofollow, noarchive" />
   <meta name="theme-color" content="#141118" />
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="/mauve-logo.png" />
-  <link rel="stylesheet" href="/mauve.css" />
-  <script src="/mauve-common.js"></script>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/assets/mauve-logo.png" />
+  <link rel="stylesheet" href="/styles/mauve.css" />
+  <script src="/scripts/mauve-common.js"></script>
   <style>
     .topbar-inner, .stage-inner { max-width: 1420px; }
 
@@ -231,7 +231,7 @@
         <button type="button" class="nav-tab" data-tab="options" data-need-any="options,rules">Options</button>
         <button type="button" class="nav-tab" data-tab="players" data-need-any="players">Players <span id="playersOnlineNavBadge" class="pill st-live hidden" style="margin-left:4px;padding:1px 6px;font-size:10.5px;">0</span></button>
         <button type="button" class="nav-tab" data-tab="worlds" data-need-any="worlds">Worlds</button>
-        <button type="button" class="nav-tab" data-tab="plugins" data-need-any="plugins" id="navTabPlugins">Cross-Play</button>
+        <button type="button" class="nav-tab" data-tab="plugins" data-need-any="plugins" id="navTabPlugins">Plugins</button>
         <button type="button" class="nav-tab" data-tab="files" data-need-any="files">Files</button>
         <button type="button" class="nav-tab" data-tab="backups" data-need-any="backups">Backups</button>
         <button type="button" class="nav-tab" data-tab="tasks" data-need-any="power">Tasks</button>
@@ -543,14 +543,16 @@
 
           <div id="sub-con-live" class="card">
             <div class="row" style="margin-bottom:10px;">
-              <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <h2 id="consoleVerTitle" style="margin:0;">Live Console</h2>
+                <span id="consoleCountPill" class="pill mono">0 lines</span>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                 <input id="consoleSearch" type="text" placeholder="Filter logs..." style="width:170px;padding:5px 9px;font-size:12px;" />
                 <button type="button" class="secondary btn-sm st-info" data-log-lvl="ALL">All</button>
                 <button type="button" class="secondary btn-sm" data-log-lvl="WARN">Warn+</button>
                 <button type="button" class="secondary btn-sm" data-log-lvl="ERROR">Errors</button>
+                <button type="button" id="downloadLatestLogBtn" class="secondary btn-sm">Download</button>
                 <button type="button" id="clearConsoleBtn" class="secondary btn-sm">Clear</button>
               </div>
             </div>
@@ -2530,8 +2532,10 @@
       if (t.rules) syncRulesUi(t.rules);
     }
 
+    let telemetryInFlight = false;
     async function pollTelemetry() {
-      if (pollPaused || document.hidden || document.getElementById("dash").classList.contains("hidden")) return;
+      if (telemetryInFlight || pollPaused || document.hidden || document.getElementById("dash").classList.contains("hidden")) return;
+      telemetryInFlight = true;
       const mySeq = switchSeq;
       try {
         const data = await api("GET", "/api/admin/telemetry");
@@ -2552,53 +2556,132 @@
             pill.className = "pill st-danger";
           }
         }
+      } finally {
+        telemetryInFlight = false;
       }
     }
 
     // =========================================================================
     // Real-Time Paper Console Stream & Log Archive Viewer
     // =========================================================================
-    function renderLiveConsole() {
+    const MAX_LIVE_LOG_LINES = 20000;
+    const LOG_HAS_TS_RE = /^\[?\d{2}:\d{2}:\d{2}/;
+
+    function buildConsoleLineNode(l) {
+      const div = document.createElement("div");
+      div.className = "log-line";
+      const text = String(l.text || "");
+      const hasEmbeddedTs = LOG_HAS_TS_RE.test(text);
+      if (!hasEmbeddedTs) {
+        const tsSpan = document.createElement("span");
+        tsSpan.className = "log-ts";
+        tsSpan.textContent = new Date(l.ts_ms || Date.now()).toLocaleTimeString([], { hour12: false });
+        div.appendChild(tsSpan);
+      }
+      const lvl = String(l.level || "INFO");
+      const tagSpan = document.createElement("span");
+      tagSpan.className = "log-tag " + (lvl === "ERROR" ? "st-danger" : (lvl === "WARN" ? "st-warn" : "st-info"));
+      tagSpan.textContent = lvl;
+      div.appendChild(tagSpan);
+      const bodySpan = document.createElement("span");
+      bodySpan.textContent = text;
+      div.appendChild(bodySpan);
+      return div;
+    }
+
+    function matchesLiveLogFilter(l, q) {
+      if (logLevelFilter === "WARN" && l.level === "INFO") return false;
+      if (logLevelFilter === "ERROR" && l.level !== "ERROR") return false;
+      if (q && !String(l.text || "").toLowerCase().includes(q)) return false;
+      return true;
+    }
+
+    function updateConsoleCountPill(shownCount) {
+      const pill = document.getElementById("consoleCountPill");
+      if (!pill) return;
+      const total = liveLogLines.length;
+      pill.textContent = shownCount === total ? `${total} lines` : `${shownCount} / ${total} lines`;
+    }
+
+    function renderLiveConsole(appendSlice = null) {
       const box = document.getElementById("consoleLogBox");
       if (!box) return;
       const q = (document.getElementById("consoleSearch")?.value || "").trim().toLowerCase();
-      const filtered = liveLogLines.filter((l) => {
-        if (logLevelFilter === "WARN" && l.level === "INFO") return false;
-        if (logLevelFilter === "ERROR" && l.level !== "ERROR") return false;
-        if (q && !l.text.toLowerCase().includes(q)) return false;
-        return true;
-      });
-      const atBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 42;
-      if (!filtered.length) {
-        box.innerHTML = `<div class="muted">Waiting for server output...</div>`;
+      const atBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 48;
+
+      if (appendSlice && appendSlice.length && !box.querySelector(".muted")) {
+        const frag = document.createDocumentFragment();
+        let added = 0;
+        for (const l of appendSlice) {
+          if (matchesLiveLogFilter(l, q)) {
+            frag.appendChild(buildConsoleLineNode(l));
+            added++;
+          }
+        }
+        if (added > 0) {
+          box.appendChild(frag);
+          while (box.childElementCount > MAX_LIVE_LOG_LINES) {
+            box.removeChild(box.firstElementChild);
+          }
+          updateConsoleCountPill(box.childElementCount);
+          if (atBottom) box.scrollTop = box.scrollHeight;
+        } else {
+          updateConsoleCountPill(box.childElementCount);
+        }
         return;
       }
-      box.innerHTML = filtered.slice(-600).map((l) => {
-        const ts = new Date(l.ts_ms || Date.now()).toLocaleTimeString([], { hour12: false });
-        const cls = l.level === "ERROR" ? "st-danger" : (l.level === "WARN" ? "st-warn" : "st-info");
-        return `<div class="log-line"><span class="log-ts">${esc(ts)}</span><span class="log-tag ${cls}">${esc(l.level)}</span><span>${esc(l.text)}</span></div>`;
-      }).join("");
-      if (atBottom) box.scrollTop = box.scrollHeight;
+
+      const filtered = liveLogLines.filter((l) => matchesLiveLogFilter(l, q));
+      updateConsoleCountPill(filtered.length);
+      if (!filtered.length) {
+        box.innerHTML = `<div class="muted">${liveLogLines.length ? "No log lines match the current filter." : "Waiting for server output..."}</div>`;
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      for (const l of filtered) {
+        frag.appendChild(buildConsoleLineNode(l));
+      }
+      box.replaceChildren(frag);
+      if (atBottom || !appendSlice) box.scrollTop = box.scrollHeight;
     }
 
+    let liveLogsInFlight = false;
     async function pollLiveLogs() {
-      if (pollPaused || document.hidden || !hasPerm("logs")
+      if (liveLogsInFlight || pollPaused || document.hidden || !hasPerm("logs")
           || document.getElementById("dash").classList.contains("hidden")
           || document.getElementById("panel-console").classList.contains("hidden")) return;
+      liveLogsInFlight = true;
       const mySeq = switchSeq;
       try {
-        const d = await api("GET", `/api/admin/logs/live?since=${lastLogId}&limit=400`);
+        const lim = lastLogId === 0 ? 0 : 2000;
+        const d = await api("GET", `/api/admin/logs/live?since=${lastLogId}&limit=${lim}`);
         if (mySeq !== switchSeq) return;
+        const serverLatest = Number(d.latest_id || 0);
+        const didReset = Boolean(d.reset) || (lastLogId > 0 && serverLatest > 0 && serverLatest < lastLogId);
+        if (didReset) {
+          liveLogLines = [];
+          lastLogId = 0;
+        }
         if (Array.isArray(d.lines) && d.lines.length) {
+          const added = [];
           for (const l of d.lines) {
             liveLogLines.push(l);
+            added.push(l);
             if (l.id > lastLogId) lastLogId = l.id;
           }
-          if (liveLogLines.length > 1200) liveLogLines = liveLogLines.slice(-1200);
+          let trimmed = false;
+          if (liveLogLines.length > MAX_LIVE_LOG_LINES) {
+            liveLogLines = liveLogLines.slice(-MAX_LIVE_LOG_LINES);
+            trimmed = true;
+          }
+          renderLiveConsole((didReset || trimmed) ? null : added);
+        } else if (didReset) {
           renderLiveConsole();
         }
       } catch (e) {
         if (e && e.status === 401) handleUnauthorized();
+      } finally {
+        liveLogsInFlight = false;
       }
     }
 
@@ -2627,11 +2710,16 @@
 
     async function viewLogFile(name) {
       try {
-        const d = await api("GET", `/api/admin/logs/file?name=${encodeURIComponent(name)}&tail=600`);
-        document.getElementById("logViewerTitle").textContent = `${d.name} (${d.total_lines} lines${d.truncated ? ", showing last 600" : ""})`;
+        const d = await api("GET", `/api/admin/logs/file?name=${encodeURIComponent(name)}&tail=0`);
+        const shown = Number(d.returned_lines || d.total_lines || 0);
+        const total = Number(d.total_lines || shown);
+        const suffix = d.truncated ? `, showing last ${shown} of ${total}` : "";
+        document.getElementById("logViewerTitle").textContent = `${d.name} (${total} lines${suffix})`;
         document.getElementById("logViewerDownload").href = withWorldParam(`/api/admin/logs/download?name=${encodeURIComponent(name)}`);
-        document.getElementById("logViewerContent").textContent = d.content || "(empty)";
+        const pre = document.getElementById("logViewerContent");
+        pre.textContent = d.content || "(empty)";
         document.getElementById("logFileViewerWrap").classList.remove("hidden");
+        pre.scrollTop = pre.scrollHeight;
       } catch (e) { showMsg(e.message); }
     }
 
@@ -2975,15 +3063,20 @@
             </div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="secondary btn-sm" onclick="copyText('${esc(s.sftp_uri || "")}', this)">Copy URI</button>
-            ${s.password ? `<button type="button" class="secondary btn-sm" onclick="copyText('${esc(s.password)}', this)">Copy Password</button>` : ""}
+            <button type="button" class="secondary btn-sm" data-copy-text="${esc(s.sftp_uri || "")}">Copy URI</button>
+            ${s.password ? `<button type="button" class="secondary btn-sm" data-copy-text="${esc(s.password)}">Copy Password</button>` : ""}
           </div>
         </div>`;
+      wrap.querySelectorAll("[data-copy-text]").forEach((btn) => {
+        btn.addEventListener("click", () => copyText(btn.dataset.copyText || "", btn));
+      });
     }
     async function loadSftpStatus() {
       if (!hasPerm("files")) return;
+      const mySeq = switchSeq;
       try {
         const d = await api("GET", "/api/admin/sftp/status");
+        if (mySeq !== switchSeq) return;
         renderSftpStatus(d);
       } catch (_) {}
     }
@@ -3522,8 +3615,12 @@
       else if (ev.key === "ArrowDown") { ev.preventDefault(); cmdHistIdx = Math.max(-1, cmdHistIdx - 1); consoleInput.value = cmdHistIdx >= 0 ? cmdHistory[cmdHistIdx] : ""; }
     });
     document.querySelectorAll(".quick-cmd").forEach((b) => { b.onclick = () => runConsoleCommand(b.dataset.cmd); });
-    document.getElementById("consoleSearch").addEventListener("input", renderLiveConsole);
+    document.getElementById("consoleSearch").addEventListener("input", () => renderLiveConsole());
     document.getElementById("clearConsoleBtn").onclick = () => { liveLogLines = []; renderLiveConsole(); };
+    document.getElementById("downloadLatestLogBtn").onclick = () => {
+      const targetName = selectedWorldId ? "mauve-child.log" : "latest.log";
+      window.location.href = withWorldParam(`/api/admin/logs/download?name=${encodeURIComponent(targetName)}`);
+    };
     document.querySelectorAll("[data-log-lvl]").forEach((btn) => {
       btn.onclick = () => {
         logLevelFilter = btn.dataset.logLvl;
@@ -3711,7 +3808,9 @@
         const res = await fetch(withWorldParam(`/api/admin/files/upload?path=${encodeURIComponent(rel)}`), {
           method: "POST", credentials: "same-origin", headers, body: f,
         });
-        const d = await res.json();
+        const rawText = await res.text();
+        let d = {};
+        try { d = rawText ? JSON.parse(rawText) : {}; } catch (_) {}
         if (!res.ok || !d.ok) throw new Error(d.error || `Upload failed (${res.status})`);
         await loadFiles(currentFilesPath);
         showMsg(`Uploaded /${d.path} (${fmtBytes(d.bytes)})`, true);
@@ -3917,8 +4016,8 @@
           <div class="fb-admin-item${isRes ? " resolved" : ""}">
             <div class="fb-admin-meta">
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-                <span class="pill ${cat === "BUG" ? "st-err" : (cat === "IDEA" ? "st-purple" : "st-info")}">${esc(cat)}</span>
-                <span class="pill ${isRes ? "st-ok" : "st-warn"}">${isRes ? "Resolved" : "Open"}</span>
+                <span class="pill ${cat === "BUG" ? "st-danger" : (cat === "IDEA" ? "st-purple" : "st-info")}">${esc(cat)}</span>
+                <span class="pill ${isRes ? "st-live" : "st-warn"}">${isRes ? "Resolved" : "Open"}</span>
                 ${it.world ? `<span class="pill">World: ${esc(it.world)}</span>` : ""}
                 ${it.page ? `<span class="mono muted" style="font-size:11px;">${esc(it.page)}</span>` : ""}
               </div>
@@ -3965,21 +4064,25 @@
     }
 
     async function loadFeedback() {
-      const data = await api("GET", "/api/admin/feedback");
-      cachedFeedbackItems = Array.isArray(data.items) ? data.items : [];
-      const openCount = Number(data.open_count) || 0;
-      const badge = document.getElementById("feedbackOpenBadge");
-      if (badge) {
-        badge.textContent = String(openCount);
-        badge.classList.toggle("hidden", openCount <= 0);
+      try {
+        const data = await api("GET", "/api/admin/feedback");
+        cachedFeedbackItems = Array.isArray(data.items) ? data.items : [];
+        const openCount = Number(data.open_count) || 0;
+        const badge = document.getElementById("feedbackOpenBadge");
+        if (badge) {
+          badge.textContent = String(openCount);
+          badge.classList.toggle("hidden", openCount <= 0);
+        }
+        const meta = document.getElementById("feedbackSummaryMeta");
+        if (meta) {
+          const mb = ((Number(data.storage_bytes) || 0) / (1024 * 1024)).toFixed(2);
+          const capMb = Math.round((Number(data.storage_limit_bytes) || (200 * 1024 * 1024)) / (1024 * 1024));
+          meta.textContent = `${openCount} open · ${data.total_count || 0} total · ${data.total_images || 0} images (${mb} / ${capMb} MB)`;
+        }
+        renderFeedbackList();
+      } catch (e) {
+        showMsg(e && e.message ? e.message : "Could not load feedback.");
       }
-      const meta = document.getElementById("feedbackSummaryMeta");
-      if (meta) {
-        const mb = ((Number(data.storage_bytes) || 0) / (1024 * 1024)).toFixed(2);
-        const capMb = Math.round((Number(data.storage_limit_bytes) || (200 * 1024 * 1024)) / (1024 * 1024));
-        meta.textContent = `${openCount} open · ${data.total_count || 0} total · ${data.total_images || 0} images (${mb} / ${capMb} MB)`;
-      }
-      renderFeedbackList();
     }
 
     document.querySelectorAll("[data-fb-filter]").forEach((btn) => {
