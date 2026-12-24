@@ -2120,7 +2120,7 @@ if (isComputeThread) {
           lastKeepaliveSentMs = Date.now();
           sock.send(JSON.stringify({ type: "PING" }));
         }
-      }, 5000);
+      }, 4000);
     };
 
     sock.onmessage = async (ev) => {
