@@ -32,25 +32,22 @@
     .policy-meta { font-family: var(--mono); font-size: 11.5px; color: var(--subtle); margin-bottom: 18px; }
   </style>
 </head>
-<body class="notebook-page">
+<body class="notebook-page" data-no-fab="true">
   <header class="topbar">
     <div class="topbar-inner">
       <div class="topbar-left">
-        <a class="brand-btn" href="/" style="text-decoration:none;color:inherit;">
+        <a class="brand-btn" href="/">
           <span id="brandMarkSlot" class="brand-mark brand-bob" aria-hidden="true"></span>
           <span class="brand-text">
-            <strong>Mauve</strong>
-            <span class="brand-sub">Privacy Policy</span>
+            <span class="hand-title">Mauve</span>
+            <span class="brand-sub">privacy policy</span>
           </span>
         </a>
       </div>
       <nav class="topbar-right" aria-label="Primary navigation">
-        <a class="nav-tab" href="/home">Home</a>
         <a class="nav-tab" href="/">Worlds</a>
-        <a class="nav-tab" href="/companion">Field Book</a>
-        <a class="nav-tab" href="/about">About</a>
-        <a class="nav-tab" href="/contact">Contact</a>
-        <button id="themeToggleBtn" type="button" class="theme-toggle-btn" onclick="MauveUI.toggleColorTheme()" title="Toggle light / dark theme">Day Paper</button>
+        <a class="nav-tab" href="/home">How It Works</a>
+        <button id="themeToggleBtn" type="button" class="theme-toggle-btn" data-theme-icon="1" onclick="MauveUI.toggleColorTheme()" title="Switch to Day Paper" aria-label="Switch to Day Paper light theme"></button>
       </nav>
     </div>
   </header>
@@ -114,9 +111,8 @@
 
       <footer class="site-footer">
         Mauve &middot;
-        <a href="/home">Home</a> &middot;
         <a href="/">Worlds</a> &middot;
-        <a href="/companion">Field Book</a> &middot;
+        <a href="/home">How It Works</a> &middot;
         <a href="/about">About</a> &middot;
         <a href="/contact">Contact</a> &middot;
         <a href="/privacy">Privacy</a> &middot;

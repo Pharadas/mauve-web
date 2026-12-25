@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mauve Home — Free Zero-Queue Minecraft Hosting (Java 1.18–26.4+, Native Bedrock &amp; Cross-Play)</title>
-  <meta name="description" content="Launch free, zero-queue Minecraft worlds in seconds with browser WebAssembly terrain offloading, Native Bedrock (MCPB), Java + Bedrock Cross-Play, live Field Book map, and automatic daily backups." />
+  <title>Mauve — Free Zero-Queue Minecraft Worlds &amp; Field Book</title>
+  <meta name="description" content="Launch free, zero-queue Minecraft worlds for Java, Native Bedrock, and Cross-Play in seconds—with far render distance, a live Field Book map, and daily .zip backups." />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#141118" />
   <link rel="canonical" href="https://mauve.world/home" />
@@ -13,8 +13,8 @@
   <link rel="apple-touch-icon" href="/assets/mauve-logo.png" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Mauve" />
-  <meta property="og:title" content="Mauve — Free Zero-Queue Minecraft Hosting &amp; Field Book" />
-  <meta property="og:description" content="Instant vanilla Java (1.18–26.4+), Native Bedrock (Mojang BDS + MCPB), and Cross-Play Minecraft hosting with browser WASM terrain offloading and daily backups." />
+  <meta property="og:title" content="Mauve — Free Minecraft Worlds. See for Miles." />
+  <meta property="og:description" content="Instant Java, Native Bedrock, and Cross-Play Minecraft worlds with zero queues, up to 64-chunk horizons, live Field Book mapping, and daily backups." />
   <meta property="og:url" content="https://mauve.world/home" />
   <meta property="og:image" content="https://mauve.world/og-card.png" />
   <meta property="og:image:width" content="1200" />
@@ -30,34 +30,10 @@
     "mainEntity": [
       {
         "@type": "Question",
-        "name": "How is Mauve free with zero queues?",
+        "name": "Is Mauve really free with no queues?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Mauve offloads deterministic 1:1 vanilla terrain generation to a sandboxed Rust WebAssembly worker in your browser (MCPZ for Java, direct MCPB Virtual LevelDB for Native Bedrock) and sleeps idle worlds at 0 MB RAM."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "What is the difference between Java, Native Bedrock, and Both?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Java runs vanilla Paper (1.18–26.4+). Native Bedrock runs official Mojang BDS with direct MCPB terrain offload, .mcpack/.mcaddon add-ons, and zero Geyser. Both runs Paper with per-version Geyser and Floodgate across 1.18–26.3. All three use readable *.mauve.world subdomains on default ports (25565 Java, 19132 Bedrock)."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "Why is Geyser cross-play capped at Minecraft 26.3?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Geyser-Spigot supports Paper up through 26.3 (with automatic ViaVersion for 1.18–26.2). For 26.4+, use pure Java, or choose Native Bedrock for direct Mojang BDS."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "How do I pair the Field Book companion map?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Join your world in Minecraft, then run /mauve link or /mauve qr in Java/Cross-Play, or enter the on-screen 12-character Pair Code for Native Bedrock at mauve.world/companion."
+          "text": "Yes. Your paired Field Book browser tab generates unexplored vanilla terrain locally and empty worlds sleep at 0 MB RAM, so servers launch immediately with no queues or credit cards."
         }
       },
       {
@@ -65,15 +41,23 @@
         "name": "Why does my world show Sleeping and how do I wake it?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Idle worlds save cleanly and sleep at 0 MB RAM after 15 minutes with no players online. Simply connect to your *.mauve.world address in Minecraft and the server wakes automatically in seconds."
+          "text": "Idle worlds save cleanly and sleep after 15 minutes with no players online. Simply connect to your *.mauve.world address in Minecraft and the server wakes automatically in seconds."
         }
       },
       {
         "@type": "Question",
-        "name": "Are worlds backed up and downloadable?",
+        "name": "Can I keep my worlds across devices or download them?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes—automatic daily snapshots, manual checkpoints, one-click restore, and full .zip exports (Java Anvil or Bedrock LevelDB) are available anytime."
+          "text": "Yes. Save your Recovery Key or create an optional username-and-password account (no email required), and download automatic daily snapshots or full .zip exports anytime."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Do I need to install any mods?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No client mods required. Join directly with standard vanilla Java (1.18–26.4+), Native Bedrock, or Cross-Play (up to 26.3), then open your world's Field Book and pick your player or scan the in-game QR Map."
         }
       }
     ]
@@ -83,270 +67,251 @@
   <script src="/scripts/mauve-common.js"></script>
   <style>
     .topbar-inner, .stage-inner { max-width: 960px; }
-    .hero-card { padding: 30px 32px; }
-    @media (max-width: 640px) { .hero-card { padding: 20px 18px; } }
-    .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
-    .hero-stats {
-      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
-      margin-top: 22px; padding-top: 18px; border-top: 1px dashed var(--border);
-    }
-    @media (max-width: 720px) { .hero-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    .hero-stat { background: var(--content); border: 1px solid var(--border); border-radius: 9px; padding: 11px 13px; }
-    .hero-stat-val { font-family: var(--mono); font-size: 15px; font-weight: 700; color: var(--heading-fg); }
-    .hero-stat-lbl { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
-    .step-num { font-family: var(--mono); font-size: 10.5px; color: var(--accent-fg); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; font-weight: 700; }
   </style>
 </head>
 <body class="notebook-page">
   <header class="topbar">
     <div class="topbar-inner">
       <div class="topbar-left">
-        <a class="brand-btn" href="/home" style="text-decoration:none;color:inherit;">
+        <a class="brand-btn" href="/">
           <span id="brandMarkSlot" class="brand-mark brand-bob" aria-hidden="true"></span>
           <span class="brand-text">
-            <strong>Mauve</strong>
-            <span class="brand-sub">Home</span>
+            <span class="hand-title">Mauve</span>
+            <span class="brand-sub">how it works</span>
           </span>
         </a>
       </div>
       <nav class="topbar-right" aria-label="Primary navigation">
-        <a class="nav-tab active" href="/home">Home</a>
         <a class="nav-tab" href="/">Worlds</a>
-        <a class="nav-tab" href="/companion">Field Book</a>
-        <a class="nav-tab" href="/about">About</a>
-        <a class="nav-tab" href="/contact">Contact</a>
-        <button id="themeToggleBtn" type="button" class="theme-toggle-btn" onclick="MauveUI.toggleColorTheme()" title="Toggle light / dark theme">Day Paper</button>
+        <a class="nav-tab active" href="/home">How It Works</a>
+        <button id="themeToggleBtn" type="button" class="theme-toggle-btn" data-theme-icon="1" onclick="MauveUI.toggleColorTheme()" title="Switch to Day Paper" aria-label="Switch to Day Paper light theme"></button>
       </nav>
     </div>
   </header>
 
   <main class="stage">
     <div class="stage-inner">
-      <article class="card sketch-card editorial-card hero-card">
-        <span class="editorial-kicker">Zero-Queue Vanilla Minecraft Hosting</span>
-        <h1 style="font-size:28px;">Free Minecraft Servers Powered by Browser WebAssembly</h1>
-        <p style="font-size:14.5px;max-width:740px;">
-          Create up to 12 private or public Minecraft worlds in seconds—with zero waiting queues, no required signup,
-          default ports (<code>25565</code> Java, <code>19132</code> Bedrock), a live second-screen
-          <a href="/companion">Field Book</a> map, and full <code>.zip</code> world portability.
-        </p>
+      <div class="mv-stack">
 
-        <div class="hero-actions">
-          <a class="mc-btn" href="/?new=1" style="text-decoration:none;padding:9px 18px;">Create a World &rarr;</a>
-          <a class="mc-btn-secondary" href="/" style="text-decoration:none;padding:9px 16px;">Open Worlds Portal</a>
-          <a class="mc-btn-secondary" href="/companion" style="text-decoration:none;padding:9px 16px;">Open Field Book</a>
-        </div>
+        <!-- Hero: 1 plain headline + 1 line + primary CTA + interactive notebook horizon sketch -->
+        <section class="card sketch-card mv-hero-card">
+          <div class="mv-hero-grid">
+            <div>
+              <h1 class="mv-h1" style="margin:0 0 10px;">Free Minecraft worlds. See for miles.</h1>
+              <p class="mv-lead">
+                Launch a Java or Bedrock world in seconds. Open your world's Field Book to unlock far render distance and a live map.
+              </p>
+              <div class="mv-hero-actions">
+                <a class="mc-btn" href="/" style="padding:9px 18px;">Create a World &rarr;</a>
+              </div>
+              <div class="mv-trust-strip">
+                <span class="mv-trust-item"><span class="mv-dot mv-dot-cyan"></span>Java, Bedrock &amp; Cross-Play</span>
+                <span class="mv-trust-item"><span class="mv-dot mv-dot-green"></span>Wakes on join</span>
+                <span class="mv-trust-item"><span class="mv-dot mv-dot-accent"></span>Export .zip anytime</span>
+              </div>
+            </div>
 
-        <div class="hero-stats">
-          <div class="hero-stat">
-            <div class="hero-stat-val">1.18–26.4+</div>
-            <div class="hero-stat-lbl">Java, Native Bedrock &amp; Cross-Play</div>
+            <!-- Interactive Render-Distance Horizon Preview -->
+            <div class="mv-horizon-box">
+              <div class="mv-canvas-frame">
+                <canvas id="homeHorizonCanvas" aria-label="Interactive render distance horizon preview"></canvas>
+                <div class="mv-canvas-badge"><span class="mv-dot mv-dot-green"></span>Field Book &middot; Paired</div>
+                <button type="button" id="homeReplayBtn" class="mv-replay-btn" title="Replay horizon demo">&#8635; Replay</button>
+              </div>
+              <div class="mv-slider-panel">
+                <div class="mv-slider-head">
+                  <label for="homeRdSlider">Render Distance</label>
+                  <span id="homeRdVal" class="mv-slider-val">6 chunks</span>
+                </div>
+                <input id="homeRdSlider" class="mv-range" type="range" min="6" max="64" value="6" />
+                <div class="mv-slider-ticks">
+                  <span>6</span><span>16</span><span>32</span><span>64 ch</span>
+                </div>
+              </div>
+            </div>
           </div>
-          <div class="hero-stat">
-            <div class="hero-stat-val">Up to 64ch</div>
-            <div class="hero-stat-lbl">1:1 browser WASM horizon</div>
-          </div>
-          <div class="hero-stat">
-            <div class="hero-stat-val">0 MB Sleep</div>
-            <div class="hero-stat-lbl">Wakes automatically on join</div>
-          </div>
-          <div class="hero-stat">
-            <div class="hero-stat-val">Daily .zip</div>
-            <div class="hero-stat-lbl">Auto backups &amp; full exports</div>
-          </div>
-        </div>
+        </section>
 
-        <h2 id="how-it-works">How Mauve Works</h2>
-        <p>
-          In vanilla Minecraft, generating brand-new terrain when players explore is the heaviest CPU and memory spike
-          a server faces—which is why traditional free hosts force long startup queues and tiny view distances. Mauve
-          splits the job cleanly: a sandboxed <strong>Rust WebAssembly worker</strong> inside your browser computes
-          deterministic 1:1 vanilla chunks while the game server stays fast, lean, and strictly authoritative over
-          combat, mobs, redstone, inventories, and world saves.
-        </p>
+        <!-- 3-Panel Taped Storyboard -->
+        <section id="how-it-works">
+          <h2 class="mv-h2" style="margin:0 0 14px;">Three steps to play</h2>
+          <div class="mv-grid-3">
+            <div class="card sketch-card tape-top mv-story-card">
+              <span class="mv-step-tag">1 &middot; CREATE</span>
+              <div class="mv-sketch-stage" aria-hidden="true">
+                <div style="display:flex;flex-direction:column;align-items:center;gap:6px;max-width:100%;">
+                  <div class="mv-mini-chip">amber-peaks.mauve.world</div>
+                  <div style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted);">
+                    <span class="mv-dot mv-dot-cyan"></span>Java
+                    <span class="mv-dot mv-dot-green"></span>Bedrock
+                    <span class="mv-dot mv-dot-accent"></span>Both
+                  </div>
+                </div>
+              </div>
+              <h3 class="mv-card-title" style="margin:0;">Instant world, no signup</h3>
+              <p class="mv-muted">Pick Java, Bedrock, or Both and copy your address.</p>
+            </div>
 
-        <div class="editorial-grid-2">
-          <div class="editorial-box">
-            <div class="step-num">1 &middot; Create</div>
-            <h3>Pick Edition, Version &amp; Rules</h3>
-            <p>Tap <strong>New World</strong> in the <a href="/">Worlds portal</a>, choose <strong>Java</strong>, <strong>Bedrock</strong>, or <strong>Both</strong>, set gamemode and visibility, and get a clean <code>*.mauve.world</code> address immediately.</p>
-          </div>
-          <div class="editorial-box">
-            <div class="step-num">2 &middot; Join</div>
-            <h3>Connect on Default Ports</h3>
-            <p>Join in Minecraft using your readable 4-word <code>*.mauve.world</code> hostname—port <code>25565</code> for Java or <code>19132</code> for Bedrock. Sleeping worlds boot automatically when anyone connects.</p>
-          </div>
-          <div class="editorial-box">
-            <div class="step-num">3 &middot; Pair</div>
-            <h3>Open the Live Field Book</h3>
-            <p>Run <code>/mauve link</code> or <code>/mauve qr</code> (Java &amp; Cross-Play) or enter the on-screen 12-character Pair Code (Native Bedrock) on your PC or phone to unlock live mapping and browser terrain offloading.</p>
-          </div>
-          <div class="editorial-box">
-            <div class="step-num">4 &middot; Keep Forever</div>
-            <h3>Backups, Recovery Key &amp; Optional Sync</h3>
-            <p>Save your world's <strong>Recovery Key</strong>—or create an optional username-and-password account (no email required)—and export standard Java Anvil or Bedrock LevelDB <code>.zip</code> saves anytime.</p>
-          </div>
-        </div>
+            <div class="card sketch-card tape-top mv-story-card">
+              <span class="mv-step-tag">2 &middot; JOIN</span>
+              <div class="mv-sketch-stage" aria-hidden="true">
+                <span id="doodleMoonSlot" class="mv-doodle-wrap"></span>
+                <span id="doodleArrowSlot" class="mv-doodle-wrap" style="width:28px;height:22px;"></span>
+                <div class="pill st-live" style="font-size:12px;padding:4px 10px;">
+                  <span class="mv-dot mv-dot-green"></span>Awake
+                </div>
+              </div>
+              <h3 class="mv-card-title" style="margin:0;">Connect in Minecraft</h3>
+              <p class="mv-muted">Sleeps when empty, wakes automatically on join.</p>
+            </div>
 
-        <h2 id="editions">Three Native Editions</h2>
-        <div class="editorial-grid-3">
-          <div class="editorial-box">
-            <h3>Java Edition (1.18–26.4+)</h3>
-            <p>
-              Runs vanilla Paper across classic and modern releases with up to a <strong>64-chunk outer horizon</strong>
-              streamed via <code>MCPZ</code> browser offloading, a fixed 6-chunk simulation radius, vanilla 128-block
-              mob despawn rules, and In-World Chest Glow—zero client mods needed.
-            </p>
+            <div class="card sketch-card tape-top mv-story-card">
+              <span class="mv-step-tag">3 &middot; PAIR FIELD BOOK</span>
+              <div class="mv-sketch-stage" aria-hidden="true">
+                <svg viewBox="0 0 210 74" width="210" height="74" style="max-width:100%;height:auto;" aria-hidden="true">
+                  <rect x="6" y="10" width="54" height="54" rx="5" fill="var(--surface)" stroke="var(--fg)" stroke-width="1.8" />
+                  <rect x="13" y="17" width="12" height="12" fill="none" stroke="var(--fg)" stroke-width="2" />
+                  <rect x="16.5" y="20.5" width="5" height="5" fill="var(--fg)" />
+                  <rect x="41" y="17" width="12" height="12" fill="none" stroke="var(--fg)" stroke-width="2" />
+                  <rect x="44.5" y="20.5" width="5" height="5" fill="var(--fg)" />
+                  <rect x="13" y="45" width="12" height="12" fill="none" stroke="var(--fg)" stroke-width="2" />
+                  <rect x="16.5" y="48.5" width="5" height="5" fill="var(--fg)" />
+                  <rect x="30" y="31" width="7" height="7" fill="var(--accent)" />
+                  <rect x="40" y="42" width="11" height="5" fill="var(--fg)" />
+                  <rect x="31" y="48" width="6" height="8" fill="var(--fg)" />
+                  <path d="M72 37 Q96 24 118 37" fill="none" stroke="var(--accent-fg)" stroke-width="2.2" stroke-dasharray="4 3" stroke-linecap="round" />
+                  <path d="M112 31 L120 37 L112 43" fill="none" stroke="var(--accent-fg)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                  <rect x="128" y="10" width="74" height="54" rx="7" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8" />
+                  <circle cx="165" cy="37" r="20" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="4 3" />
+                  <circle cx="165" cy="37" r="9" fill="none" stroke="var(--green)" stroke-width="1.5" />
+                  <circle cx="165" cy="37" r="3.5" fill="var(--green)" />
+                </svg>
+              </div>
+              <h3 class="mv-card-title" style="margin:0;">Open your world's Field Book</h3>
+              <p class="mv-muted">Pick your player or scan the in-game QR Map to unlock 64ch + live map.</p>
+            </div>
           </div>
-          <div class="editorial-box">
-            <h3>Native Bedrock (Mojang BDS)</h3>
-            <p>
-              Runs official Mojang Bedrock Dedicated Server on default port <code>19132</code> with direct
-              <code>MCPB</code> Virtual LevelDB terrain offload—preserving Bedrock fallen logs, snow-logged flora,
-              swamp mushrooms, Elytra frames, and <code>.mcpack</code> / <code>.mcaddon</code> add-ons with zero Geyser.
-            </p>
-          </div>
-          <div class="editorial-box">
-            <h3>Both (Java + Bedrock Cross-Play)</h3>
-            <p>
-              Combines Paper with per-version <strong>Geyser &amp; Floodgate</strong> (plus automatic ViaVersion on
-              <code>1.18–26.2</code>) through MC <code>26.3</code>. Desktop, phone, and console players share one
-              <code>*.mauve.world</code> address on standard ports.
-            </p>
-          </div>
-        </div>
+        </section>
 
-        <div class="editorial-table-wrap">
-          <table class="editorial-table">
-            <thead>
-              <tr>
-                <th>Edition</th>
-                <th>Server Engine &amp; Versions</th>
-                <th>Join Address &amp; Ports</th>
-                <th>Save Export Format</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Java</strong></td>
-                <td>Paper <code>1.18–26.4+</code></td>
-                <td><code>*.mauve.world</code> (<code>:25565</code>)</td>
-                <td>Standard Java Anvil <code>.zip</code></td>
-              </tr>
-              <tr>
-                <td><strong>Native Bedrock</strong></td>
-                <td>Official Mojang BDS (Stable / Preview / custom)</td>
-                <td><code>*.mauve.world</code> (<code>:19132</code>)</td>
-                <td>Standard Bedrock LevelDB <code>.zip</code></td>
-              </tr>
-              <tr>
-                <td><strong>Both (Cross-Play)</strong></td>
-                <td>Paper + Geyser / Floodgate <code>1.18–26.3</code></td>
-                <td>Shared <code>*.mauve.world</code> (<code>:25565</code> &amp; <code>:19132</code>)</td>
-                <td>Standard Java Anvil <code>.zip</code></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <!-- 3 Visual Field Book Mini-Cards -->
+        <section id="fieldbook">
+          <h2 class="mv-h2" style="margin:0 0 12px;">Inside the Field Book</h2>
+          <div class="mv-grid-3">
+            <div class="mv-feat-card">
+              <div class="mv-feat-art" aria-hidden="true">
+                <svg viewBox="0 0 180 62" width="180" height="62" style="max-width:100%;height:auto;">
+                  <rect x="8" y="8" width="128" height="14" rx="3" fill="var(--green-soft)" stroke="var(--green)" stroke-width="1.4" />
+                  <rect x="8" y="25" width="128" height="14" rx="3" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
+                  <rect x="8" y="42" width="128" height="14" rx="3" fill="var(--cyan-soft)" stroke="var(--cyan)" stroke-width="1.4" />
+                  <circle cx="46" cy="49" r="3" fill="var(--cyan)" />
+                  <circle cx="96" cy="49" r="3" fill="var(--cyan)" />
+                  <line x1="156" y1="10" x2="156" y2="54" stroke="var(--border-strong)" stroke-width="2.5" stroke-linecap="round" />
+                  <circle cx="156" cy="48" r="6" fill="var(--accent)" />
+                </svg>
+              </div>
+              <div>
+                <h3 class="mv-card-title" style="margin:0 0 4px;">Live Map &amp; Cave Slice</h3>
+                <p class="mv-muted">Overworld, Nether &amp; End — slice cleanly from sky to bedrock.</p>
+              </div>
+            </div>
 
-        <h2 id="fieldbook">The Field Book Companion HUD</h2>
-        <p>
-          Keep <a href="/companion">mauve.world/companion</a> open on a second monitor or scan the QR code on your
-          phone for a real-time second-screen Minecraft HUD—with zero client mods:
-        </p>
-        <div class="editorial-grid-2">
-          <div class="editorial-box">
-            <h3>1:1 True-Color Map &amp; Cave Slicer</h3>
-            <p>
-              Explore Overworld, Nether, and End from <code>0.5x</code> to <code>8x</code> zoom, or drag the Y-level
-              elevation slider (<code>Y -64</code> to <code>Y 319</code>) to slice straight through caves, aquifers,
-              Strongholds, Trial Chambers, and Ancient Cities.
-            </p>
-          </div>
-          <div class="editorial-box">
-            <h3>Structures, Live Mobs &amp; Waypoints</h3>
-            <p>
-              Toggle discovered structure pins, filter live passive, hostile, and villager mobs, drop custom named
-              waypoints, and visualize your 6-chunk Sim Zone right on the map.
-            </p>
-          </div>
-          <div class="editorial-box">
-            <h3>Chest Search &amp; Held-Item Recipes</h3>
-            <p>
-              Search your opened chests, barrels, and shulker boxes by item or enchantment and highlight matching
-              containers through walls in Java, or inspect live hotbar items and crafting recipes beside your map.
-            </p>
-          </div>
-          <div class="editorial-box">
-            <h3>Verified Chunk Integrity &amp; Server Authority</h3>
-            <p>
-              Every browser-generated chunk (<code>MCPZ</code> and <code>MCPB</code>) passes canonical SHA-256 and
-              anti-poisoning bounds checks while the server stays strictly authoritative over gameplay and saves.
-            </p>
-          </div>
-        </div>
+            <div class="mv-feat-card">
+              <div class="mv-feat-art" aria-hidden="true">
+                <svg viewBox="0 0 180 62" width="180" height="62" style="max-width:100%;height:auto;">
+                  <circle cx="90" cy="31" r="26" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.7" stroke-dasharray="5 3" />
+                  <circle cx="90" cy="31" r="16" fill="none" stroke="var(--border-strong)" stroke-width="1.3" stroke-dasharray="3 3" />
+                  <circle cx="90" cy="31" r="7" fill="var(--green-soft)" stroke="var(--green)" stroke-width="1.5" />
+                  <circle cx="90" cy="31" r="3" fill="var(--green)" />
+                  <path d="M122 31 L148 31 M143 26 L149 31 L143 36" fill="none" stroke="var(--accent-fg)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <div>
+                <h3 class="mv-card-title" style="margin:0 0 4px;">Far Horizon (up to 64 ch)</h3>
+                <p class="mv-muted">Real 1:1 vanilla chunks streamed from your tab — zero mods.</p>
+              </div>
+            </div>
 
-        <h2 id="faq">Frequently Asked Questions</h2>
-        <div class="faq-list">
-          <div class="faq-card">
-            <h3>Is Mauve free with no queues or credit cards?</h3>
-            <p>
-              Yes. Because browser WebAssembly offloading removes the heaviest CPU bottleneck from the server and idle
-              worlds sleep at 0 MB RAM, Mauve runs without startup queues, pay-to-win perks, or mandatory credit cards.
-              Infrastructure costs are supported by clearly labeled, non-intrusive ads.
-            </p>
+            <div class="mv-feat-card">
+              <div class="mv-feat-art" aria-hidden="true">
+                <div style="display:flex;align-items:center;gap:14px;">
+                  <span id="doodleChestSlot" class="mv-doodle-wrap" style="width:46px;height:46px;"></span>
+                  <svg viewBox="0 0 54 54" width="46" height="46" aria-hidden="true">
+                    <rect x="3" y="3" width="14" height="14" rx="2.5" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" />
+                    <rect x="20" y="3" width="14" height="14" rx="2.5" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
+                    <rect x="37" y="3" width="14" height="14" rx="2.5" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" />
+                    <rect x="3" y="20" width="14" height="14" rx="2.5" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" />
+                    <rect x="20" y="20" width="14" height="14" rx="2.5" fill="var(--amber-soft)" stroke="var(--amber)" stroke-width="1.5" />
+                    <rect x="37" y="20" width="14" height="14" rx="2.5" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" />
+                    <rect x="3" y="37" width="14" height="14" rx="2.5" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" />
+                    <rect x="20" y="37" width="14" height="14" rx="2.5" fill="var(--amber-soft)" stroke="var(--amber)" stroke-width="1.5" />
+                    <rect x="37" y="37" width="14" height="14" rx="2.5" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" />
+                  </svg>
+                </div>
+              </div>
+              <div>
+                <h3 class="mv-card-title" style="margin:0 0 4px;">Chest &amp; Recipe Finder</h3>
+                <p class="mv-muted">Search opened chests with in-game glow &amp; check crafting recipes.</p>
+              </div>
+            </div>
           </div>
-          <div class="faq-card">
-            <h3>Why is Geyser cross-play capped at Minecraft 26.3?</h3>
-            <p>
-              Geyser-Spigot targets Paper up through <strong>26.3</strong> (with automatic ViaVersion across
-              <code>1.18–26.2</code>). For <strong>26.4+</strong> features, choose pure <strong>Java</strong>; if
-              everyone plays on mobile, consoles, or Windows Bedrock, choose <strong>Native Bedrock</strong> for direct
-              official Mojang BDS.
-            </p>
-          </div>
-          <div class="faq-card">
-            <h3>Why does my world show "Sleeping" and how do I wake it?</h3>
-            <p>
-              Worlds with zero players save cleanly and sleep at 0 MB RAM after 15 minutes. Simply connect to your
-              <code>*.mauve.world</code> address inside Minecraft—Mauve intercepts the join and wakes your world
-              automatically in seconds.
-            </p>
-          </div>
-          <div class="faq-card">
-            <h3>Does Mauve use fake low-detail LOD blocks?</h3>
-            <p>
-              No—every chunk is authentic 1:1 vanilla blocks, per-block biomes, structures, lighting, and entities for
-              your exact Minecraft version, verified by the server before reaching players.
-            </p>
-          </div>
-          <div class="faq-card">
-            <h3>Can I keep my worlds across devices or download them later?</h3>
-            <p>
-              Yes. Use your saved <strong>Recovery Key</strong> (via <em>Recover</em> in My Worlds) or create an
-              optional username-and-password account via <strong>Sign In</strong> (no email required). You can also
-              download automatic daily snapshots or export a full <code>.zip</code> save anytime from the Backups panel.
-            </p>
-          </div>
-        </div>
+        </section>
 
-        <div class="editorial-cta">
-          <div>
-            <strong style="font-size:14.5px;color:var(--fg);">Ready to start playing?</strong>
-            <div style="font-size:12.5px;color:var(--muted);margin-top:2px;">Spin up a private or public world in seconds—no signup or queue required.</div>
+        <!-- Single Compact Edition Pill Strip -->
+        <section id="editions" class="mv-edition-strip" aria-label="Supported Minecraft Editions">
+          <div class="mv-ed-pill">
+            <div class="mv-ed-top"><span class="mv-dot mv-dot-cyan"></span>Java</div>
+            <div class="mv-ed-sub">PC / Mac / Linux &middot; 1.18–26.4+ &middot; :25565</div>
           </div>
-          <div class="row-gap">
-            <a class="mc-btn-secondary btn-sm" href="/about" style="text-decoration:none;">About Mauve</a>
-            <a class="mc-btn btn-sm" href="/?new=1" style="text-decoration:none;">Create World &rarr;</a>
+          <div class="mv-ed-pill">
+            <div class="mv-ed-top"><span class="mv-dot mv-dot-green"></span>Bedrock</div>
+            <div class="mv-ed-sub">Phone / Console / Win &middot; Native BDS &middot; :19132</div>
           </div>
-        </div>
-      </article>
+          <div class="mv-ed-pill">
+            <div class="mv-ed-top"><span class="mv-dot mv-dot-accent"></span>Cross-Play</div>
+            <div class="mv-ed-sub">Play together &middot; up to 26.3 &middot; Shared address</div>
+          </div>
+        </section>
+
+        <!-- Collapsible Quick FAQ -->
+        <section id="faq">
+          <div class="row-between" style="margin-bottom:10px;">
+            <h2 class="mv-h2" style="margin:0;">Quick answers</h2>
+            <a class="mv-text-link" href="/about">How it works under the hood &rarr;</a>
+          </div>
+          <div class="mv-faq-list">
+            <details class="mv-fold">
+              <summary>Is Mauve really free with no queues?</summary>
+              <div class="mv-fold-body">
+                Yes. Your paired Field Book tab handles the heavy terrain work and empty worlds sleep at 0 MB, so servers start instantly with no queues or credit cards. Light ads cover hosting costs.
+              </div>
+            </details>
+            <details class="mv-fold">
+              <summary>Why does my world show "Sleeping"?</summary>
+              <div class="mv-fold-body">
+                After 15 minutes with no players, your world saves and naps to keep hosting free. Just join your <code class="mv-code">*.mauve.world</code> address in Minecraft and it wakes automatically in seconds.
+              </div>
+            </details>
+            <details class="mv-fold">
+              <summary>Can I keep my worlds across devices or download them?</summary>
+              <div class="mv-fold-body">
+                Always. Save your Recovery Key or create an optional username-and-password account (no email required), and export a full <code class="mv-code">.zip</code> save anytime.
+              </div>
+            </details>
+            <details class="mv-fold">
+              <summary>Do I need to install any mods?</summary>
+              <div class="mv-fold-body">
+                Zero client mods required — join with regular vanilla Java or Bedrock, then open your world's Field Book and pick your player (or scan the in-game QR Map).
+              </div>
+            </details>
+          </div>
+        </section>
+
+      </div>
 
       <footer class="site-footer">
         Mauve &middot;
-        <a href="/home">Home</a> &middot;
         <a href="/">Worlds</a> &middot;
-        <a href="/companion">Field Book</a> &middot;
+        <a href="/home">How It Works</a> &middot;
         <a href="/about">About</a> &middot;
         <a href="/contact">Contact</a> &middot;
         <a href="/privacy">Privacy</a> &middot;
@@ -360,6 +325,248 @@
     MauveUI.initTheme();
     const bm = document.getElementById("brandMarkSlot");
     if (bm) bm.innerHTML = MauveUI.brandMarkSvg("doodle");
+    const dm = document.getElementById("doodleMoonSlot");
+    if (dm) dm.innerHTML = MauveUI.doodleSvg("moon");
+    const da = document.getElementById("doodleArrowSlot");
+    if (da) da.innerHTML = MauveUI.doodleSvg("arrow");
+    const dc = document.getElementById("doodleChestSlot");
+    if (dc) dc.innerHTML = MauveUI.doodleSvg("chest");
+
+    (function initHeroHorizon() {
+      const canvas = document.getElementById("homeHorizonCanvas");
+      const slider = document.getElementById("homeRdSlider");
+      const valEl = document.getElementById("homeRdVal");
+      const replayBtn = document.getElementById("homeReplayBtn");
+      if (!canvas || !slider || !valEl) return;
+
+      let currentRadius = 6;
+      let animRaf = 0;
+      let glideTimer = null;
+      let userTouched = false;
+
+      function tracePill(ctx, x, y, w, h, r) {
+        if (typeof ctx.roundRect === "function") {
+          ctx.beginPath();
+          ctx.roundRect(x, y, w, h, r);
+          return;
+        }
+        const rr = Math.min(r, w * 0.5, h * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + rr, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rr);
+        ctx.arcTo(x + w, y + h, x, y + h, rr);
+        ctx.arcTo(x, y + h, x, y, rr);
+        ctx.arcTo(x, y, x + w, y, rr);
+        ctx.closePath();
+      }
+
+      function draw(radiusChunks) {
+        const day = MauveUI.isLightTheme();
+        const rect = canvas.getBoundingClientRect();
+        const cssW = Math.max(240, Math.round(rect.width || 420));
+        const cssH = Math.max(170, Math.round(rect.height || 260));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+          canvas.width = Math.round(cssW * dpr);
+          canvas.height = Math.round(cssH * dpr);
+        }
+
+        const ctx = canvas.getContext("2d");
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const cx = cssW * 0.5;
+        const cy = cssH * 0.54;
+        const maxR = Math.min(cssW * 0.44, cssH * 0.45);
+        const minR = maxR * 0.17;
+        const t = Math.max(0, Math.min(1, (radiusChunks - 6) / (64 - 6)));
+        const visR = minR + t * (maxR - minR);
+
+        const pal = day
+          ? {
+              water: "#c9dfea", shallow: "#d8eaf0", sand: "#ebdcb9", plains: "#b9d99a",
+              forest: "#8ebb7a", cherry: "#e8b6cf", snow: "#f7f3eb", river: "#9dc6dc",
+              accent: "#7f436d", accentSoft: "rgba(127, 67, 109, 0.16)",
+              grid: "rgba(110, 128, 150, 0.18)", sim: "#2b6343", pin: "#7f436d",
+              pillBg: "#fffdf7", playerRim: "#fffdf7"
+            }
+          : {
+              water: "#203447", shallow: "#28445c", sand: "#7e7054", plains: "#416c49",
+              forest: "#2f533a", cherry: "#9f648b", snow: "#d7d2db", river: "#335c7c",
+              accent: "#eabbe0", accentSoft: "rgba(210, 148, 190, 0.22)",
+              grid: "rgba(244, 232, 209, 0.07)", sim: "#93d6ad", pin: "#f4ca7a",
+              pillBg: "#221e28", playerRim: "#19161d"
+            };
+
+        ctx.fillStyle = pal.water;
+        ctx.fillRect(0, 0, cssW, cssH);
+
+        const s = maxR / 100;
+        const blob = (pts, fill) => {
+          ctx.beginPath();
+          pts.forEach(([x, y], i) => {
+            const px = cx + x * s;
+            const py = cy + y * s;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.closePath();
+          ctx.fillStyle = fill;
+          ctx.fill();
+        };
+
+        blob([[-88, 12], [-72, -52], [-18, -82], [52, -74], [92, -18], [84, 48], [26, 82], [-56, 70]], pal.shallow);
+        blob([[-76, 14], [-58, -42], [-14, -68], [44, -62], [78, -14], [70, 42], [20, 68], [-46, 56]], pal.sand);
+        blob([[-68, 10], [-52, -36], [-12, -62], [38, -56], [68, -12], [62, 36], [16, 60], [-40, 48]], pal.plains);
+        blob([[-62, 4], [-50, -30], [-20, -40], [-14, -6], [-28, 34], [-54, 28]], pal.forest);
+        blob([[20, -34], [54, -36], [66, -4], [52, 26], [24, 18]], pal.cherry);
+        blob([[-24, -46], [6, -64], [38, -52], [24, -30], [-10, -28]], pal.snow);
+
+        ctx.beginPath();
+        ctx.moveTo(cx - 72 * s, cy + 44 * s);
+        ctx.bezierCurveTo(cx - 26 * s, cy + 28 * s, cx - 12 * s, cy + 4 * s, cx + 10 * s, cy - 10 * s);
+        ctx.bezierCurveTo(cx + 28 * s, cy - 22 * s, cx + 48 * s, cy - 52 * s, cx + 68 * s, cy - 70 * s);
+        ctx.strokeStyle = pal.river;
+        ctx.lineWidth = Math.max(5, 7.5 * s);
+        ctx.lineCap = "round";
+        ctx.stroke();
+
+        const landmarks = [[42, -12], [8, -48], [-46, 12], [34, 42]];
+        landmarks.forEach(([lx, ly]) => {
+          if (Math.hypot(lx * s, ly * s) <= visR - 4) {
+            ctx.save();
+            ctx.translate(cx + lx * s, cy + ly * s);
+            ctx.rotate(Math.PI / 4);
+            ctx.fillStyle = pal.pin;
+            ctx.fillRect(-3.5, -3.5, 7, 7);
+            ctx.restore();
+          }
+        });
+
+        ctx.strokeStyle = pal.grid;
+        ctx.lineWidth = 1;
+        for (let x = cx % 16; x < cssW; x += 16) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, cssH); ctx.stroke();
+        }
+        for (let y = cy % 16; y < cssH; y += 16) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cssW, y); ctx.stroke();
+        }
+
+        const fogGrad = ctx.createRadialGradient(cx, cy, Math.max(2, visR - 10), cx, cy, visR + 22);
+        fogGrad.addColorStop(0, "rgba(0,0,0,0)");
+        fogGrad.addColorStop(0.55, day ? "rgba(233, 223, 200, 0.78)" : "rgba(24, 20, 31, 0.80)");
+        fogGrad.addColorStop(1, day ? "rgba(233, 223, 200, 0.94)" : "rgba(24, 20, 31, 0.95)");
+        ctx.fillStyle = fogGrad;
+        ctx.fillRect(0, 0, cssW, cssH);
+
+        const clouds = [[-78, -56, 26], [76, -54, 24], [-82, 48, 28], [76, 52, 26], [0, -78, 24], [-40, 74, 22]];
+        clouds.forEach(([ox, oy, w]) => {
+          const px = cx + ox * s;
+          const py = cy + oy * s;
+          if (Math.hypot(px - cx, py - cy) > visR + 8) {
+            ctx.fillStyle = day ? "rgba(255,254,250,0.58)" : "rgba(212,200,204,0.16)";
+            ctx.fillRect(px - w * 0.5, py - 5, w, 9);
+            ctx.fillRect(px - w * 0.3, py - 10, w * 0.6, 5);
+          }
+        });
+
+        const simHalf = minR * 0.88;
+        ctx.save();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = pal.sim;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(cx - simHalf, cy - simHalf, simHalf * 2, simHalf * 2);
+        ctx.restore();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, visR, 0, Math.PI * 2);
+        ctx.strokeStyle = pal.accentSoft;
+        ctx.lineWidth = 6;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.setLineDash([7, 5]);
+        ctx.arc(cx, cy, visR, 0, Math.PI * 2);
+        ctx.strokeStyle = pal.accent;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = pal.sim;
+        ctx.fill();
+        ctx.strokeStyle = pal.playerRim;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        const tag = `${Math.round(radiusChunks)} ch`;
+        ctx.font = '700 12px "JetBrains Mono", ui-monospace, monospace';
+        const tw = ctx.measureText(tag).width + 14;
+        const th = 22;
+        const tx = Math.min(cssW - tw - 8, Math.max(8, cx + visR * 0.72 - tw * 0.5));
+        const ty = Math.min(cssH - th - 8, Math.max(36, cy + visR * 0.66 - th * 0.5));
+        ctx.fillStyle = pal.pillBg;
+        ctx.strokeStyle = pal.accent;
+        ctx.lineWidth = 1.5;
+        tracePill(ctx, tx, ty, tw, th, 999);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = pal.accent;
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "center";
+        ctx.fillText(tag, tx + tw / 2, ty + th / 2 + 0.5);
+
+        ctx.restore();
+      }
+
+      function renderVal(r) {
+        currentRadius = r;
+        const rounded = Math.round(r);
+        slider.value = String(rounded);
+        valEl.textContent = `${rounded} chunks`;
+        draw(r);
+      }
+
+      function stopAnim() {
+        if (animRaf) { cancelAnimationFrame(animRaf); animRaf = 0; }
+        if (glideTimer) { clearTimeout(glideTimer); glideTimer = null; }
+      }
+
+      function playGlide(fromR, toR, durationMs) {
+        stopAnim();
+        const start = performance.now();
+        function frame(now) {
+          const p = Math.min(1, (now - start) / durationMs);
+          const eased = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+          renderVal(fromR + (toR - fromR) * eased);
+          if (p < 1) animRaf = requestAnimationFrame(frame);
+          else animRaf = 0;
+        }
+        animRaf = requestAnimationFrame(frame);
+      }
+
+      slider.addEventListener("pointerdown", () => { userTouched = true; stopAnim(); });
+      slider.addEventListener("input", () => { userTouched = true; stopAnim(); renderVal(Number(slider.value)); });
+      if (replayBtn) {
+        replayBtn.addEventListener("click", () => { userTouched = true; playGlide(6, 48, 1900); });
+      }
+      window.addEventListener("mauve:themechange", () => draw(currentRadius));
+      if (typeof ResizeObserver !== "undefined") {
+        new ResizeObserver(() => draw(currentRadius)).observe(canvas);
+      }
+
+      const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reduced) {
+        renderVal(48);
+      } else {
+        renderVal(6);
+        glideTimer = setTimeout(() => {
+          glideTimer = null;
+          if (!userTouched) playGlide(6, 48, 2100);
+        }, 420);
+      }
+    })();
   </script>
 </body>
 </html>

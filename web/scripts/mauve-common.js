@@ -249,7 +249,17 @@
     document.documentElement.classList.toggle("light", isLight);
     const btn = document.getElementById("themeToggleBtn");
     if (btn) {
-      btn.textContent = isLight ? "Night Paper" : "Day Paper";
+      const iconOnly = btn.classList.contains("theme-toggle-btn")
+        || btn.classList.contains("theme-icon-btn")
+        || btn.hasAttribute("data-theme-icon")
+        || Boolean(btn.querySelector("svg"));
+      const label = isLight ? "Switch to Night Paper" : "Switch to Day Paper";
+      if (iconOnly) {
+        btn.innerHTML = iconSvg(isLight ? "moon" : "sun");
+        btn.title = label;
+      } else {
+        btn.textContent = isLight ? "Night Paper" : "Day Paper";
+      }
       btn.setAttribute("aria-label", isLight ? "Switch to Night Paper dark theme" : "Switch to Day Paper light theme");
     }
     if (persist) {
@@ -1256,7 +1266,7 @@
   function resolveOnboardingSampleHost(explicitHost) {
     const raw = String(explicitHost || (typeof window !== "undefined" && window.location ? window.location.hostname : "") || "").trim();
     const isIpOrLocal = !raw || raw === "localhost" || raw === "0.0.0.0" || /^[0-9.]+$/.test(raw) || raw.includes(":");
-    return isIpOrLocal ? "my-world.play.example.com" : `my-world.${raw}`;
+    return isIpOrLocal ? "my-world.mauve.world" : `my-world.${raw}`;
   }
 
   function closeOnboarding(reason) {
@@ -1287,168 +1297,125 @@
   function openOnboarding(opts) {
     if (typeof document === "undefined" || !document.body) return;
     const cfg = opts || {};
-    const maxWorlds = Math.max(1, Number(cfg.maxWorlds) || 12);
     const sampleAddr = resolveOnboardingSampleHost(cfg.host);
 
     if (onboardingModalEl) {
       if (typeof onboardingModalEl._goTo === "function") {
-        onboardingModalEl._goTo(Math.max(0, Math.min(3, Number(cfg.startStep) || 0)));
+        onboardingModalEl._goTo(Math.max(0, Math.min(2, Number(cfg.startStep) || 0)));
       }
       return;
     }
 
     onboardingPrevFocus = document.activeElement;
-    const total = 4;
-    let idx = Math.max(0, Math.min(total - 1, Number(cfg.startStep) || 0));
+    let activeStep = Math.max(0, Math.min(2, Number(cfg.startStep ?? 2)));
 
     const backdrop = document.createElement("div");
     backdrop.id = "mauveOnboardingModal";
     backdrop.className = "ob-backdrop";
     backdrop.setAttribute("role", "dialog");
     backdrop.setAttribute("aria-modal", "true");
-    backdrop.setAttribute("aria-labelledby", "obSlideTitle0");
+    backdrop.setAttribute("aria-labelledby", "obTourTitle");
     backdrop._onClose = cfg.onClose || null;
 
+    const stage1 =
+      `<div style="display:flex;flex-direction:column;align-items:center;gap:7px;max-width:100%;">`
+      + `<div class="ob-mock-addr" style="padding:6px 10px;font-size:12px;"><span id="obSampleAddr">${escapeHtml(sampleAddr)}</span></div>`
+      + `<div class="pill st-live" style="font-size:11px;padding:2px 8px;">&#10003; Ready in seconds</div>`
+      + `</div>`;
+
+    const stage2 =
+      `<svg viewBox="0 0 184 86" width="184" height="86" style="max-width:100%;height:auto;" aria-hidden="true">`
+      + `<rect x="8" y="16" width="52" height="52" rx="5" fill="var(--content)" stroke="var(--fg)" stroke-width="1.8"/>`
+      + `<rect x="15" y="23" width="11" height="11" fill="none" stroke="var(--fg)" stroke-width="1.8"/>`
+      + `<rect x="18" y="26" width="5" height="5" fill="var(--fg)"/>`
+      + `<rect x="42" y="23" width="11" height="11" fill="none" stroke="var(--fg)" stroke-width="1.8"/>`
+      + `<rect x="45" y="26" width="5" height="5" fill="var(--fg)"/>`
+      + `<rect x="15" y="50" width="11" height="11" fill="none" stroke="var(--fg)" stroke-width="1.8"/>`
+      + `<rect x="18" y="53" width="5" height="5" fill="var(--fg)"/>`
+      + `<rect x="31" y="37" width="8" height="8" fill="var(--accent)"/>`
+      + `<circle cx="64" cy="14" r="3" fill="var(--accent)" opacity="0.72"/>`
+      + `<circle cx="72" cy="22" r="2.2" fill="var(--accent)" opacity="0.52"/>`
+      + `<path d="M68 42 Q90 26 110 42" fill="none" stroke="var(--accent-fg)" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round"/>`
+      + `<path d="M104 36 L112 42 L104 48" fill="none" stroke="var(--accent-fg)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`
+      + `<rect x="118" y="24" width="60" height="36" rx="8" fill="var(--green-soft)" stroke="var(--green)" stroke-width="1.6"/>`
+      + `<circle cx="131" cy="42" r="4" fill="var(--green)"/>`
+      + `<rect x="140" y="38" width="28" height="4" rx="2" fill="var(--fg)"/>`
+      + `<rect x="140" y="45" width="18" height="3" rx="1.5" fill="var(--muted)"/>`
+      + `</svg>`;
+
+    const stage3 =
+      `<svg viewBox="0 0 184 88" width="184" height="88" style="max-width:100%;height:auto;" aria-hidden="true">`
+      + `<circle cx="92" cy="34" r="32" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" class="ob-pulse-ring"/>`
+      + `<circle cx="92" cy="34" r="10" fill="var(--green-soft)" stroke="var(--green)" stroke-width="1.5"/>`
+      + `<circle cx="92" cy="34" r="3.5" fill="var(--green)"/>`
+      + `<rect x="44" y="72" width="96" height="5" rx="2.5" fill="var(--border-strong)"/>`
+      + `<circle cx="66" cy="74.5" r="6.5" fill="var(--accent)" class="ob-slide-thumb"/>`
+      + `</svg>`;
+
     backdrop.innerHTML =
-      `<div class="ob-shell">`
+      `<div class="ob-shell ob-shell-wide">`
       + `<div class="ob-card">`
-      + `<button type="button" class="ob-close" id="obCloseBtn" aria-label="Close tutorial">${iconSvg("x", "ico-lg")}</button>`
-      + `<div class="ob-viewport" id="obViewport">`
-      + `<div class="ob-track" id="obTrack">`
-
-      /* Step 1 */
-      + `<section class="ob-slide" aria-hidden="false">`
-      + `<div class="ob-stage" aria-hidden="true">`
-      + `<div class="ob-mock-input">My survival world</div>`
-      + `<div class="ob-mock-cta">Create world</div>`
-      + `</div>`
-      + `<p class="ob-step">Step 1 of 4</p>`
-      + `<h2 class="ob-title" id="obSlideTitle0">Create your world</h2>`
-      + `<p class="ob-desc">Name it, pick survival or creative, and press Create world. It's free, and you can have up to <span id="obMaxWorlds">${escapeHtml(String(maxWorlds))}</span>.</p>`
-      + `</section>`
-
-      /* Step 2 */
-      + `<section class="ob-slide" aria-hidden="true">`
-      + `<div class="ob-stage" aria-hidden="true">`
-      + `<div class="ob-mock-addr"><span id="obSampleAddr">${escapeHtml(sampleAddr)}</span>${iconSvg("copy", "ico-sm")}</div>`
-      + `</div>`
-      + `<p class="ob-step">Step 2 of 4</p>`
-      + `<h2 class="ob-title" id="obSlideTitle1">Join from Minecraft</h2>`
-      + `<p class="ob-desc">Copy your <code>*.mauve.world</code> address and join from Minecraft Java (:25565) or Bedrock (:19132). If your world is asleep, it wakes up automatically when you connect.</p>`
-      + `</section>`
-
-      /* Step 3 */
-      + `<section class="ob-slide" aria-hidden="true">`
-      + `<div class="ob-stage ob-stage-col" aria-hidden="true">`
-      + `<div class="ob-mock-cmd">/mauve link</div>`
-      + `<div class="ob-mock-code">K7QM-2XPD-9TFA</div>`
-      + `</div>`
-      + `<p class="ob-step">Step 3 of 4</p>`
-      + `<h2 class="ob-title" id="obSlideTitle2">Pair your Field Book</h2>`
-      + `<p class="ob-desc">Type <code>/mauve link</code> in Java/Cross-Play or copy the on-screen 12-character Pair Code in Native Bedrock to open your live biome map and cave slicer.</p>`
-      + `</section>`
-
-      /* Step 4 */
-      + `<section class="ob-slide" aria-hidden="true">`
-      + `<div class="ob-stage ob-stage-screens" aria-hidden="true">`
-      + `<div class="ob-screen-tile">${iconSvg("monitor")}<span>Second screen</span></div>`
-      + `<div class="ob-screen-tile">${iconSvg("phone")}<span>Phone QR</span></div>`
-      + `</div>`
-      + `<p class="ob-step">Step 4 of 4</p>`
-      + `<h2 class="ob-title" id="obSlideTitle3">Keep the tab open</h2>`
-      + `<p class="ob-desc">Leave the Field Book on a second screen, or run <code>/mauve qr</code> to scan it with your phone. An open tab helps your world run smoothly.</p>`
-      + `</section>`
-
+      + `<button type="button" class="ob-close" id="obCloseBtn" aria-label="Close guide">${iconSvg("x", "ico-lg")}</button>`
+      + `<div class="ob-strip-body">`
+      + `<div class="ob-strip-head">`
+      + `<div>`
+      + `<h2 class="ob-title" id="obTourTitle">How Mauve works</h2>`
+      + `<p class="ob-desc">Three steps &mdash; zero queues, zero mods.</p>`
       + `</div>`
       + `</div>`
-      + `<div class="ob-nav">`
-      + `<button type="button" id="obBackBtn" class="mc-btn-secondary btn-sm" style="min-width:72px;">Back</button>`
-      + `<div class="ob-dots" id="obDots" role="tablist" aria-label="Onboarding steps"></div>`
-      + `<button type="button" id="obNextBtn" class="mc-btn btn-sm" style="min-width:96px;">Next</button>`
+      + `<div class="ob-strip-grid">`
+      + `<div class="ob-panel" data-ob-panel="0" tabindex="0">`
+      + `<span class="ob-panel-step">1 &middot; CREATE</span>`
+      + `<div class="ob-panel-stage" aria-hidden="true">${stage1}</div>`
+      + `<div><div class="ob-panel-title">Pick &amp; copy</div><p class="ob-panel-cap">Choose Java or Bedrock. Copy your address.</p></div>`
+      + `</div>`
+      + `<div class="ob-panel" data-ob-panel="1" tabindex="0">`
+      + `<span class="ob-panel-step">2 &middot; JOIN &amp; PAIR</span>`
+      + `<div class="ob-panel-stage" aria-hidden="true">${stage2}</div>`
+      + `<div><div class="ob-panel-title">Pick player or scan QR</div><p class="ob-panel-cap">Open your world's Field Book &amp; pick your player, or scan the QR Map.</p></div>`
+      + `</div>`
+      + `<div class="ob-panel" data-ob-panel="2" tabindex="0">`
+      + `<span class="ob-panel-step">3 &middot; SEE FAR</span>`
+      + `<div class="ob-panel-stage" aria-hidden="true">${stage3}</div>`
+      + `<div><div class="ob-panel-title">Slide to 64 chunks</div><p class="ob-panel-cap">Watch fog clear and explore your live map.</p></div>`
       + `</div>`
       + `</div>`
-      + `<div class="ob-skip-wrap">`
-      + `<button type="button" id="obSkipBtn" class="ob-skip">Skip tutorial</button>`
+      + `<div class="ob-strip-foot">`
+      + `<a class="mc-btn-secondary btn-sm" href="/?new=1">Create a World &rarr;</a>`
+      + `<button type="button" id="obDoneBtn" class="mc-btn btn-sm">Got it</button>`
+      + `</div>`
+      + `</div>`
       + `</div>`
       + `</div>`;
 
     document.body.appendChild(backdrop);
     onboardingModalEl = backdrop;
 
-    const track = backdrop.querySelector("#obTrack");
-    const dotsWrap = backdrop.querySelector("#obDots");
-    const backBtn = backdrop.querySelector("#obBackBtn");
-    const nextBtn = backdrop.querySelector("#obNextBtn");
-    const skipBtn = backdrop.querySelector("#obSkipBtn");
     const closeBtn = backdrop.querySelector("#obCloseBtn");
-    const viewport = backdrop.querySelector("#obViewport");
-    const slides = backdrop.querySelectorAll(".ob-slide");
+    const doneBtn = backdrop.querySelector("#obDoneBtn");
+    const panels = Array.from(backdrop.querySelectorAll("[data-ob-panel]"));
 
-    for (let i = 0; i < total; i++) {
-      const dot = document.createElement("button");
-      dot.type = "button";
-      dot.className = "ob-dot";
-      dot.setAttribute("role", "tab");
-      dot.setAttribute("aria-label", `Go to step ${i + 1} of ${total}`);
-      dot.addEventListener("click", () => { idx = i; render(); });
-      dotsWrap.appendChild(dot);
+    function setActive(step) {
+      activeStep = Math.max(0, Math.min(2, step));
+      panels.forEach((p, i) => p.classList.toggle("active", i === activeStep));
     }
 
-    function render() {
-      track.style.transform = `translateX(-${idx * 100}%)`;
-      backdrop.setAttribute("aria-labelledby", `obSlideTitle${idx}`);
-      for (let i = 0; i < slides.length; i++) {
-        slides[i].setAttribute("aria-hidden", i === idx ? "false" : "true");
-      }
-      const dots = dotsWrap.children;
-      for (let i = 0; i < dots.length; i++) {
-        const active = i === idx;
-        dots[i].classList.toggle("active", active);
-        dots[i].setAttribute("aria-selected", active ? "true" : "false");
-      }
-      backBtn.style.visibility = idx === 0 ? "hidden" : "visible";
-      backBtn.disabled = idx === 0;
-      skipBtn.style.visibility = idx === total - 1 ? "hidden" : "visible";
-      skipBtn.style.pointerEvents = idx === total - 1 ? "none" : "auto";
-      skipBtn.tabIndex = idx === total - 1 ? -1 : 0;
-      nextBtn.textContent = idx === total - 1 ? "Get started" : "Next";
-    }
-
-    backdrop._goTo = (step) => {
-      idx = Math.max(0, Math.min(total - 1, step));
-      render();
-    };
-
-    backBtn.addEventListener("click", () => {
-      if (idx > 0) { idx--; render(); }
+    backdrop._goTo = setActive;
+    panels.forEach((p, i) => {
+      p.addEventListener("click", () => setActive(i));
+      p.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          setActive(i);
+        }
+      });
     });
-    nextBtn.addEventListener("click", () => {
-      if (idx < total - 1) {
-        idx++;
-        render();
-      } else {
-        closeOnboarding("complete");
-      }
-    });
-    skipBtn.addEventListener("click", () => closeOnboarding("skip"));
+
     closeBtn.addEventListener("click", () => closeOnboarding("close"));
+    doneBtn.addEventListener("click", () => closeOnboarding("complete"));
     backdrop.addEventListener("click", (ev) => {
       if (ev.target === backdrop) closeOnboarding("close");
     });
-
-    /* Touch swipe support */
-    let touchStartX = null;
-    viewport.addEventListener("touchstart", (ev) => {
-      if (ev.touches && ev.touches.length === 1) touchStartX = ev.touches[0].clientX;
-    }, { passive: true });
-    viewport.addEventListener("touchend", (ev) => {
-      if (touchStartX == null || !ev.changedTouches || !ev.changedTouches.length) return;
-      const dx = ev.changedTouches[0].clientX - touchStartX;
-      touchStartX = null;
-      if (Math.abs(dx) < 42) return;
-      if (dx < 0 && idx < total - 1) { idx++; render(); }
-      else if (dx > 0 && idx > 0) { idx--; render(); }
-    }, { passive: true });
 
     onboardingKeyHandler = (ev) => {
       if (!onboardingModalEl) return;
@@ -1456,13 +1423,15 @@
         ev.preventDefault();
         closeOnboarding("close");
       } else if (ev.key === "ArrowRight") {
-        if (idx < total - 1) { ev.preventDefault(); idx++; render(); }
+        ev.preventDefault();
+        setActive(Math.min(2, activeStep + 1));
       } else if (ev.key === "ArrowLeft") {
-        if (idx > 0) { ev.preventDefault(); idx--; render(); }
+        ev.preventDefault();
+        setActive(Math.max(0, activeStep - 1));
       } else if (ev.key === "Tab") {
         const focusables = Array.from(
-          backdrop.querySelectorAll('button:not(:disabled):not([tabindex="-1"])')
-        ).filter((el) => el.style.visibility !== "hidden");
+          backdrop.querySelectorAll('a[href], button:not(:disabled), [tabindex="0"]')
+        );
         if (focusables.length > 0) {
           const first = focusables[0];
           const last = focusables[focusables.length - 1];
@@ -1478,21 +1447,17 @@
     };
     document.addEventListener("keydown", onboardingKeyHandler, true);
 
-    render();
+    setActive(activeStep);
     requestAnimationFrame(() => {
       if (onboardingModalEl === backdrop) {
         backdrop.classList.add("open");
-        try { nextBtn.focus({ preventScroll: true }); } catch (_) {}
+        try { doneBtn.focus({ preventScroll: true }); } catch (_) {}
       }
     });
   }
 
   function updateOnboardingMeta(opts) {
     if (!onboardingModalEl || !opts) return;
-    if (opts.maxWorlds != null) {
-      const mw = onboardingModalEl.querySelector("#obMaxWorlds");
-      if (mw) mw.textContent = String(Math.max(1, Number(opts.maxWorlds) || 12));
-    }
     if (opts.host) {
       const sa = onboardingModalEl.querySelector("#obSampleAddr");
       if (sa) sa.textContent = resolveOnboardingSampleHost(opts.host);
@@ -1506,7 +1471,7 @@
       const q = new URLSearchParams(window.location.search || "");
       forceShow = q.get("tour") === "1" || q.get("onboarding") === "1";
     } catch (_) {}
-    if (forceShow || (cfg.autoShow !== false && !hasSeenOnboarding())) {
+    if (forceShow || (cfg.autoShow === true && !hasSeenOnboarding())) {
       openOnboarding(cfg);
     }
   }
@@ -1815,7 +1780,7 @@
       }
       thumbsEl.classList.remove("hidden");
       thumbsEl.innerHTML = attachedImages.map((img, i) => {
-        const safeSrc = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(String(img.data_url || ""))
+        const safeSrc = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(String(img.data_url || ""))
           ? img.data_url : "";
         return `
         <div class="fb-thumb">
@@ -2001,6 +1966,7 @@
 
   function mountFeedbackButton() {
     if (typeof document === "undefined" || !document.body) return;
+    if (document.body.dataset.noFab === "true" || document.body.hasAttribute("data-no-fab")) return;
     if (document.getElementById("mauveFeedbackFab")) return;
     const btn = document.createElement("button");
     btn.id = "mauveFeedbackFab";

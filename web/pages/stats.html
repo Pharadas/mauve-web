@@ -98,7 +98,7 @@
     .watch-foot { margin-top: 10px; font-size: 11px; color: var(--subtle); display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   </style>
 </head>
-<body>
+<body data-no-fab="true">
   <header class="topbar">
     <div class="topbar-inner">
       <div class="topbar-left">
@@ -120,11 +120,10 @@
         <span id="livePill" class="pill st-live hidden"><span id="livePillDot" class="pulse-dot"></span><span id="livePillTxt">Live</span></span>
         <span id="whoamiBadge" class="pill st-info hidden"></span>
         <button type="button" id="pausePollBtn" class="secondary btn-sm hidden">Live</button>
-        <a id="topFieldBookLink" class="mc-btn-secondary btn-sm hidden" href="/companion" hidden>Field Book</a>
         <a class="mc-btn-secondary btn-sm" href="/">Worlds</a>
-        <a class="mc-btn-secondary btn-sm hidden" id="topAdminLink" href="/admin" hidden>Admin</a>
+        <a class="mc-btn-secondary btn-sm hidden" id="topAdminLink" href="/admin">Admin</a>
         <button type="button" id="logoutBtn" class="secondary btn-sm hidden">Sign Out</button>
-        <button type="button" id="themeToggleBtn" class="secondary btn-sm" onclick="toggleColorTheme()">Day Paper</button>
+        <button type="button" id="themeToggleBtn" class="theme-toggle-btn" data-theme-icon="1" onclick="toggleColorTheme()" title="Switch to Day Paper" aria-label="Switch to Day Paper light theme"></button>
       </div>
     </div>
   </header>
@@ -445,14 +444,8 @@
 
       <footer class="site-footer">
         Mauve World Stats &middot;
-        <a href="/home">Home</a> &middot;
         <a href="/">Worlds</a> &middot;
-        <a href="/companion">Field Book</a> &middot;
-        <a href="/about">About</a> &middot;
-        <a href="/contact">Contact</a> &middot;
-        <a href="/privacy">Privacy</a> &middot;
-        <a href="/terms">Terms</a> &middot;
-        Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
+        <a href="/admin">Admin</a>
       </footer>
     </div>
   </main>
@@ -597,8 +590,6 @@
       } catch (_) {}
       const topAdmin = document.getElementById("topAdminLink");
       if (topAdmin) topAdmin.href = worldId ? `/admin?world=${encodeURIComponent(worldId)}` : "/admin";
-      const topFb = document.getElementById("topFieldBookLink");
-      if (topFb) topFb.href = worldId && worldId !== "world" ? `/companion?world=${encodeURIComponent(worldId)}` : "/companion";
       if (lastFleet) renderFleet(lastFleet);
     }
 
@@ -1246,7 +1237,7 @@
       showMsg("");
       if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
       const me = await api("GET", "/api/auth/me");
-      ["loginCard", "statsDash", "logoutBtn", "whoamiBadge", "pausePollBtn", "livePill", "statsFleetOnlinePill"].forEach((id) => {
+      ["loginCard", "statsDash", "logoutBtn", "whoamiBadge", "pausePollBtn", "livePill", "statsFleetOnlinePill", "topAdminLink"].forEach((id) => {
         document.getElementById(id).classList.add("hidden");
       });
       if (!me.initialized) {
@@ -1264,7 +1255,7 @@
       currentRole = me.role || "";
       userPerms = new Set(me.permissions || []);
       document.getElementById("whoamiBadge").textContent = `${currentUser} (${currentRole})`;
-      ["statsDash", "logoutBtn", "whoamiBadge", "pausePollBtn", "livePill", "statsFleetOnlinePill"].forEach((id) => {
+      ["statsDash", "logoutBtn", "whoamiBadge", "pausePollBtn", "livePill", "statsFleetOnlinePill", "topAdminLink"].forEach((id) => {
         document.getElementById(id).classList.remove("hidden");
       });
       setLivePillState(pollPaused ? "paused" : "live", pollPaused ? "Paused" : "Live");
