@@ -2111,9 +2111,15 @@
         if (!res.ok || !d.ok) throw new Error(d.error || "Could not load world settings");
         const c = d.config || {};
         const r = c.rules || {};
+        const cachedW = app.worldsById[id];
         if (c.geyser_max_version) app.geyserMaxVersion = c.geyser_max_version;
         if (typeof c.geyser_available === "boolean") app.geyserAvailable = c.geyser_available;
         const resolvedEd = normalizeEdition(c.edition, c.loader, c.geyser_enabled);
+        const resolvedOnlineMode = typeof c.online_mode === "boolean"
+          ? c.online_mode
+          : (typeof d.world?.online_mode === "boolean"
+              ? d.world.online_mode
+              : (typeof cachedW?.online_mode === "boolean" ? cachedW.online_mode : true));
         Object.assign(draft, VANILLA_DEFAULTS, {
           name: c.display_name || c.id || "My World",
           edition: resolvedEd,
@@ -2127,15 +2133,16 @@
           difficulty: c.difficulty || "normal",
           levelType: c.level_type || "normal",
           datapack: c.datapack || "",
+          seed: c.seed || "",
           hardcore: !!c.hardcore,
           generateStructures: c.generate_structures !== false,
-          allowNether: !!c.allow_nether,
+          allowNether: c.allow_nether !== false,
           geyserEnabled: resolvedEd === "both" || (resolvedEd !== "bedrock" && !!c.geyser_enabled),
           renderDistance: Number(c.render_distance) || 12,
           maxPlayers: Number(c.max_players) || 20,
           accessMode: c.access_mode || "open",
           allowlistText: Array.isArray(c.allowlist) ? c.allowlist.join(", ") : "",
-          offlineMode: c.online_mode === false,
+          offlineMode: !resolvedOnlineMode,
           pvp: c.pvp !== false,
           keepInventory: !!c.keep_inventory,
           doImmediateRespawn: !!r.doImmediateRespawn,
@@ -2164,11 +2171,10 @@
           reducedDebugInfo: !!r.reducedDebugInfo
         });
         app.editingWorldId = id;
-        const cachedW = app.worldsById[id];
         app.editingIsCreator = typeof c.is_creator === "boolean"
           ? c.is_creator
           : (typeof d.world?.is_creator === "boolean" ? d.world.is_creator : isWorldCreator(cachedW));
-        app.editingOrigOfflineMode = c.online_mode === false;
+        app.editingOrigOfflineMode = !resolvedOnlineMode;
         app.editionSwitchHint = "";
         app.configCat = (initialCat === "console" || initialCat === "plugins") ? initialCat : "core";
         app.showAdvanced = Boolean(scrollToId);
@@ -2315,9 +2321,10 @@
       const blurbHtml = descText
         ? `<div class="world-desc-line">${esc(descText)}</div>`
         : (motdText ? `<div class="world-motd-line" title="${esc(motdText)}">${esc(motdText)}</div>` : "");
-      const fieldBookHref = (typeof w.field_book_url === "string" && w.field_book_url.startsWith("/"))
+      const rawFieldBookHref = (typeof w.field_book_url === "string" && w.field_book_url.startsWith("/"))
         ? w.field_book_url
         : `/companion?world=${encodeURIComponent(w.id)}`;
+      const fieldBookHref = rawFieldBookHref + (rawFieldBookHref.includes("?") ? "&pick=1" : "?pick=1");
       const bPortCard = Number(w.bedrock_port || (isBedrock ? w.port : w.geyser_port) || 0);
       const bHostModeCard = isWorldBedrockHostnameMode(w);
       const extraMetaParts = [];
@@ -2850,9 +2857,13 @@
           loader: draft.loader,
           geyserEnabled: draft.geyserEnabled,
           levelType: draft.levelType,
+          datapack: draft.datapack,
+          seed: draft.seed,
           mcVersion: draft.mcVersion,
           motd: draft.motd,
           description: draft.description,
+          privacy: draft.privacy,
+          accessMode: draft.accessMode,
           allowlistText: draft.allowlistText,
           offlineMode: draft.offlineMode,
         };
@@ -4733,7 +4744,7 @@
       return {
         name: (draft.name || "").trim() || "My Survival World",
         edition: ed,
-        loader: isBedrock ? "bedrock" : "paper",
+        loader: isBedrock ? "bedrock" : normalizedLoader(draft.loader),
         mc_version: mcVer,
         slug: draft.slug || makeSlug(),
         gamemode: (!isBedrock && draft.hardcore) ? "survival" : (isBedrock && draft.gamemode === "spectator" ? "survival" : draft.gamemode),
@@ -5310,9 +5321,10 @@
           : (w.version_preparing ? (w.version_stage || "Preparing...") : "Sleeping · wakes on join"));
       document.getElementById("discordPreview").textContent = buildDiscordText(w);
       if (comp) {
-        comp.href = (typeof w.field_book_url === "string" && w.field_book_url.startsWith("/"))
+        const rawLaunchFb = (typeof w.field_book_url === "string" && w.field_book_url.startsWith("/"))
           ? w.field_book_url
           : `/companion?world=${encodeURIComponent(w.id)}`;
+        comp.href = rawLaunchFb + (rawLaunchFb.includes("?") ? "&pick=1" : "?pick=1");
         comp.textContent = "Field Book";
         comp.classList.remove("hidden");
       }

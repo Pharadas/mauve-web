@@ -911,9 +911,295 @@
       text-align: center;
       white-space: nowrap;
     }
+
+    /* Fullscreen Player Picker Overlay (launched from Worlds / Field Book button) */
+    @keyframes ppFadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes ppPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.82); }
+    }
+    .player-picker-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9500;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      overflow-y: auto;
+    }
+    .player-picker-overlay.visible {
+      display: flex;
+      animation: ppFadeIn 0.16s ease-out;
+    }
+    .player-picker-card {
+      width: 100%;
+      max-width: 520px;
+      background: var(--surface);
+      border: 1.5px solid var(--border-strong);
+      border-radius: 16px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45), var(--paper-shadow);
+      padding: 24px 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      position: relative;
+      margin: auto;
+    }
+    .player-picker-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .player-picker-world-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--sub);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fg);
+      max-width: 72%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .player-picker-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      flex-shrink: 0;
+    }
+    .player-picker-dot.sleeping { background: var(--amber); }
+    .player-picker-dot.starting { background: var(--cyan); animation: ppPulse 1.2s infinite; }
+    .player-picker-dot.live-pulse { background: var(--green); animation: ppPulse 1.6s infinite; }
+    .player-picker-title {
+      font-size: 32px;
+      line-height: 1.08;
+      margin: 2px 0 4px;
+      color: var(--heading-fg);
+    }
+    .player-picker-sub {
+      font-size: 14px;
+      color: var(--muted);
+      margin: 0;
+    }
+    .player-pick-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      max-height: min(46vh, 360px);
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .player-pick-card {
+      appearance: none;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 15px;
+      border-radius: 12px;
+      background: var(--sub);
+      border: 1.5px solid var(--border);
+      color: var(--fg);
+      text-align: left;
+      cursor: pointer;
+      font-family: inherit;
+      transition: transform 0.12s ease, border-color 0.14s ease, background 0.14s ease;
+    }
+    .player-pick-card:hover:not(:disabled) {
+      transform: translateY(-1px);
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--sub) 84%, var(--accent) 16%);
+    }
+    .player-pick-card.needs-terrain {
+      border-color: var(--accent-border);
+      background: color-mix(in srgb, var(--sub) 88%, var(--accent) 12%);
+    }
+    .player-pick-card:disabled {
+      opacity: 0.72;
+      cursor: wait;
+    }
+    .player-pick-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .player-pick-avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      font-family: var(--mono);
+      font-weight: 800;
+      font-size: 16px;
+      color: #19161d;
+      border: 1.5px solid var(--ink-outline);
+      flex-shrink: 0;
+    }
+    .player-pick-name {
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--fg);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .player-pick-meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .player-pick-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .player-pick-arrow {
+      font-size: 16px;
+      color: var(--accent-fg);
+      font-weight: 700;
+    }
+    .player-picker-empty {
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 12px;
+      padding: 22px 18px;
+      text-align: center;
+      background: var(--content);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .player-picker-empty-title {
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--fg);
+    }
+    .player-picker-empty-sub {
+      font-size: 13px;
+      color: var(--muted);
+      max-width: 380px;
+      line-height: 1.45;
+    }
+    .player-picker-ip-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      background: var(--chip-addr-bg);
+      border: 1px solid var(--chip-addr-border);
+      color: var(--chip-addr-fg);
+      font-family: var(--mono);
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .player-picker-alert {
+      display: none;
+      padding: 9px 12px;
+      border-radius: 9px;
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      color: var(--fg);
+      font-size: 12.5px;
+      line-height: 1.4;
+    }
+    .player-picker-alert.visible { display: block; }
+    .player-picker-code-panel {
+      display: none;
+      gap: 8px;
+      align-items: center;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--content);
+      border: 1px solid var(--border);
+    }
+    .player-picker-code-panel.visible {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .player-picker-code-panel input {
+      flex: 1;
+      min-width: 170px;
+      text-transform: uppercase;
+      font-family: var(--mono);
+      font-weight: 600;
+      letter-spacing: 0.05em;
+    }
+    .player-picker-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border);
+    }
+    @media (max-width: 520px) {
+      .player-picker-overlay { padding: 12px; }
+      .player-picker-card { padding: 20px 18px 16px; }
+      .player-picker-title { font-size: 28px; }
+    }
   </style>
 </head>
 <body class="notebook-page">
+
+  <!-- Fullscreen Player Picker Overlay -->
+  <div id="playerPickerOverlay" class="player-picker-overlay" role="dialog" aria-modal="true" aria-labelledby="playerPickerTitle" aria-hidden="true">
+    <div class="player-picker-card">
+      <div class="player-picker-top">
+        <span id="playerPickerWorldPill" class="player-picker-world-pill">
+          <span id="playerPickerDot" class="player-picker-dot live-pulse" aria-hidden="true"></span>
+          <span id="playerPickerWorldLabel">Loading world...</span>
+        </span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <a class="mc-btn-secondary btn-sm" href="/" style="text-decoration:none;">&larr; Worlds</a>
+          <button type="button" class="btn-sm secondary" onclick="closePlayerPicker(false)" aria-label="Close player picker" title="Just explore the map">&times;</button>
+        </div>
+      </div>
+
+      <div>
+        <h1 id="playerPickerTitle" class="hand-title player-picker-title">Pick a player</h1>
+        <p id="playerPickerSub" class="player-picker-sub">Choose who to generate terrain for.</p>
+      </div>
+
+      <div id="playerPickerAlert" class="player-picker-alert" role="alert"></div>
+
+      <div id="playerPickerBody">
+        <div class="player-picker-empty">
+          <div class="player-picker-empty-title">Checking who&apos;s online...</div>
+          <div class="player-picker-empty-sub">Looking for players currently in this world.</div>
+        </div>
+      </div>
+
+      <div id="playerPickerCodePanel" class="player-picker-code-panel">
+        <input id="playerPickerCodeInput" type="text" placeholder="XXXX-XXXX-XXXX" maxlength="18" autocomplete="off" spellcheck="false" aria-label="12-character Pair Code" />
+        <button id="playerPickerCodeBtn" type="button" class="primary" onclick="redeemPickerPairCode()">Pair</button>
+      </div>
+
+      <div class="player-picker-footer">
+        <button id="playerPickerToggleCodeBtn" type="button" class="btn-sm secondary" onclick="togglePickerCodePanel()">Use a Pair Code</button>
+        <button type="button" class="btn-sm secondary" onclick="closePlayerPicker(false)">Just explore the map</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Unified Application Navigation Bar -->
   <header class="topbar">
@@ -980,6 +1266,7 @@
 
       <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
         <span id="pairedPlayerChip" class="pill st-info mono" style="display:none;"></span>
+        <button id="btnOpenPlayerPicker" type="button" class="btn-sm secondary" onclick="openPlayerPicker(false)" title="Choose an online player to generate terrain for">Pick Player</button>
         <input id="pairCodeInput" type="text" placeholder="XXXX-XXXX-XXXX" maxlength="18" autocomplete="off" spellcheck="false" style="width:162px;text-transform:uppercase;font-family:var(--mono);font-weight:600;letter-spacing:0.04em;" title="Enter 12-character Pair Code (/mauve link)" />
         <button id="btnRedeemCode" type="button" class="primary" onclick="redeemHudPairCode()">Pair</button>
       </div>
@@ -1613,7 +1900,13 @@
     let worldId = (params.get("world") || "world").trim();
     let pairCode = formatPairCodeDisplay(params.get("code") || params.get("pair") || "");
     const pairCodeFromUrl = Boolean(pairCode);
+    const pickerRequestedFromUrl = ["1", "true", "yes"].includes((params.get("pick") || "").trim().toLowerCase());
     let pairAuthPending = false;
+    let playerPickerOpen = false;
+    let playerPickerTimer = null;
+    let playerPickerInFlight = false;
+    let playerPickerBusyName = "";
+    let playerPickerLastData = null;
 
     // Immediately strip sensitive tokens from URL & hash so they never leak to history, Referer, Copy Phone URL, or AdSense
     (function stripUrlSecretsImmediately() {
@@ -1638,7 +1931,8 @@
       } catch (_) {}
     })();
 
-    if (!pairCode && !pairToken && !workerToken) {
+    const shouldLaunchPlayerPickerOnBoot = pickerRequestedFromUrl && !pairCodeFromUrl && !pairToken && !workerToken;
+    if (!pairCode && !pairToken && !workerToken && !shouldLaunchPlayerPickerOnBoot) {
       pairCode = loadSavedPairCode(worldId);
     } else if (pairCode) {
       savePairCodeForWorld(worldId, pairCode);
@@ -1867,6 +2161,12 @@
     let wakingQueueMsg = "";
     let wsSleepProbeInFlight = false;
     let lastWsSleepProbeMs = 0;
+    let wsPausedForSleep = false;
+    let sleepConfirmStrikes = 0;
+    let wsSleepConfirmTimer = null;
+    let wsConnectedEpoch = 0;
+    let wsCurrentlyConnected = false;
+    let wsResumeInFlight = false;
     const requestedMapKeys = new Set();
     let mapReqThrottleTimer = null;
     let ySliderThrottleTimer = null;
@@ -2022,6 +2322,9 @@
             explorerWorldInfo.ready = true;
           }
           addLog("#10b981", "WORLD", `World "${worldId}" is online!`);
+          if (wsPausedForSleep && hasPairCredentials()) {
+            await resumeWsAfterWorldWake("tab_wake");
+          }
         } else {
           if (explorerWorldInfo) {
             explorerWorldInfo.starting = true;
@@ -5766,14 +6069,99 @@
         badge.style.color = "";
         badge.textContent = isStarting
           ? `Waking · ${disp}`
-          : (isSleeping ? `Exploring · ${disp}` : `Exploring Live · ${disp}`);
+          : (isSleeping
+              ? (wsPausedForSleep ? `Sleeping · ${disp} (Auto-Reconnect)` : `Exploring · ${disp}`)
+              : `Exploring Live · ${disp}`);
       }
     }
 
     let standaloneLiveInFlight = false;
     let clientWorldResetSeq = 0;
+    function hasPairCredentials() {
+      return Boolean((pairCode && pairCode.trim()) || (pairToken && pairToken.trim()) || (workerToken && workerToken.trim()));
+    }
+    function clearWsSleepConfirmTimer() {
+      if (wsSleepConfirmTimer) {
+        clearTimeout(wsSleepConfirmTimer);
+        wsSleepConfirmTimer = null;
+      }
+    }
+    async function resumeWsAfterWorldWake(reason = "world_awake") {
+      if (wsResumeInFlight || !isActiveOwnerTab || tabPaused) return false;
+      if (!hasPairCredentials()) return false;
+      if (!wsPausedForSleep && !pairAuthPending) return false;
+      wsResumeInFlight = true;
+      clearWsSleepConfirmTimer();
+      wsPausedForSleep = false;
+      sleepConfirmStrikes = 0;
+      try {
+        if (pairCode && !pairToken && !workerToken) {
+          try {
+            const res = await fetch(`/api/pair-code?code=${encodeURIComponent(pairCode)}`, { cache: "no-store" });
+            if (res.ok) {
+              const d = await res.json().catch(() => null);
+              if (d && d.ok) {
+                pairedPlayer = d.player_name || pairedPlayer;
+                if (d.world_id) worldId = String(d.world_id).trim();
+                applyWorldEditionInfo(d);
+              }
+            } else if (res.status === 404) {
+              const stale = pairCode;
+              clearSavedPairCode(worldId);
+              pairCode = "";
+              clearCodeFromUrlBar();
+              const inp = document.getElementById("pairCodeInput");
+              if (inp && formatPairCodeDisplay(inp.value) === stale) inp.value = "";
+              pairAuthPending = true;
+              const txt = document.getElementById("pairAuthText");
+              if (txt) {
+                txt.dataset.customError = "1";
+                txt.textContent = "World restarted — enter your new Pair Code from Minecraft to reconnect.";
+              }
+              document.getElementById("pairAuthBanner")?.classList.add("visible");
+              const badge = document.getElementById("pairBadge");
+              if (badge) {
+                badge.className = "pill st-warn";
+                badge.style.background = "";
+                badge.style.color = "";
+                badge.textContent = "Re-Pair Required";
+              }
+              addLog("#f59e0b", "WORLD", `World "${worldId}" is back online, but the previous Pair Code expired on restart — enter your new Pair Code from Minecraft to reconnect.`);
+              return false;
+            }
+          } catch (_) {
+          }
+        }
+        if (!isActiveOwnerTab || tabPaused || wsCurrentlyConnected) return false;
+        pairAuthPending = false;
+        stopStandaloneLivePoll();
+        wsUrl = buildWsUrl(worldId);
+        ensureBackgroundAntiThrottle();
+        requestScreenWakeLock();
+        updateBadge(false, true, undefined, undefined, "Reconnecting...");
+        supervisor.postMessage({
+          type: "RECONNECT",
+          wsUrl,
+          playerName: pairedPlayer,
+          token: pairToken,
+          pairCode,
+          workerToken,
+          edition: currentWorldEdition,
+          chunkFormat: currentChunkFormat,
+          threads: selectedThreads,
+          isMobile: isMobileDevice,
+          hidden: Boolean(document.hidden),
+        });
+        addLog("#10b981", "WORLD", `World "${worldId}" came back online (${reason}) — reconnecting companion WebSocket...`);
+        return true;
+      } finally {
+        wsResumeInFlight = false;
+      }
+    }
+
     async function fetchStandaloneLiveOnce() {
-      if (standaloneLiveInFlight || document.hidden || !explorerWorldInfo || !pairAuthPending) return;
+      if (standaloneLiveInFlight || !explorerWorldInfo || (!pairAuthPending && !wsPausedForSleep)) return;
+      if (document.hidden && !wsPausedForSleep) return;
       standaloneLiveInFlight = true;
       const mySeq = clientWorldResetSeq;
       try {
@@ -5805,6 +6193,9 @@
           updateStandaloneExplorerBadge(nowSleeping, nowStarting);
           updateMapOverlayStatus();
           startStandaloneLivePoll(true);
+        }
+        if (!nowSleeping && !nowStarting && wsPausedForSleep && hasPairCredentials()) {
+          if (await resumeWsAfterWorldWake("live_poll")) return;
         }
         ingestServerSavedChunksMeta(d);
 
@@ -5885,11 +6276,13 @@
     }
 
     function startStandaloneLivePoll(skipImmediate = false) {
-      if (!explorerWorldInfo || !pairAuthPending) {
+      if (!explorerWorldInfo || (!pairAuthPending && !wsPausedForSleep)) {
         stopStandaloneLivePoll();
         return;
       }
-      const desiredMs = (wakingWorldInFlight || explorerWorldInfo.starting) ? 1500 : (explorerWorldInfo.sleeping ? 5000 : 2000);
+      const desiredMs = (wakingWorldInFlight || explorerWorldInfo.starting)
+        ? 1500
+        : (wsPausedForSleep ? 2000 : (explorerWorldInfo.sleeping ? 5000 : 2000));
       if (standaloneLiveTimer && standaloneLiveIntervalMs === desiredMs) return;
       stopStandaloneLivePoll();
       standaloneLiveIntervalMs = desiredMs;
@@ -5914,11 +6307,13 @@
       } catch (_) {}
     }
 
-    async function probeSleepingFallbackAfterWsClose() {
+    async function probeSleepingFallbackAfterWsClose(isConfirmationProbe = false) {
       const now = Date.now();
-      if (wsSleepProbeInFlight || (now - lastWsSleepProbeMs) < 2500) return;
+      if (wsSleepProbeInFlight || (!isConfirmationProbe && (wsSleepConfirmTimer || (now - lastWsSleepProbeMs) < 2500))) return;
       wsSleepProbeInFlight = true;
       lastWsSleepProbeMs = now;
+      clearWsSleepConfirmTimer();
+      const epochAtStart = wsConnectedEpoch;
       try {
         const qs = new URLSearchParams();
         if (worldId && worldId !== "world") qs.set("world", worldId);
@@ -5926,13 +6321,47 @@
         if (pairToken) qs.set("token", pairToken);
         const res = await fetch(`/api/map/info${qs.toString() ? "?" + qs.toString() : ""}`, { cache: "no-store" });
         const data = await res.json().catch(() => null);
-        if (res.ok && data && data.ok && data.sleeping) {
+        if (wsCurrentlyConnected || epochAtStart !== wsConnectedEpoch || tabPaused || !isActiveOwnerTab) return;
+        if (res.ok && data && data.ok) {
+          if (!data.sleeping) {
+            sleepConfirmStrikes = 0;
+            if (wsPausedForSleep && !data.starting && hasPairCredentials()) {
+              await resumeWsAfterWorldWake("probe_awake");
+            }
+            return;
+          }
+          if (data.starting) {
+            sleepConfirmStrikes = 0;
+            return;
+          }
+          // During quick server restarts (~3-6s), /api/map/info briefly reports sleeping=true before
+          // the new child process spawns. Require two consecutive sleeping probes (~4s apart) before
+          // sending PAUSE_WS on a credentialed tab, and auto-resume WS as soon as the world wakes!
+          if (hasPairCredentials() && !wsPausedForSleep) {
+            sleepConfirmStrikes++;
+            if (sleepConfirmStrikes < 2) {
+              wsSleepConfirmTimer = setTimeout(() => {
+                wsSleepConfirmTimer = null;
+                if (!pairAuthPending && !tabPaused && isActiveOwnerTab && !wsPausedForSleep && !wsCurrentlyConnected) {
+                  probeSleepingFallbackAfterWsClose(true);
+                }
+              }, 4000);
+              return;
+            }
+          }
+          wsPausedForSleep = hasPairCredentials();
           pairAuthPending = true;
           playerPos = null;
           syncInGameMapLockUi();
           releaseBackgroundAntiThrottle();
           supervisor.postMessage({ type: "PAUSE_WS" });
-          addLog("#38bdf8", "WORLD", `World "${worldId}" is sleeping — switched to offline WASM + saved server terrain mode (tap Wake World anytime).`);
+          addLog(
+            "#38bdf8",
+            "WORLD",
+            wsPausedForSleep
+              ? `World "${worldId}" is sleeping — paused WebSocket (will auto-reconnect as soon as the world wakes).`
+              : `World "${worldId}" is sleeping — switched to offline WASM + saved server terrain mode (tap Wake World anytime).`
+          );
           await bootStandaloneExplorer(false);
         }
       } catch (_) {
@@ -6017,7 +6446,10 @@
           hidden: Boolean(document.hidden),
         });
 
-        if (pairAuthPending) {
+        if (!data.sleeping && !data.starting && wsPausedForSleep && hasPairCredentials()) {
+          if (await resumeWsAfterWorldWake("map_info_awake")) return true;
+        }
+        if (pairAuthPending || wsPausedForSleep) {
           startStandaloneLivePoll();
         }
         scheduleDrawRadar();
@@ -6135,7 +6567,12 @@
         }
       } else if (m.type === "WELCOME_TAB") {
         const wasAuthPending = pairAuthPending;
+        wsCurrentlyConnected = true;
+        wsConnectedEpoch++;
         pairAuthPending = false;
+        wsPausedForSleep = false;
+        sleepConfirmStrikes = 0;
+        clearWsSleepConfirmTimer();
         explorerPrivateError = "";
         stopStandaloneLivePoll();
         syncMapCacheForSeed(m.data.seed_lo, m.data.seed_hi, m.data.level_type || "normal");
@@ -6428,7 +6865,11 @@
           scheduleDrawRadar();
         }
       } else if (m.type === "PAIR_AUTH_REQUIRED") {
+        wsCurrentlyConnected = false;
         pairAuthPending = true;
+        wsPausedForSleep = false;
+        sleepConfirmStrikes = 0;
+        clearWsSleepConfirmTimer();
         playerPos = null;
         syncInGameMapLockUi();
         releaseBackgroundAntiThrottle();
@@ -6463,8 +6904,12 @@
         // Still allow players to explore the world map in the Field Book without Minecraft open!
         bootStandaloneExplorer(rawErr === "invalid_player_token");
       } else if (m.type === "TAB_REPLACED") {
+        wsCurrentlyConnected = false;
         isActiveOwnerTab = false;
         tabPaused = true;
+        wsPausedForSleep = false;
+        sleepConfirmStrikes = 0;
+        clearWsSleepConfirmTimer();
         if (tabHbTimer) {
           clearInterval(tabHbTimer);
           tabHbTimer = null;
@@ -6484,6 +6929,7 @@
         }
         scheduleDrawRadar();
       } else if (m.type === "WS_CLOSED") {
+        wsCurrentlyConnected = false;
         if (!pairAuthPending) {
           updateBadge(false, true, undefined, undefined, m.manual ? "Paused · Resting" : "Disconnected · Reconnecting...");
           if (!m.manual) {
@@ -6715,6 +7161,85 @@
       scheduleDrawRadar();
     }
 
+    function stripPickParamFromUrl() {
+      try {
+        const u = new URL(window.location.href);
+        if (u.searchParams.has("pick")) {
+          u.searchParams.delete("pick");
+          window.history.replaceState({}, "", u.toString());
+        }
+      } catch (_) {}
+    }
+
+    function applyResolvedPairSession(data, fallbackCode = "", sourceLabel = "CODE") {
+      const prevWorld = worldId;
+      pairAuthPending = false;
+      wsPausedForSleep = false;
+      sleepConfirmStrikes = 0;
+      clearWsSleepConfirmTimer();
+      stopStandaloneLivePoll();
+      pairedPlayer = data.player_name || "";
+      worldId = (data.world_id || worldId || "world").trim();
+      pairCode = formatPairCodeDisplay(data.code || fallbackCode || "");
+      savePairCodeForWorld(worldId, pairCode);
+      pairToken = "";
+      workerToken = "";
+      wsUrl = buildWsUrl(worldId);
+      syncPairedPlayerChip();
+      const pt = document.getElementById("pairAuthText");
+      if (pt) pt.dataset.customError = "0";
+      document.getElementById("pairAuthBanner")?.classList.remove("visible");
+
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.delete("player");
+      nextUrl.searchParams.delete("token");
+      nextUrl.searchParams.delete("worker_token");
+      nextUrl.searchParams.delete("pick");
+      if (worldId && worldId !== "world") nextUrl.searchParams.set("world", worldId);
+      else nextUrl.searchParams.delete("world");
+      if (pairCode) nextUrl.searchParams.set("code", pairCode);
+      else nextUrl.searchParams.delete("code");
+      nextUrl.hash = "";
+      window.history.replaceState({}, "", nextUrl);
+      const hudInp = document.getElementById("pairCodeInput");
+      if (hudInp) hudInp.value = pairCode;
+
+      closePlayerPicker(true);
+      resetWorldClientState();
+      if (prevWorld !== worldId) {
+        currentWorldEdition = "java";
+        currentChunkFormat = "mcpz";
+        currentBedrockUri = "";
+      }
+      applyWorldEditionInfo(data);
+      pollPublicStatusForAddresses();
+      const phoneBox = document.getElementById("phoneSecondScreenBox");
+      if (phoneBox && phoneBox.style.display !== "none") renderPhoneQrSheet();
+
+      tabPaused = false;
+      const pauseBtn = document.getElementById("btnSimulateClose");
+      if (pauseBtn) pauseBtn.textContent = "Pause";
+      ensureBackgroundAntiThrottle();
+      requestScreenWakeLock();
+      updateBadge(false, true, undefined, undefined, "Connecting...");
+      supervisor.postMessage({
+        type: "RECONNECT",
+        wsUrl,
+        playerName: pairedPlayer,
+        pairCode,
+        edition: currentWorldEdition,
+        chunkFormat: currentChunkFormat,
+        threads: selectedThreads,
+        isMobile: isMobileDevice,
+        hidden: Boolean(document.hidden),
+      });
+      addLog(
+        "#10b981",
+        sourceLabel,
+        `Paired for player "${pairedPlayer}" on world "${worldId}"${prevWorld !== worldId ? " (switched world)" : ""} — generating terrain.`
+      );
+    }
+
     async function redeemHudPairCode() {
       const code = formatPairCodeDisplay(document.getElementById("pairCodeInput").value);
       if (!code) return;
@@ -6730,55 +7255,7 @@
           alert(data.error || "Invalid or expired pairing code");
           return;
         }
-        const prevWorld = worldId;
-        pairAuthPending = false;
-        pairedPlayer = data.player_name || "";
-        worldId = (data.world_id || worldId || "world").trim();
-        pairCode = formatPairCodeDisplay(data.code || code);
-        savePairCodeForWorld(worldId, pairCode);
-        pairToken = "";
-        workerToken = "";
-        wsUrl = buildWsUrl(worldId);
-        syncPairedPlayerChip();
-        const pt = document.getElementById("pairAuthText");
-        if (pt) pt.dataset.customError = "0";
-        document.getElementById("pairAuthBanner")?.classList.remove("visible");
-
-        const nextUrl = new URL(window.location.href);
-        nextUrl.searchParams.delete("player");
-        nextUrl.searchParams.delete("token");
-        nextUrl.searchParams.delete("worker_token");
-        if (worldId && worldId !== "world") nextUrl.searchParams.set("world", worldId);
-        else nextUrl.searchParams.delete("world");
-        nextUrl.searchParams.set("code", pairCode);
-        nextUrl.hash = "";
-        window.history.replaceState({}, "", nextUrl);
-        document.getElementById("pairCodeInput").value = pairCode;
-
-        resetWorldClientState();
-        if (prevWorld !== worldId) {
-          currentWorldEdition = "java";
-          currentChunkFormat = "mcpz";
-          currentBedrockUri = "";
-        }
-        applyWorldEditionInfo(data);
-        pollPublicStatusForAddresses();
-        const phoneBox = document.getElementById("phoneSecondScreenBox");
-        if (phoneBox && phoneBox.style.display !== "none") renderPhoneQrSheet();
-
-        tabPaused = false;
-        const pauseBtn = document.getElementById("btnSimulateClose");
-        if (pauseBtn) pauseBtn.textContent = "Pause";
-        supervisor.postMessage({
-          type: "RECONNECT",
-          wsUrl,
-          playerName: pairedPlayer,
-          pairCode,
-          edition: currentWorldEdition,
-          chunkFormat: currentChunkFormat,
-          threads: selectedThreads,
-        });
-        addLog("#10b981", "CODE", `Paired via unique code ${pairCode} -> player="${pairedPlayer}" on world="${worldId}"${prevWorld !== worldId ? " (switched world)" : ""}.`);
+        applyResolvedPairSession(data, code, "CODE");
       } catch (e) {
         alert("Failed looking up pair code");
       }
@@ -6793,6 +7270,387 @@
         redeemHudPairCode();
       }
     });
+
+    // =========================================================================
+    // Fullscreen Player Picker ("Pick a player — Choose who to generate terrain for.")
+    // =========================================================================
+    const PLAYER_PICKER_AVATAR_COLORS = [
+      "#d294be", "#93d6ad", "#9bc7ec", "#f4ca7a", "#d8a9f0", "#f59ba7", "#a8e6cf", "#f7c59f"
+    ];
+    function playerPickerAvatarColor(name) {
+      const s = String(name || "?");
+      let h = 0;
+      for (let i = 0; i < s.length; i++) h = ((h * 31) + s.charCodeAt(i)) >>> 0;
+      return PLAYER_PICKER_AVATAR_COLORS[h % PLAYER_PICKER_AVATAR_COLORS.length];
+    }
+    function setPlayerPickerAlert(msg) {
+      const el = document.getElementById("playerPickerAlert");
+      if (!el) return;
+      const clean = String(msg || "").trim();
+      el.textContent = clean;
+      el.classList.toggle("visible", Boolean(clean));
+    }
+    function togglePickerCodePanel(forceOpen) {
+      const panel = document.getElementById("playerPickerCodePanel");
+      const btn = document.getElementById("playerPickerToggleCodeBtn");
+      if (!panel) return;
+      const next = typeof forceOpen === "boolean" ? forceOpen : !panel.classList.contains("visible");
+      panel.classList.toggle("visible", next);
+      if (btn) btn.textContent = next ? "Hide Pair Code" : "Use a Pair Code";
+      if (next) {
+        const inp = document.getElementById("playerPickerCodeInput");
+        if (inp) {
+          if (pairCode && !inp.value) inp.value = pairCode;
+          setTimeout(() => inp.focus(), 20);
+        }
+      }
+    }
+    function stopPlayerPickerPoll() {
+      if (playerPickerTimer) {
+        clearInterval(playerPickerTimer);
+        playerPickerTimer = null;
+      }
+    }
+    function openPlayerPicker(fromWorldView = false) {
+      const overlay = document.getElementById("playerPickerOverlay");
+      if (!overlay) return;
+      playerPickerOpen = true;
+      playerPickerBusyName = "";
+      setPlayerPickerAlert("");
+      togglePickerCodePanel(false);
+      overlay.classList.add("visible");
+      overlay.setAttribute("aria-hidden", "false");
+      document.body.style.overflow = "hidden";
+      const lbl = document.getElementById("playerPickerWorldLabel");
+      if (lbl) {
+        const disp = (explorerWorldInfo && explorerWorldInfo.display_name) || worldId || "World";
+        lbl.textContent = disp;
+      }
+      fetchPlayerPickerState();
+      stopPlayerPickerPoll();
+      playerPickerTimer = setInterval(() => {
+        if (playerPickerOpen && !document.hidden) fetchPlayerPickerState();
+      }, 2000);
+      if (fromWorldView) {
+        addLog("#a855f7", "PICK", `Opened player picker for world "${worldId}".`);
+      }
+    }
+    function closePlayerPicker(paired = false) {
+      const overlay = document.getElementById("playerPickerOverlay");
+      playerPickerOpen = false;
+      playerPickerBusyName = "";
+      stopPlayerPickerPoll();
+      if (overlay) {
+        overlay.classList.remove("visible");
+        overlay.setAttribute("aria-hidden", "true");
+      }
+      document.body.style.overflow = "";
+      if (!paired) {
+        stripPickParamFromUrl();
+      }
+    }
+    async function fetchPlayerPickerState() {
+      if (!playerPickerOpen || playerPickerInFlight) return;
+      playerPickerInFlight = true;
+      try {
+        const qs = new URLSearchParams();
+        if (worldId && worldId !== "world") qs.set("world", worldId);
+        if (pairCode) qs.set("code", pairCode);
+        if (pairToken) qs.set("token", pairToken);
+        const res = await fetch(`/api/map/pair-players${qs.toString() ? "?" + qs.toString() : ""}`, { cache: "no-store" });
+        const data = await res.json().catch(() => null);
+        if (!playerPickerOpen) return;
+        if (res.status === 403) {
+          playerPickerLastData = { ok: false, private_world: true, message: (data && data.message) || "" };
+          renderPlayerPickerState(playerPickerLastData);
+          return;
+        }
+        if (!res.ok || !data || !data.ok) {
+          return;
+        }
+        playerPickerLastData = data;
+        renderPlayerPickerState(data);
+      } catch (_) {
+      } finally {
+        playerPickerInFlight = false;
+      }
+    }
+    function copyPickerJoinIp(addr, chipEl) {
+      if (!addr) return;
+      navigator.clipboard?.writeText(addr).then(() => {
+        if (!chipEl) return;
+        const prev = chipEl.dataset.origLabel || addr;
+        chipEl.dataset.origLabel = prev;
+        chipEl.textContent = "Copied address!";
+        setTimeout(() => { chipEl.textContent = prev; }, 1400);
+      }).catch(() => {});
+    }
+    function renderPlayerPickerState(data) {
+      const body = document.getElementById("playerPickerBody");
+      const lbl = document.getElementById("playerPickerWorldLabel");
+      const dot = document.getElementById("playerPickerDot");
+      if (!body) return;
+
+      const worldDisp = (data && data.display_name)
+        || (explorerWorldInfo && explorerWorldInfo.display_name)
+        || worldId
+        || "World";
+      const joinAddr = (data && data.join_ip) || currentMcAddr || "";
+
+      if (data && data.private_world) {
+        if (dot) dot.className = "player-picker-dot sleeping";
+        if (lbl) lbl.textContent = `${worldDisp} · Private`;
+        body.innerHTML = `
+          <div class="player-picker-empty">
+            <div class="player-picker-empty-title">This world is private</div>
+            <div class="player-picker-empty-sub">Join in Minecraft, then enter your Pair Code below to generate terrain.</div>
+          </div>`;
+        togglePickerCodePanel(true);
+        return;
+      }
+
+      const players = Array.isArray(data && data.players) ? data.players : [];
+      const sleeping = Boolean(data && data.sleeping);
+      const starting = Boolean((data && data.starting) || wakingWorldInFlight);
+      const canTabWake = !data || data.can_tab_wake !== false;
+
+      if (dot) {
+        dot.className = sleeping
+          ? "player-picker-dot sleeping"
+          : (starting ? "player-picker-dot starting" : "player-picker-dot live-pulse");
+      }
+      if (lbl) {
+        const statusWord = sleeping
+          ? "Sleeping"
+          : (starting ? "Starting..." : (players.length > 0 ? `${players.length} online` : "Online"));
+        lbl.textContent = `${worldDisp} · ${statusWord}`;
+      }
+
+      if (players.length > 0) {
+        const listEl = document.createElement("div");
+        listEl.className = "player-pick-list";
+        for (const p of players) {
+          const pName = String(p.name || "").trim();
+          if (!pName) continue;
+          const isPaired = Boolean(p.paired);
+          const inPg = Boolean(p.in_playground);
+          const canPick = p.can_pick !== false;
+          const isBusy = Boolean(playerPickerBusyName);
+          const isThisBusy = playerPickerBusyName.toLowerCase() === pName.toLowerCase();
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `player-pick-card${!isPaired ? " needs-terrain" : ""}`;
+          btn.disabled = isBusy;
+
+          const left = document.createElement("div");
+          left.className = "player-pick-left";
+          const av = document.createElement("div");
+          av.className = "player-pick-avatar";
+          av.style.background = playerPickerAvatarColor(pName);
+          av.textContent = (pName.replace(/^\./, "").charAt(0) || "?").toUpperCase();
+
+          const info = document.createElement("div");
+          info.style.minWidth = "0";
+          const nameEl = document.createElement("div");
+          nameEl.className = "player-pick-name";
+          nameEl.textContent = pName;
+          const metaEl = document.createElement("div");
+          metaEl.className = "player-pick-meta";
+          if (!isPaired) {
+            metaEl.textContent = inPg
+              ? "Waiting in lobby · ready to generate"
+              : "In-game · needs terrain";
+          } else if (canPick) {
+            metaEl.textContent = "Already generating · click to switch here";
+          } else {
+            metaEl.textContent = "Already generating in another browser";
+          }
+          info.appendChild(nameEl);
+          info.appendChild(metaEl);
+          left.appendChild(av);
+          left.appendChild(info);
+
+          const right = document.createElement("div");
+          right.className = "player-pick-right";
+          const pill = document.createElement("span");
+          if (isThisBusy) {
+            pill.className = "pill st-info";
+            pill.textContent = "Connecting...";
+          } else if (!isPaired) {
+            pill.className = "pill st-warn";
+            pill.textContent = "Generate";
+          } else if (canPick) {
+            pill.className = "pill st-live";
+            pill.textContent = "Switch";
+          } else {
+            pill.className = "pill st-live";
+            pill.textContent = "Paired";
+          }
+          right.appendChild(pill);
+          if (!isThisBusy) {
+            const arr = document.createElement("span");
+            arr.className = "player-pick-arrow";
+            arr.setAttribute("aria-hidden", "true");
+            arr.textContent = "→";
+            right.appendChild(arr);
+          }
+
+          btn.appendChild(left);
+          btn.appendChild(right);
+          btn.onclick = () => pickPlayerToGenerate(pName, canPick);
+          listEl.appendChild(btn);
+        }
+        body.innerHTML = "";
+        body.appendChild(listEl);
+        return;
+      }
+
+      const empty = document.createElement("div");
+      empty.className = "player-picker-empty";
+      const title = document.createElement("div");
+      title.className = "player-picker-empty-title";
+      const sub = document.createElement("div");
+      sub.className = "player-picker-empty-sub";
+
+      if (sleeping && !starting) {
+        title.textContent = "This world is sleeping";
+        sub.textContent = canTabWake
+          ? "Wake it now or join in Minecraft — your name will pop up right here."
+          : "Join in Minecraft to wake it — your name will pop up right here.";
+      } else if (starting) {
+        title.textContent = "Starting world...";
+        sub.textContent = "Join in Minecraft — your name will appear here automatically.";
+      } else {
+        title.textContent = "No one is in-game yet";
+        sub.textContent = "Join the server in Minecraft and your name will appear here automatically.";
+      }
+      empty.appendChild(title);
+      empty.appendChild(sub);
+
+      if (joinAddr && joinAddr !== "loading...") {
+        const ipBtn = document.createElement("button");
+        ipBtn.type = "button";
+        ipBtn.className = "player-picker-ip-row";
+        ipBtn.title = "Click to copy server address";
+        ipBtn.textContent = joinAddr;
+        ipBtn.onclick = () => copyPickerJoinIp(joinAddr, ipBtn);
+        empty.appendChild(ipBtn);
+      }
+
+      if (sleeping && !starting && canTabWake) {
+        const wakeBtn = document.createElement("button");
+        wakeBtn.type = "button";
+        wakeBtn.className = "primary";
+        wakeBtn.textContent = "Wake World";
+        wakeBtn.onclick = async () => {
+          wakeBtn.disabled = true;
+          wakeBtn.textContent = "Waking...";
+          await wakeCurrentWorldFromFieldBook();
+          fetchPlayerPickerState();
+        };
+        empty.appendChild(wakeBtn);
+      }
+
+      body.innerHTML = "";
+      body.appendChild(empty);
+    }
+
+    async function pickPlayerToGenerate(playerName, canPick) {
+      if (!playerName || playerPickerBusyName) return;
+      if (!canPick) {
+        setPlayerPickerAlert(`${playerName} already has an active terrain tab — enter their Pair Code from Minecraft below to take over.`);
+        togglePickerCodePanel(true);
+        return;
+      }
+      playerPickerBusyName = playerName;
+      setPlayerPickerAlert("");
+      if (playerPickerLastData) renderPlayerPickerState(playerPickerLastData);
+      try {
+        const qs = new URLSearchParams();
+        if (worldId && worldId !== "world") qs.set("world", worldId);
+        const res = await fetch(`/api/map/pair-player${qs.toString() ? "?" + qs.toString() : ""}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ world: worldId, player: playerName }),
+        });
+        const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+        if (res.ok && data && data.ok && data.code) {
+          playerPickerBusyName = "";
+          applyResolvedPairSession(data, data.code, "PICK");
+          return;
+        }
+        playerPickerBusyName = "";
+        if (res.status === 409 && data && data.error === "already_paired") {
+          setPlayerPickerAlert(data.message || `${playerName} already has an active terrain tab — enter their Pair Code from Minecraft to take over.`);
+          togglePickerCodePanel(true);
+        } else {
+          setPlayerPickerAlert((data && (data.message || data.error)) || "Couldn't pair with that player yet — try again.");
+        }
+        fetchPlayerPickerState();
+      } catch (_) {
+        playerPickerBusyName = "";
+        setPlayerPickerAlert("Connection hiccup — try tapping the player again.");
+        if (playerPickerLastData) renderPlayerPickerState(playerPickerLastData);
+      }
+    }
+
+    async function redeemPickerPairCode() {
+      const inp = document.getElementById("playerPickerCodeInput");
+      const btn = document.getElementById("playerPickerCodeBtn");
+      const code = formatPairCodeDisplay(inp ? inp.value : "");
+      if (!code) {
+        setPlayerPickerAlert("Enter your 12-character Pair Code from Minecraft first.");
+        inp?.focus();
+        return;
+      }
+      setPlayerPickerAlert("");
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch("/api/pair-code", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code }),
+        });
+        const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+        if (!res.ok || !data.ok) {
+          setPlayerPickerAlert(data.error || "Invalid or expired Pair Code.");
+          return;
+        }
+        applyResolvedPairSession(data, code, "CODE");
+      } catch (_) {
+        setPlayerPickerAlert("Failed looking up Pair Code — try again.");
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    (function wirePlayerPickerControls() {
+      const overlay = document.getElementById("playerPickerOverlay");
+      if (overlay) {
+        overlay.addEventListener("click", (ev) => {
+          if (ev.target === overlay) closePlayerPicker(false);
+        });
+      }
+      const pInp = document.getElementById("playerPickerCodeInput");
+      if (pInp) {
+        pInp.addEventListener("input", () => {
+          pInp.value = formatPairCodeDisplay(pInp.value);
+        });
+        pInp.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter") {
+            ev.preventDefault();
+            redeemPickerPairCode();
+          }
+        });
+      }
+      window.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && playerPickerOpen) {
+          ev.preventDefault();
+          closePlayerPicker(false);
+        }
+      });
+    })();
 
     const VIEW_RANGE_STORAGE_KEY = "mauve_view_range";
     let knownSimDist = 6;
@@ -6915,6 +7773,13 @@
     }
 
     document.getElementById("btnSimulateClose").onclick = (ev) => {
+      if (wsPausedForSleep && hasPairCredentials()) {
+        tabPaused = false;
+        ev.currentTarget.textContent = "Pause";
+        resumeWsAfterWorldWake("manual_resume");
+        scheduleDrawRadar();
+        return;
+      }
       if (pairAuthPending) {
         document.getElementById("pairCodeInput")?.focus();
         addLog("#f59e0b", "AUTH", "Enter your 12-char Pair Code before resuming the worker connection.");
@@ -7017,6 +7882,8 @@
           requestScreenWakeLock();
           ensureBackgroundAntiThrottle();
           supervisor.postMessage({ type: "NUDGE_RECONNECT" });
+        } else if (isActiveOwnerTab && !tabPaused && wsPausedForSleep) {
+          fetchStandaloneLiveOnce();
         }
         renderPinStrip();
         renderHeldInspector(false);
@@ -7050,6 +7917,8 @@
     window.addEventListener("online", () => {
       if (isActiveOwnerTab && !tabPaused && !pairAuthPending) {
         supervisor.postMessage({ type: "NUDGE_RECONNECT" });
+      } else if (isActiveOwnerTab && !tabPaused && wsPausedForSleep) {
+        fetchStandaloneLiveOnce();
       }
     });
     ["pointerdown", "touchstart", "keydown"].forEach((evt) => {
@@ -7176,6 +8045,9 @@
       }
       if (!pairCode && !pairToken && !workerToken) {
         pairAuthPending = true;
+        if (shouldLaunchPlayerPickerOnBoot && !playerPickerOpen) {
+          openPlayerPicker(true);
+        }
         const okExplorer = await bootStandaloneExplorer(expiredUrlCode);
         if (!okExplorer) {
           const txt = document.getElementById("pairAuthText");
@@ -7225,6 +8097,7 @@
       isActiveOwnerTab = false;
       tabPaused = true;
       stopStandaloneLivePoll();
+      stopPlayerPickerPoll();
       if (tabHbTimer) {
         clearInterval(tabHbTimer);
         tabHbTimer = null;
@@ -7267,6 +8140,9 @@
     renderPinStrip();
     renderHeldInspector(true);
     scheduleDrawRadar();
+    if (shouldLaunchPlayerPickerOnBoot) {
+      openPlayerPicker(true);
+    }
 
     // Probe for an already-open companion tab before booting the WASM worker pool
     let freshLocalHb = false;
@@ -7284,6 +8160,7 @@
     setTimeout(() => {
       const hasOtherTab = tabChan ? anotherTabResponded : freshLocalHb;
       if (hasOtherTab) {
+        stopPlayerPickerPoll();
         showDuplicateTabWarning(
           "Companion Tab Already Open",
           "Only one Mauve companion tab is allowed at a time so your CPU and RAM aren't doubled. Switch back to your existing tab — or click Take Over to pause the other tab and use this one."

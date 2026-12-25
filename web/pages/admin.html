@@ -1913,7 +1913,7 @@
       try {
         const res = await api("POST", "/api/admin/rules", patch);
         if (res.rules) syncRulesUi(res.rules);
-        showMsg("Applied live world rule change.", true);
+        showMsg(res.rules?.loaded ? "Applied live world rule change." : "Saved world rule change (applies on next wake).", true);
       } catch (e) {
         showMsg(e.message);
         if (lastTelemetry?.rules) syncRulesUi(lastTelemetry.rules);
@@ -1923,7 +1923,7 @@
     function syncRulesUi(r) {
       if (!r) return;
       const badge = document.getElementById("rulesLoadedBadge");
-      badge.textContent = r.loaded ? `LIVE PAPER ${currentMcVersion}` : "STANDBY (WAKE TO EDIT)";
+      badge.textContent = r.loaded ? `LIVE PAPER ${currentMcVersion}` : "SAVED ON DISK (SLEEPING)";
       badge.className = "pill " + (r.loaded ? "st-live" : "st-warn");
       const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = String(v); };
       setVal("ruleGamemode", r.gamemode || "survival");
