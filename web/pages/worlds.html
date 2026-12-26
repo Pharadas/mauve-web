@@ -843,7 +843,7 @@
             </div>
           </div>
 
-          <!-- Returning Owner Section (shown when user has >= 1 world or adminShowAll) -->
+          <!-- Returning Owner Section (shown when user has >= 1 world) -->
           <div id="hubOwnerSection" class="stack hidden">
             <div id="myQuotaBanner" class="quota-banner hidden" role="status">
               <span id="myQuotaBannerText">World limit reached (12/12). Delete an unused world to create another.</span>
@@ -869,7 +869,6 @@
                 </div>
               </div>
               <div class="row-gap">
-                <button type="button" id="adminShowAllBtn" class="mc-btn-secondary btn-sm hidden" onclick="toggleAdminShowAll()">All Host Worlds</button>
                 <button type="button" id="hubNewWorldBtn" class="mc-btn btn-sm" style="padding:7px 14px;" onclick="openCreateWithPrivacy('private')">
                   <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                   New World
@@ -1603,7 +1602,7 @@
       openCardMenuId: "",
       launchFallbackOpen: false,
       launchInvitePreviewOpen: false,
-      worlds: [],        // My Worlds (strictly scope=mine, or all host worlds if adminShowAll)
+      worlds: [],        // My Worlds (strictly scope=mine)
       publicWorlds: [],  // Current page of Public Worlds (strictly scope=public)
       worldsById: {},    // Lookup cache across both lists for Connect & Share / Edit / Console
       versions: DEFAULT_VERSION_CATALOG.map((v) => ({ ...v })),
@@ -1635,7 +1634,6 @@
       pubTotalPages: 1,
       pubLoadedOnce: false,
       isAdminOwner: false,
-      adminShowAll: false,
       csrfToken: "",
       csrfLoaded: false,
       wakeOnJoinOnly: true,
@@ -2751,13 +2749,7 @@
       const welcomeWrap = document.getElementById("hubWelcomeWrap");
       const ownerSection = document.getElementById("hubOwnerSection");
       const list = app.worlds || [];
-      const adminBtn = document.getElementById("adminShowAllBtn");
-      if (adminBtn) {
-        adminBtn.classList.toggle("hidden", !app.isAdminOwner);
-        adminBtn.textContent = app.adminShowAll ? "Showing All Host Worlds" : `Show All Host Worlds (${app.totalWorlds || 0})`;
-      }
-
-      const showWelcome = !app.adminShowAll && (app.myWorldCount || 0) === 0 && !list.length && app.myPrivacyFilter === "all";
+      const showWelcome = (app.myWorldCount || 0) === 0 && !list.length && app.myPrivacyFilter === "all";
       if (welcomeWrap) welcomeWrap.classList.toggle("hidden", !showWelcome);
       if (ownerSection) ownerSection.classList.toggle("hidden", showWelcome);
       if (showWelcome) return;
@@ -3077,7 +3069,6 @@
     }
 
     function openLaunchFor(id) { app.launchWorldId = id; goPage("launch"); }
-    function toggleAdminShowAll() { app.adminShowAll = !app.adminShowAll; loadMyWorlds(); }
 
     document.getElementById("recoverKeyInput")?.addEventListener("keydown", (e) => { if (e.key === "Enter") submitInlineWorldRecover(); });
 
@@ -5885,7 +5876,6 @@
       try {
         const qp = new URLSearchParams();
         qp.set("scope", "mine");
-        if (app.adminShowAll) qp.set("all", "1");
         if (app.myPrivacyFilter && app.myPrivacyFilter !== "all") qp.set("privacy", app.myPrivacyFilter);
         const res = await fetch(`/api/worlds?${qp.toString()}`, { credentials: "same-origin" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
