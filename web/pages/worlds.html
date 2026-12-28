@@ -617,33 +617,101 @@
     }
     .theme-icon-btn svg { width: 15px; height: 15px; display: block; }
 
-    /* First-Visit Clean Welcome Sheet + Collapsible Quick Pair & Recover */
+    /* First-Visit Clean Welcome Sheet + Visual How-It-Works Strip */
     .hub-welcome-sheet {
-      max-width: 820px; width: 100%; margin: 8px auto 0;
-      padding: 28px 26px 24px !important; text-align: center;
+      max-width: 960px; width: 100%; margin: 6px auto 0;
+      padding: 26px 26px 22px !important; text-align: center;
       display: flex; flex-direction: column; align-items: center; gap: 16px;
     }
-    .hub-welcome-title { font-size: 28px; font-weight: 700; line-height: 1.15; margin: 0; }
-    .hub-welcome-sub { font-size: 13.5px; color: var(--muted); margin: -6px 0 0; max-width: 520px; }
+    .hub-welcome-head {
+      display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 660px;
+    }
+    .hub-welcome-title { font-size: 30px; font-weight: 700; line-height: 1.12; margin: 0; }
+    .hub-welcome-sub { font-size: 14px; color: var(--muted); margin: 0; line-height: 1.5; max-width: 610px; }
+    .hub-welcome-sub strong { color: var(--fg); font-weight: 600; }
     .hub-loop-grid {
-      width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
-      align-items: stretch; gap: 10px; text-align: left; margin: 2px 0;
+      width: 100%; display: grid;
+      grid-template-columns: minmax(0, 1fr) 22px minmax(0, 1fr) 22px minmax(0, 1fr);
+      align-items: stretch; gap: 8px; text-align: left; margin-top: 2px;
     }
     .hub-loop-step {
-      background: var(--content); border: 1.5px dashed var(--border-strong); border-radius: 10px;
-      padding: 12px 13px; display: flex; flex-direction: column; gap: 6px; min-width: 0;
+      background: var(--content); border: 1.5px dashed var(--border-strong); border-radius: 11px;
+      padding: 13px 14px; display: flex; flex-direction: column; gap: 9px; min-width: 0;
     }
-    .hub-loop-num { font-size: 13px; font-weight: 700; color: var(--accent-fg); }
-    .hub-loop-visual {
-      display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg);
-      background: var(--surface); border: 1px solid var(--border); border-radius: 7px;
-      padding: 4px 8px; width: fit-content; max-width: 100%;
+    .hub-loop-num {
+      display: flex; align-items: center; gap: 7px;
+      font-size: 13.5px; font-weight: 700; color: var(--fg); line-height: 1.25;
     }
-    .hub-loop-desc { font-size: 12px; color: var(--muted); line-height: 1.4; }
+    .hub-step-badge {
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+      width: 21px; height: 21px; border-radius: 999px;
+      background: var(--accent-soft); border: 1px solid var(--accent-border);
+      color: var(--accent-fg); font-size: 12px; font-weight: 700;
+    }
+    .hub-loop-stage {
+      width: 100%; min-height: 112px; border-radius: 8px;
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 9px 10px; display: flex; flex-direction: column; justify-content: center; gap: 7px;
+      overflow: hidden;
+    }
+    .hub-mini-mcslot {
+      background: #18141c; color: #f3ece1; border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 6px; padding: 8px 9px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .hub-mini-mcrow {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-size: 12px; font-weight: 600;
+    }
+    .hub-mini-addr {
+      font-family: var(--mono); font-size: 11.5px; color: #e2b8d5;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .hub-mini-editions {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+      font-size: 11.5px; color: var(--muted);
+    }
+    .hub-mini-dot {
+      width: 7px; height: 7px; border-radius: 999px; display: inline-block; flex-shrink: 0;
+    }
+    .hub-mini-horizon-wrap {
+      position: relative; width: 100%; height: 70px; border-radius: 6px; overflow: hidden;
+      border: 1px solid var(--border); background: var(--map-bg);
+    }
+    .hub-mini-horizon-wrap canvas { width: 100%; height: 100%; display: block; }
+    .hub-mini-horizon-tag {
+      position: absolute; top: 5px; left: 6px;
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600;
+      background: var(--surface); border: 1px solid var(--border-strong); color: var(--fg);
+      pointer-events: none;
+    }
+    .hub-mini-slider-box {
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .hub-mini-slider-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-size: 11px; color: var(--muted); line-height: 1.2;
+    }
+    .hub-mini-slider-box input[type="range"] {
+      width: 100%; margin: 0; accent-color: var(--accent); cursor: pointer; height: 4px;
+    }
+    .hub-mini-slider-val {
+      font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--accent-fg);
+      white-space: nowrap;
+    }
+    .hub-loop-desc { font-size: 12.5px; color: var(--muted); line-height: 1.45; margin: 0; }
+    .hub-loop-desc strong { color: var(--fg); font-weight: 600; }
     .hub-loop-arrow {
       display: inline-flex; align-items: center; justify-content: center;
       color: var(--accent-fg); user-select: none;
     }
+    .hub-facts-bar {
+      width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px; padding-top: 14px; border-top: 1px dashed var(--border-strong);
+      text-align: left;
+    }
+    .hub-fact-item { font-size: 12px; color: var(--muted); line-height: 1.42; }
+    .hub-fact-item strong { color: var(--fg); font-weight: 600; display: block; margin-bottom: 1px; }
     .hub-pair-wrap {
       max-width: 820px; width: 100%; margin: 0 auto;
       display: flex; flex-direction: column; align-items: center; gap: 10px;
@@ -745,10 +813,13 @@
       .sticky-col { position: static; }
       .handoff-grid { grid-template-columns: minmax(0, 1fr); }
     }
-    @media (max-width: 720px) {
-      .edition-grid { grid-template-columns: minmax(0, 1fr); }
+    @media (max-width: 840px) {
       .hub-loop-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
       .hub-loop-arrow { transform: rotate(90deg); height: 18px; }
+      .hub-facts-bar { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    }
+    @media (max-width: 720px) {
+      .edition-grid { grid-template-columns: minmax(0, 1fr); }
       .terrain-select { width: 100%; }
       .diorama-canvas { height: 156px; }
       .diorama-overlay { padding: 7px 10px; }
@@ -809,38 +880,139 @@
 
           <!-- Clean 0-World Welcome Sheet (shown when user has 0 worlds) -->
           <div id="hubWelcomeWrap" class="wt-panel sketch-card tape-top hub-welcome-sheet">
-            <canvas id="hubWorkbenchIcon" width="128" height="128" style="width:46px;height:46px;border-radius:11px;border:1.5px solid var(--brand-mark-border);background:var(--brand-mark-bg);box-shadow:var(--paper-shadow-sm);"></canvas>
-            <h1 class="hand-title hub-welcome-title">Create a free Minecraft world &mdash; no signup</h1>
-            <p class="hub-welcome-sub">
-              Java, Bedrock, or cross-play in seconds. Your world sleeps when empty and wakes automatically when you join.
-            </p>
-            <div class="hub-loop-grid">
-              <div class="hub-loop-step">
-                <div class="hub-loop-num">1. Create</div>
-                <div class="hub-loop-visual mono">*.mauve.world</div>
-                <div class="hub-loop-desc">Pick Java, Bedrock, or both &mdash; get a custom address right away.</div>
-              </div>
-              <div class="hub-loop-arrow" id="hubLoopArrow1" aria-hidden="true">&rarr;</div>
-              <div class="hub-loop-step">
-                <div class="hub-loop-num">2. Join in Minecraft</div>
-                <div class="hub-loop-visual"><span id="hubLoopTorchSlot" aria-hidden="true"></span><span>Wakes in ~15s</span></div>
-                <div class="hub-loop-desc">Paste your address into Multiplayer and jump straight in.</div>
-              </div>
-              <div class="hub-loop-arrow" id="hubLoopArrow2" aria-hidden="true">&rarr;</div>
-              <div class="hub-loop-step">
-                <div class="hub-loop-num">3. Open Field Book</div>
-                <div class="hub-loop-visual"><span id="hubLoopCompassSlot" aria-hidden="true"></span><span>64-chunk view</span></div>
-                <div class="hub-loop-desc">Click Field Book on your world to pick your player (or scan the held QR map) for far terrain &amp; live map.</div>
+            <div class="hub-welcome-head">
+              <canvas id="hubWorkbenchIcon" width="128" height="128" style="width:46px;height:46px;border-radius:11px;border:1.5px solid var(--brand-mark-border);background:var(--brand-mark-bg);box-shadow:var(--paper-shadow-sm);"></canvas>
+              <h1 class="hand-title hub-welcome-title">Free Minecraft worlds, powered by your browser</h1>
+              <p class="hub-welcome-sub">
+                Your browser tab generates the terrain while you play &mdash; so worlds are free, start in seconds with zero queues, and let you see up to 64 chunks. No mods or signup needed.
+              </p>
+              <div class="row-gap" style="justify-content:center;gap:10px;margin-top:4px;">
+                <button type="button" id="hubWelcomeCreateBtn" class="mc-btn" style="padding:9px 20px;" onclick="openCreateWithPrivacy('private')">
+                  <svg class="ico" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  New World
+                </button>
+                <button type="button" id="hubWelcomePublicBtn" class="mc-btn-secondary" style="padding:9px 16px;" onclick="goPage('public')">
+                  Browse Public Worlds
+                </button>
               </div>
             </div>
-            <div class="row-gap" style="justify-content:center;gap:10px;margin-top:2px;">
-              <button type="button" id="hubWelcomeCreateBtn" class="mc-btn" style="padding:9px 20px;" onclick="openCreateWithPrivacy('private')">
-                <svg class="ico" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                New World
-              </button>
-              <button type="button" id="hubWelcomePublicBtn" class="mc-btn-secondary" style="padding:9px 16px;" onclick="goPage('public')">
-                Browse Public Worlds
-              </button>
+
+            <div class="hub-loop-grid">
+              <!-- Step 1: Create & Join -->
+              <div class="hub-loop-step">
+                <div class="hub-loop-num">
+                  <span class="hub-step-badge" aria-hidden="true">1</span>
+                  <span>Create &amp; join in Minecraft</span>
+                </div>
+                <div class="hub-loop-stage" aria-hidden="true">
+                  <div class="hub-mini-mcslot">
+                    <div class="hub-mini-mcrow">
+                      <span>My World</span>
+                      <span style="color:#69c996;font-size:11px;">● Wakes in ~15s</span>
+                    </div>
+                    <div class="hub-mini-addr" data-no-i18n="true">your-world.mauve.world</div>
+                  </div>
+                  <div class="hub-mini-editions">
+                    <span><span class="hub-mini-dot" style="background:#5db6ff;"></span> Java</span>
+                    <span><span class="hub-mini-dot" style="background:#69c996;"></span> Bedrock</span>
+                    <span><span class="hub-mini-dot" style="background:var(--accent);"></span> Cross-Play</span>
+                  </div>
+                </div>
+                <p class="hub-loop-desc">
+                  Create a world and paste its address into Minecraft. Empty worlds sleep and wake on join.
+                </p>
+              </div>
+
+              <div class="hub-loop-arrow" id="hubLoopArrow1" aria-hidden="true">&rarr;</div>
+
+              <!-- Step 2: Waiting Island -> Open Field Book -->
+              <div class="hub-loop-step">
+                <div class="hub-loop-num">
+                  <span class="hub-step-badge" aria-hidden="true">2</span>
+                  <span>Open your world's Field Book</span>
+                </div>
+                <div class="hub-loop-stage" style="padding:6px 8px;" aria-hidden="true">
+                  <svg viewBox="0 0 232 96" width="100%" style="max-height:98px;display:block;" aria-hidden="true">
+                    <!-- Mini Cherry Blossom Waiting Island -->
+                    <rect x="2" y="4" width="118" height="88" rx="7" fill="var(--content)" stroke="var(--border-strong)" stroke-width="1.3"/>
+                    <rect x="2" y="72" width="118" height="20" rx="4" fill="#4f7a4b" opacity="0.45"/>
+                    <rect x="15" y="46" width="6" height="28" fill="#6b4b3c"/>
+                    <rect x="6" y="25" width="24" height="22" rx="4" fill="var(--accent)" opacity="0.72"/>
+                    <rect x="98" y="44" width="6" height="30" fill="#6b4b3c"/>
+                    <rect x="89" y="22" width="24" height="23" rx="4" fill="var(--accent)" opacity="0.72"/>
+                    <!-- Hands holding QR Map -->
+                    <rect x="33" y="48" width="8" height="34" rx="2.5" fill="#d9a582" stroke="#6d4c37" stroke-width="1.1"/>
+                    <rect x="81" y="48" width="8" height="34" rx="2.5" fill="#d9a582" stroke="#6d4c37" stroke-width="1.1"/>
+                    <rect x="40" y="24" width="42" height="44" rx="3.5" fill="#efe2c4" stroke="#6d563c" stroke-width="1.5"/>
+                    <rect x="45" y="29" width="9" height="9" fill="none" stroke="#231c29" stroke-width="2"/>
+                    <rect x="48" y="32" width="3" height="3" fill="#231c29"/>
+                    <rect x="68" y="29" width="9" height="9" fill="none" stroke="#231c29" stroke-width="2"/>
+                    <rect x="71" y="32" width="3" height="3" fill="#231c29"/>
+                    <rect x="45" y="54" width="9" height="9" fill="none" stroke="#231c29" stroke-width="2"/>
+                    <rect x="48" y="57" width="3" height="3" fill="#231c29"/>
+                    <rect x="57" y="42" width="7" height="7" fill="#8a4b76"/>
+                    <rect x="68" y="45" width="8" height="4" fill="#231c29"/>
+                    <rect x="58" y="55" width="6" height="6" fill="#231c29"/>
+                    <rect x="69" y="54" width="8" height="8" fill="#231c29"/>
+                    <!-- Arrow -->
+                    <path d="M126 48 L144 48" stroke="var(--accent-fg)" stroke-width="2" stroke-dasharray="3 2.5" stroke-linecap="round"/>
+                    <path d="M140 43 L146 48 L140 53" stroke="var(--accent-fg)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <!-- Browser Player Pick Card -->
+                    <rect x="150" y="10" width="80" height="76" rx="7" fill="var(--content)" stroke="var(--accent)" stroke-width="1.5"/>
+                    <rect x="157" y="19" width="66" height="10" rx="3" fill="var(--border-strong)" opacity="0.55"/>
+                    <rect x="157" y="36" width="66" height="20" rx="4" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.2"/>
+                    <circle cx="166" cy="46" r="5" fill="#69c996"/>
+                    <rect x="175" y="43" width="22" height="6" rx="2" fill="var(--fg)" opacity="0.8"/>
+                    <rect x="202" y="41" width="16" height="10" rx="3" fill="var(--accent)"/>
+                    <rect x="157" y="63" width="44" height="7" rx="2.5" fill="var(--border-strong)" opacity="0.5"/>
+                    <rect x="157" y="73" width="56" height="6" rx="2.5" fill="var(--border-strong)" opacity="0.35"/>
+                  </svg>
+                </div>
+                <p class="hub-loop-desc">
+                  You'll spawn on a cherry waiting island. Click Field Book on your world (or scan the QR / chat link) to enter.
+                </p>
+              </div>
+
+              <div class="hub-loop-arrow" id="hubLoopArrow2" aria-hidden="true">&rarr;</div>
+
+              <!-- Step 3: Keep Tab Open -> Live Terrain Generation -->
+              <div class="hub-loop-step">
+                <div class="hub-loop-num">
+                  <span class="hub-step-badge" aria-hidden="true">3</span>
+                  <span>Keep the tab open to play</span>
+                </div>
+                <div class="hub-loop-stage" style="padding:7px 8px;gap:6px;">
+                  <div class="hub-mini-horizon-wrap">
+                    <canvas id="hubHorizonCanvas" aria-label="Live render distance terrain preview"></canvas>
+                    <span class="hub-mini-horizon-tag"><span class="hub-mini-dot" style="background:#69c996;"></span><span>Keep tab open</span></span>
+                  </div>
+                  <div class="hub-mini-slider-box">
+                    <div class="hub-mini-slider-head">
+                      <span>Render Distance</span>
+                      <span id="hubHorizonVal" class="hub-mini-slider-val" data-no-i18n="true">12 ch</span>
+                    </div>
+                    <input id="hubHorizonSlider" type="range" min="6" max="64" value="12" aria-label="Preview render distance" />
+                  </div>
+                </div>
+                <p class="hub-loop-desc">
+                  This tab builds your terrain live (up to 64 chunks) and shows a cave map. Close it and you safely pause on the island.
+                </p>
+              </div>
+            </div>
+
+            <div class="hub-facts-bar">
+              <div class="hub-fact-item">
+                <strong>No mods needed</strong>
+                <span>Works with vanilla Java (1.18–26.4+) and Bedrock.</span>
+              </div>
+              <div class="hub-fact-item">
+                <strong>Closed the tab? Safe pause</strong>
+                <span>Your character waits on the island with all items until you reopen it.</span>
+              </div>
+              <div class="hub-fact-item">
+                <strong>Free &amp; yours to keep</strong>
+                <span>Worlds sleep at 0 MB when empty. Download a full .zip backup anytime.</span>
+              </div>
             </div>
           </div>
 
@@ -6749,6 +6921,154 @@
       }
     });
 
+    function initWelcomeHorizonPreview() {
+      const canvas = document.getElementById("hubHorizonCanvas");
+      const slider = document.getElementById("hubHorizonSlider");
+      const valEl = document.getElementById("hubHorizonVal");
+      if (!canvas || !slider || !valEl) return;
+
+      let currentChunks = 12;
+      let animRaf = 0;
+      let userTouched = false;
+
+      function draw(chunks) {
+        currentChunks = chunks;
+        valEl.textContent = `${Math.round(chunks)} ch`;
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(180, Math.round(rect.width || 220));
+        const h = Math.max(64, Math.round(rect.height || 70));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
+        }
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const isLight = document.documentElement.classList.contains("light");
+        ctx.fillStyle = isLight ? "#eae2cf" : "#1a1621";
+        ctx.fillRect(0, 0, w, h);
+
+        // Subtle chunk grid
+        ctx.strokeStyle = isLight ? "rgba(70,56,48,0.10)" : "rgba(244,232,209,0.06)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = 14; x < w; x += 14) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+        for (let y = 14; y < h; y += 14) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+        ctx.stroke();
+
+        const cx = w * 0.62;
+        const cy = h * 0.52;
+        const maxR = Math.min(w * 0.42, h * 0.72);
+        const minR = 10;
+        const t = Math.max(0, Math.min(1, (chunks - 6) / (64 - 6)));
+        const r = minR + t * (maxR - minR);
+
+        // Revealed terrain circle inside horizon
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.fillStyle = isLight ? "#c6dceb" : "#22394e";
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = isLight ? "#b9d79b" : "#3a6544";
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, maxR * 0.88, maxR * 0.72, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = isLight ? "#8db67b" : "#2a4c35";
+        ctx.beginPath();
+        ctx.ellipse(cx - maxR * 0.34, cy - maxR * 0.12, maxR * 0.42, maxR * 0.34, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = isLight ? "#e7b5ce" : "#9c6288";
+        ctx.beginPath();
+        ctx.ellipse(cx + maxR * 0.36, cy - maxR * 0.14, maxR * 0.34, maxR * 0.28, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = isLight ? "#8ebbd4" : "#315b7b";
+        ctx.lineWidth = 5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(cx - maxR, cy + maxR * 0.48);
+        ctx.quadraticCurveTo(cx, cy, cx + maxR, cy - maxR * 0.52);
+        ctx.stroke();
+        ctx.restore();
+
+        // Inner 6-chunk sim square + soft accent halo + dashed render distance ring
+        const simR = 7;
+        ctx.save();
+        ctx.strokeStyle = isLight ? "rgba(43,99,67,0.75)" : "rgba(147,214,173,0.72)";
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([2.5, 2]);
+        ctx.strokeRect(cx - simR, cy - simR, simR * 2, simR * 2);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = isLight ? "rgba(138,75,118,0.18)" : "rgba(210,148,190,0.22)";
+        ctx.lineWidth = 4.5;
+        ctx.setLineDash([]);
+        ctx.stroke();
+        ctx.strokeStyle = isLight ? "#8a4b76" : "#e2b2d4";
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([4.5, 3]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Player dot
+        ctx.fillStyle = isLight ? "#2d7a53" : "#69c996";
+        ctx.beginPath();
+        ctx.arc(cx, cy, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = isLight ? "#fffdf7" : "#18141f";
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+
+      slider.addEventListener("input", () => {
+        userTouched = true;
+        if (animRaf) { cancelAnimationFrame(animRaf); animRaf = 0; }
+        draw(Number(slider.value));
+      });
+
+      window.addEventListener("mauve:themechange", () => draw(currentChunks));
+      window.addEventListener("resize", () => draw(currentChunks));
+      if (typeof ResizeObserver !== "undefined") {
+        new ResizeObserver(() => {
+          const r = canvas.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) draw(currentChunks);
+        }).observe(canvas);
+      }
+
+      const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reduced) {
+        slider.value = "32";
+        draw(32);
+        return;
+      }
+
+      // Gentle single sweep 8 -> 48 -> 32 chunks so visitors instantly see the browser expanding terrain
+      const start = performance.now();
+      const dur = 2600;
+      function step(now) {
+        if (userTouched) return;
+        const wrap = document.getElementById("hubWelcomeWrap");
+        if (wrap && wrap.classList.contains("hidden")) return;
+        const t = Math.min(1, (now - start) / dur);
+        let v;
+        if (t < 0.65) {
+          const u = t / 0.65;
+          v = 8 + (48 - 8) * (1 - Math.pow(1 - u, 3));
+        } else {
+          const u = (t - 0.65) / 0.35;
+          v = 48 + (32 - 48) * (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
+        }
+        slider.value = String(Math.round(v));
+        draw(v);
+        if (t < 1) animRaf = requestAnimationFrame(step);
+      }
+      draw(8);
+      animRaf = requestAnimationFrame(step);
+    }
+
     (function init() {
       MauveUI.initTheme();
       syncWorldsThemeIcon();
@@ -6762,10 +7082,6 @@
       draft.slug = makeSlug();
       const bm = document.getElementById("brandMarkSlot");
       if (bm) bm.innerHTML = MauveUI.brandMarkSvg("doodle");
-      const loopTorch = document.getElementById("hubLoopTorchSlot");
-      if (loopTorch) loopTorch.innerHTML = MauveUI.doodleSvg("torch", "doodle-sm");
-      const loopCompass = document.getElementById("hubLoopCompassSlot");
-      if (loopCompass) loopCompass.innerHTML = MauveUI.doodleSvg("compass", "doodle-sm");
       const arr1 = document.getElementById("hubLoopArrow1");
       if (arr1) arr1.innerHTML = MauveUI.iconSvg("arrowRight", "ico-sm");
       const arr2 = document.getElementById("hubLoopArrow2");
@@ -6773,6 +7089,7 @@
       const qrScene = document.getElementById("launchQrScene");
       if (qrScene) qrScene.innerHTML = buildHeldQrMapSvg();
       MauveUI.drawBrandCube("hubWorkbenchIcon");
+      initWelcomeHorizonPreview();
       const q = new URLSearchParams(window.location.search);
       if (q.get("new") === "1" || window.location.hash === "#new") {
         goPage("create");

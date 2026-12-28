@@ -54,6 +54,14 @@
       },
       {
         "@type": "Question",
+        "name": "What happens if I close the Field Book tab?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "You safely pause back on the cherry waiting island with your location and items preserved. Reopen your world's Field Book tab anytime to jump right back in."
+        }
+      },
+      {
+        "@type": "Question",
         "name": "Do I need to install any mods?",
         "acceptedAnswer": {
           "@type": "Answer",
@@ -98,9 +106,9 @@
         <section class="card sketch-card mv-hero-card">
           <div class="mv-hero-grid">
             <div>
-              <h1 class="mv-h1" style="margin:0 0 10px;">Free Minecraft worlds. See for miles.</h1>
+              <h1 class="mv-h1" style="margin:0 0 10px;">Free Minecraft worlds, powered by your browser.</h1>
               <p class="mv-lead">
-                Launch a Java or Bedrock world in seconds. Open your world's Field Book to unlock far render distance and a live map.
+                Your browser tab generates the terrain while you play &mdash; so worlds are free, start in seconds with zero queues, and let you see up to 64 chunks. No mods or signup needed.
               </p>
               <div class="mv-hero-actions">
                 <a class="mc-btn" href="/" style="padding:9px 18px;">Create a World &rarr;</a>
@@ -116,7 +124,7 @@
             <div class="mv-horizon-box">
               <div class="mv-canvas-frame">
                 <canvas id="homeHorizonCanvas" aria-label="Interactive render distance horizon preview"></canvas>
-                <div class="mv-canvas-badge"><span class="mv-dot mv-dot-green"></span>Field Book &middot; Paired</div>
+                <div class="mv-canvas-badge"><span class="mv-dot mv-dot-green"></span>Field Book &middot; Keep tab open</div>
                 <button type="button" id="homeReplayBtn" class="mv-replay-btn" title="Replay horizon demo">&#8635; Replay</button>
               </div>
               <div class="mv-slider-panel">
@@ -141,7 +149,7 @@
               <span class="mv-step-tag">1 &middot; CREATE</span>
               <div class="mv-sketch-stage" aria-hidden="true">
                 <div style="display:flex;flex-direction:column;align-items:center;gap:6px;max-width:100%;">
-                  <div class="mv-mini-chip">amber-peaks.mauve.world</div>
+                  <div class="mv-mini-chip" data-no-i18n="true">amber-peaks.mauve.world</div>
                   <div style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted);">
                     <span class="mv-dot mv-dot-cyan"></span>Java
                     <span class="mv-dot mv-dot-green"></span>Bedrock
@@ -162,12 +170,12 @@
                   <span class="mv-dot mv-dot-green"></span>Awake
                 </div>
               </div>
-              <h3 class="mv-card-title" style="margin:0;">Connect in Minecraft</h3>
-              <p class="mv-muted">Sleeps when empty, wakes automatically on join.</p>
+              <h3 class="mv-card-title" style="margin:0;">Spawn on the waiting island</h3>
+              <p class="mv-muted">Join in Minecraft to wake your world. You'll spawn on a cherry island holding a QR map.</p>
             </div>
 
             <div class="card sketch-card tape-top mv-story-card">
-              <span class="mv-step-tag">3 &middot; PAIR FIELD BOOK</span>
+              <span class="mv-step-tag">3 &middot; KEEP TAB OPEN</span>
               <div class="mv-sketch-stage" aria-hidden="true">
                 <svg viewBox="0 0 210 74" width="210" height="74" style="max-width:100%;height:auto;" aria-hidden="true">
                   <rect x="6" y="10" width="54" height="54" rx="5" fill="var(--surface)" stroke="var(--fg)" stroke-width="1.8" />
@@ -188,8 +196,8 @@
                   <circle cx="165" cy="37" r="3.5" fill="var(--green)" />
                 </svg>
               </div>
-              <h3 class="mv-card-title" style="margin:0;">Open your world's Field Book</h3>
-              <p class="mv-muted">Pick your player or scan the in-game QR Map to unlock 64ch + live map.</p>
+              <h3 class="mv-card-title" style="margin:0;">Open Field Book &amp; keep it open</h3>
+              <p class="mv-muted">Pick your player (or scan the QR / chat link) to enter. The tab builds terrain live &mdash; close it and you safely pause on the island.</p>
             </div>
           </div>
         </section>
@@ -284,6 +292,12 @@
               <summary>Is Mauve really free with no queues?</summary>
               <div class="mv-fold-body">
                 Yes. Your paired Field Book tab handles the heavy terrain work and empty worlds sleep at 0 MB, so servers start instantly with no queues or credit cards. Light ads cover hosting costs.
+              </div>
+            </details>
+            <details class="mv-fold">
+              <summary>What happens if I close the Field Book tab?</summary>
+              <div class="mv-fold-body">
+                You safely pause back on the cherry waiting island with your location and items saved. Reopen your world's Field Book tab anytime to jump right back in.
               </div>
             </details>
             <details class="mv-fold">
