@@ -402,12 +402,41 @@
       transform: rotate(1.6deg);
     }
 
+    .world-card-top {
+      display: flex; align-items: flex-start; justify-content: space-between;
+      gap: 10px 14px; flex-wrap: wrap;
+    }
+    .world-card-ident {
+      display: flex; align-items: flex-start; gap: 12px;
+      flex: 1 1 280px; min-width: 0;
+    }
+    .world-card-meta { flex: 1 1 auto; min-width: 0; }
+    .world-card-sub {
+      font-size: 12px; margin-top: 4px; line-height: 1.45;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 2px 5px;
+    }
+    .world-card-addr-row {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      max-width: 100%; min-width: 0;
+    }
+    .world-card-actions {
+      margin-top: 11px; padding-top: 10px; border-top: 1.5px dashed var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px 10px; flex-wrap: wrap;
+    }
+    .pack-row > :first-child,
+    .plugin-card-row > :first-child,
+    .bk-row > :first-child { flex: 1 1 200px !important; }
+
     .ip-chip {
       display: inline-flex; align-items: center; gap: 7px;
+      max-width: 100%; min-width: 0;
       background: var(--chip-addr-bg); border: 1.5px solid var(--chip-addr-border); border-radius: 7px;
       padding: 5px 10px; font-family: var(--mono); font-size: 12px; font-weight: 600;
       color: var(--chip-addr-fg); cursor: pointer; text-decoration: none;
     }
+    .ip-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .ip-chip > svg { flex-shrink: 0; }
     .ip-chip:hover { border-color: var(--accent); color: var(--accent-fg); background: var(--surface); }
 
     .mc-server-slot {
@@ -831,6 +860,8 @@
       .privacy-grid { grid-template-columns: minmax(0, 1fr); }
       .cat-tabs-2, .cat-tabs-3 { max-width: none; }
       .world-card { padding: 16px 14px 16px 32px; }
+      .world-card-ident { flex-basis: 100%; }
+      .world-card-addr-row { width: 100%; }
     }
   </style>
 </head>
@@ -2870,27 +2901,31 @@
           </div>`;
       }
 
+      const subPartsHtml = subParts
+        .map((part) => `<span>${esc(part)}</span>`)
+        .join(`<span aria-hidden="true">&middot;</span>`);
+
       return `
         <div class="world-card${menuOpen ? " menu-open" : ""}">
-          <div class="row-between" style="gap:12px;">
-            <div class="row-gap" style="gap:12px;min-width:0;flex:1;">
+          <div class="world-card-top">
+            <div class="world-card-ident">
               <canvas data-wicon="${iconKind}" width="16" height="16" class="pixelated" style="width:38px;height:38px;border-radius:8px;border:1.5px solid var(--border);flex-shrink:0;"></canvas>
-              <div style="min-width:0;">
+              <div class="world-card-meta">
                 <div class="row-gap" style="gap:6px;">
-                  <strong class="hand-title" style="font-size:17px;font-weight:700;">${esc(w.display_name || w.id)}</strong>
+                  <strong class="hand-title world-card-title" style="font-size:17px;font-weight:700;">${esc(w.display_name || w.id)}</strong>
                   ${editionBadge}
                   <span class="badge mono">${esc(verBadgeText)}</span>
                   <span class="badge ${statusCls}">${statusLbl}</span>
                   ${privTag}
                 </div>
-                <div class="muted" style="font-size:12px;margin-top:3px;">
-                  ${esc(subParts.join(" · "))}
+                <div class="muted world-card-sub">
+                  ${subPartsHtml}
                 </div>
                 ${blurbHtml}
               </div>
             </div>
 
-            <div class="row-gap">
+            <div class="world-card-addr-row">
               <span aria-hidden="true">${moodDoodle}</span>
               <button type="button" class="ip-chip" data-action="copy-ip" data-ip="${esc(addrChipValue)}" title="${esc(addrChipTitle)}">
                 ${MauveUI.iconSvg("copy", "ico-sm")}
@@ -2900,7 +2935,7 @@
             </div>
           </div>
 
-          <div class="row-between" style="margin-top:11px;padding-top:10px;border-top:1.5px dashed var(--border);">
+          <div class="world-card-actions">
             <div class="row-gap">
               ${isQueued
                 ? `<button type="button" class="mc-btn-secondary btn-sm" data-action="leave-queue" data-id="${esc(w.id)}">Cancel</button>`

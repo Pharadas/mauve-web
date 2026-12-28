@@ -155,7 +155,7 @@
     "Save your worlds across devices — Sign up (no email required).": "Guarda tus mundos en varios dispositivos — Crea una cuenta (sin correo).",
     "World limit reached (12/12). Delete an unused world to create another.": "Límite de mundos alcanzado (12/12). Elimina un mundo sin uso para crear otro.",
     "All": "Todos",
-    "Private": "Privados",
+    "Private": "Privado",
     "Have a world recovery key?": "¿Tienes una clave de recuperación de mundo?",
     "Recover": "Recuperar",
     "World recovery key": "Clave de recuperación del mundo",
@@ -597,6 +597,14 @@
     "Error text:": "Texto del error:",
     "Exact disconnect or warning message shown in Minecraft or the Field Book.": "Mensaje exacto de desconexión o aviso en Minecraft o en el Field Book.",
     "Terrain bugs:": "Errores de terreno:",
+    "Console & Logs": "Consola y registros",
+    "Sleep World": "Dormir Mundo",
+    "Copy Recovery Key": "Copiar clave de recuperación",
+    "Delete World": "Eliminar Mundo",
+    "Copy server address": "Copiar dirección del servidor",
+    "Copy Bedrock server address": "Copiar dirección Bedrock",
+    "Copy shared Java & Bedrock address": "Copiar dirección Java y Bedrock",
+    "Backups & restore": "Respaldos y restauración",
     "Approximate": "Coordenadas aproximadas",
     "coordinates and dimension (Overworld, Nether, or End).": "y dimensión (Overworld, Nether o End)."
   };
@@ -604,6 +612,11 @@
   // Regex patterns for parameterized dynamic strings
   const ES_PATTERNS = [
     [/^(\d+)\s*chunks?$/i, "$1 chunks"],
+    [/^(\d+)-chunk view$/i, "vista de $1 chunks"],
+    [/^(\d+)\s+plugins?$/i, (_, n) => n === "1" ? "1 plugin" : `${n} plugins`],
+    [/^(\d+)\s+add-ons?$/i, (_, n) => n === "1" ? "1 add-on" : `${n} add-ons`],
+    [/^Preparing\s+(.+)$/i, "Preparando $1"],
+    [/^Queued\s+#(\d+)\s*\(~(\d+s)\)$/i, "En cola #$1 (~$2)"],
     [/^(\d+)\s*ch\s*\(game:\s*(\d+)\)$/i, "$1 ch (juego: $2)"],
     [/^Game\s+(\d+)$/i, "Juego $1"],
     [/^In-game cap:\s*(\d+)\s*ch\s*·\s*Raise Video Settings\s*→\s*Render Distance$/i, "Límite en juego: $1 ch · Sube Video → Distancia de renderizado"],
