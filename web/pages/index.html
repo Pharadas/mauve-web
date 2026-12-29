@@ -23,6 +23,7 @@
   <meta name="twitter:title" content="Mauve Field Book — Live Minecraft Map &amp; Companion" />
   <meta name="twitter:description" content="Live biome map, cave slicer, and up to 64-chunk distant terrain for Java, Bedrock, and Cross-Play Minecraft worlds." />
   <meta name="twitter:image" content="https://mauve.world/og-card.png" />
+  <meta name="google-adsense-account" content="ca-pub-1921596970764155" />
   <link rel="stylesheet" href="/styles/mauve.css" />
   <script src="/scripts/mauve-common.js"></script>
   <script src="/scripts/mauve-i18n.js"></script>
@@ -2292,7 +2293,7 @@
       frame.appendChild(ins);
 
       const scriptId = "mauve-adsbygoogle-js";
-      if (!document.getElementById(scriptId)) {
+      if (!document.getElementById(scriptId) && !document.querySelector('script[src*="pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"]')) {
         const s = document.createElement("script");
         s.id = scriptId;
         s.async = true;
