@@ -6198,8 +6198,9 @@
             if (Number(d.bedrock.hostname_port) > 0) app.bedrockHostnamePort = Number(d.bedrock.hostname_port);
           }
           if (app.page === "create" && app.configCat === "core" && !app.editingWorldId) {
-            const focused = document.activeElement && document.activeElement.id;
-            if (focused !== "mcSubversionSelect" && focused !== "customMcVersionInput" && focused !== "bedrockCustomVersionInput" && focused !== "worldNameInput" && focused !== "seedInput" && focused !== "datapackSelect" && focused !== "slugInput") {
+            const ae = document.activeElement;
+            const editingField = Boolean(ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT") && ae.closest("#page-create"));
+            if (!editingField) {
               renderCreatePage();
             }
           }
@@ -6217,8 +6218,9 @@
         if (d && d.ok && Array.isArray(d.datapacks) && d.datapacks.length) {
           app.datapacks = d.datapacks;
           if (app.page === "create" && app.configCat === "core" && !app.editingWorldId) {
-            const focused = document.activeElement && document.activeElement.id;
-            if (focused !== "datapackSelect" && focused !== "worldNameInput" && focused !== "seedInput" && focused !== "slugInput") {
+            const ae = document.activeElement;
+            const editingField = Boolean(ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT") && ae.closest("#page-create"));
+            if (!editingField) {
               renderCreatePage();
             }
           }
