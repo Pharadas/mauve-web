@@ -3734,61 +3734,12 @@
     }
 
     function requestVisibleMapTiles(replace = false) {
-      requestVisibleServerTerrain(false);
-      if (!explorerReady || typeof supervisor === "undefined") return;
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width < 10 || rect.height < 10) return;
-
-      const sliceKey = activeSliceKey();
-      const halfBlocksW = (rect.width / 2) / mapZoom;
-      const halfBlocksH = (rect.height / 2) / mapZoom;
-      const camCx = Math.floor(camWorldX / 16);
-      const camCz = Math.floor(camWorldZ / 16);
-
-      // Clamp viewport fill radius at ultra-wide zoom so waves stay crisp & fast
-      const maxRadius = mapZoom <= 0.6 ? 22 : (mapZoom <= 1.1 ? 26 : 32);
-      const minCx = Math.max(camCx - maxRadius, Math.floor((camWorldX - halfBlocksW) / 16) - 1);
-      const maxCx = Math.min(camCx + maxRadius, Math.floor((camWorldX + halfBlocksW) / 16) + 1);
-      const minCz = Math.max(camCz - maxRadius, Math.floor((camWorldZ - halfBlocksH) / 16) - 1);
-      const maxCz = Math.min(camCz + maxRadius, Math.floor((camWorldZ + halfBlocksH) / 16) + 1);
-
-      if (replace) {
+      requestVisibleServerTerrain(replace);
+      if (requestedMapKeys.size > 0 || pendingMapTilesCount > 0) {
         requestedMapKeys.clear();
         pendingMapTilesCount = 0;
-      }
-
-      const missing = [];
-      for (let cz = minCz; cz <= maxCz; cz++) {
-        for (let cx = minCx; cx <= maxCx; cx++) {
-          const v2k = tileV2Key(activeDim, sliceKey, cx, cz);
-          if (tileCacheV2.has(v2k) || requestedMapKeys.has(v2k)) continue;
-          const dx = cx - camCx;
-          const dz = cz - camCz;
-          missing.push([cx, cz, dx * dx + dz * dz, v2k]);
-        }
-      }
-
-      if (missing.length === 0) {
         updateMapOverlayStatus();
-        return;
       }
-
-      missing.sort((a, b) => a[2] - b[2]);
-      const batch = missing.slice(0, 320);
-      const coords = [];
-      for (const item of batch) {
-        requestedMapKeys.add(item[3]);
-        coords.push([item[0], item[1]]);
-      }
-      pendingMapTilesCount = requestedMapKeys.size;
-      updateMapOverlayStatus();
-      supervisor.postMessage({
-        type: "RENDER_MAP_TILES",
-        dim: activeDim,
-        sliceY: mapSliceY,
-        chunks: coords,
-        replace,
-      });
     }
 
     function scheduleViewportTilesThrottled(replace = false) {
@@ -4191,7 +4142,7 @@
         }
       }
 
-      if (missingVisible > 0 && explorerReady) {
+      if (missingVisible > 0 && serverTerrainEnabled && serverSavedChunksByDim[activeDim]?.size > 0) {
         scheduleViewportTilesThrottled(false);
       }
 
@@ -4853,7 +4804,7 @@
       const v2 = tileCacheV2.get(tileV2Key(activeDim, sliceKey, cx, cz))
         || (sliceKey !== "S" ? tileCacheV2.get(tileV2Key(activeDim, "S", cx, cz)) : null);
       let yStr = "Y --";
-      let bioStr = !showFogVeil ? "Sketching..." : "Unexplored";
+      let bioStr = "Unexplored";
       if (v2) {
         const idx = (lz << 4) | lx;
         const sy = v2.heights[idx];
