@@ -834,6 +834,33 @@ button.primary:hover:not(:disabled), .mc-btn:hover:not(:disabled) {
   border-color: var(--accent-hover);
 }
 
+@keyframes mauveTerrainGlow {
+  0%, 100% {
+    box-shadow: 0 0 10px rgba(210, 148, 190, 0.42), 0 0 22px rgba(210, 148, 190, 0.18);
+  }
+  50% {
+    box-shadow: 0 0 15px rgba(223, 168, 205, 0.62), 0 0 30px rgba(210, 148, 190, 0.30);
+  }
+}
+.mc-btn-glow {
+  box-shadow: 0 0 12px rgba(210, 148, 190, 0.48), 0 0 24px rgba(210, 148, 190, 0.22);
+  animation: mauveTerrainGlow 3.2s ease-in-out infinite;
+}
+.mc-btn-glow:hover:not(:disabled) {
+  box-shadow: 0 0 18px rgba(223, 168, 205, 0.72), 0 0 34px rgba(210, 148, 190, 0.36);
+}
+html.light .mc-btn-glow {
+  box-shadow: 0 0 10px rgba(178, 92, 148, 0.36), 0 0 20px rgba(178, 92, 148, 0.16);
+}
+html.light .mc-btn-glow:hover:not(:disabled) {
+  box-shadow: 0 0 16px rgba(178, 92, 148, 0.52), 0 0 28px rgba(178, 92, 148, 0.24);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mc-btn-glow {
+    animation: none;
+  }
+}
+
 button.secondary, .mc-btn-secondary {
   background: var(--surface);
   color: var(--fg);

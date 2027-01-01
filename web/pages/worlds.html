@@ -1003,7 +1003,7 @@
                   </svg>
                 </div>
                 <p class="hub-loop-desc">
-                  You'll spawn on a cherry waiting island. Click Field Book on your world (or scan the QR / chat link) to enter.
+                  You'll spawn on a cherry waiting island. Click Unlock Terrain on your world (or scan the QR / chat link) to enter.
                 </p>
               </div>
 
@@ -1363,7 +1363,7 @@
               </div>
 
               <div class="stack-sm">
-                <a id="launchCompanionLink" class="mc-btn hidden" style="width:100%;justify-content:center;padding:10px 16px;" href="#" title="Pick a player to generate this world for &amp; open the live map">Open Field Book &rarr;</a>
+                <a id="launchCompanionLink" class="mc-btn mc-btn-glow hidden" style="width:100%;justify-content:center;padding:10px 16px;" href="#" title="Pick a player to generate this world for &amp; open the live map">Unlock Terrain &rarr;</a>
               </div>
             </div>
           </div>
@@ -2952,7 +2952,7 @@
                   : "")}
               <button type="button" class="${(w.status === "sleeping" && wakeOnJoinOnly) ? "mc-btn ok btn-sm" : "mc-btn-secondary btn-sm"}" data-action="launch" data-id="${esc(w.id)}">Connect</button>
               ${((isBedrock || isBoth) && typeof w.bedrock_uri === "string" && w.bedrock_uri.startsWith("minecraft://")) ? `<a class="mc-btn-secondary btn-sm" href="${esc(w.bedrock_uri)}" title="Add directly to Minecraft Bedrock">${MauveUI.iconSvg("phone", "ico-sm")} Add to Bedrock</a>` : ""}
-              <a class="mc-btn btn-sm" href="${esc(fieldBookHref)}" title="Pick a player to generate this world for &amp; open the live map">${MauveUI.iconSvg("compass", "ico-sm")} Field Book</a>
+              <a class="mc-btn btn-sm mc-btn-glow" href="${esc(fieldBookHref)}" title="Pick a player to generate this world for &amp; open the live map">${MauveUI.iconSvg("compass", "ico-sm")} Unlock Terrain</a>
             </div>
             <div class="row-gap">${rightControlsHtml}</div>
           </div>
@@ -5974,7 +5974,7 @@
           ? w.field_book_url
           : `/companion?world=${encodeURIComponent(w.id)}`;
         comp.href = ensureFieldBookPickUrl(rawLaunchFb);
-        comp.innerHTML = `${MauveUI.iconSvg("compass", "ico-sm")} Open Field Book &rarr;`;
+        comp.innerHTML = `${MauveUI.iconSvg("compass", "ico-sm")} Unlock Terrain &rarr;`;
         comp.classList.remove("hidden");
       }
       if (ba) {

@@ -216,7 +216,7 @@
         <span id="clockUptimePill" class="pill hidden">—</span>
         <span id="whoamiBadge" class="pill st-info hidden"></span>
         <button type="button" id="pausePollBtn" class="secondary btn-sm hidden">Live</button>
-        <a id="topFieldBookLink" class="mc-btn-secondary btn-sm hidden" href="/companion" hidden>Field Book</a>
+        <a id="topFieldBookLink" class="mc-btn-secondary btn-sm mc-btn-glow hidden" href="/companion" hidden>Unlock Terrain</a>
         <a class="mc-btn-secondary btn-sm" href="/">Worlds</a>
         <a id="topStatsLink" class="mc-btn-secondary btn-sm" href="/stats">Stats</a>
         <button type="button" id="logoutBtn" class="secondary btn-sm hidden">Sign Out</button>
@@ -384,7 +384,7 @@
                   </div>
                   <div style="display:flex;gap:8px;flex-wrap:wrap;">
                     <button type="button" id="copyAddrBtn" class="primary">Copy</button>
-                    <a id="openWorkerBtn" class="mc-btn" href="/companion" target="_blank" rel="noopener">Field Book</a>
+                    <a id="openWorkerBtn" class="mc-btn mc-btn-glow" href="/companion" target="_blank" rel="noopener">Unlock Terrain</a>
                   </div>
                 </div>
 
@@ -2468,7 +2468,7 @@
       // Worker Tabs Table
       const tabsWrap = document.getElementById("tabsTableWrap");
       tabsWrap.innerHTML = !tabs.length
-        ? `<div class="empty">No chunk worker tabs connected. Click <strong>Field Book</strong> above or join in-game.</div>`
+        ? `<div class="empty">No chunk worker tabs connected. Click <strong>Unlock Terrain</strong> above or join in-game.</div>`
         : `<div class="table-wrap"><table><thead><tr><th>Worker / Player</th><th>Role</th><th>Threads</th><th>Built</th><th>Avg</th><th>Status</th></tr></thead><tbody>`
           + tabs.map((tb) => `<tr>
               <td><strong>${esc(tb.player || tb.tab_id || "Worker")}</strong><div class="muted mono" style="font-size:10.5px;">${esc(tb.remote_ip || "")}</div></td>
