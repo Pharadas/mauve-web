@@ -1250,6 +1250,7 @@
                 <div id="turnstileWidgetBox" class="hidden" style="display:flex;justify-content:center;margin:4px 0;"></div>
                 <button type="button" id="btnCreateSubmit" class="mc-btn" style="width:100%;padding:10px 14px;" onclick="submitWorkbench()">Create World &rarr;</button>
                 <div id="submitHint" class="subtle" style="font-size:12px;text-align:center;">Wakes automatically on join &middot; Saved in this browser</div>
+                <button type="button" id="btnWorkbenchDelete" class="mc-btn danger btn-sm hidden" style="width:100%;margin-top:4px;" onclick="deleteEditingWorld()">Delete World</button>
               </div>
             </div>
           </div>
@@ -2873,19 +2874,13 @@
         ? "Copy Bedrock server address"
         : (isBoth ? "Copy shared Java & Bedrock address" : "Copy server address");
 
-      const menuOpen = !inPublic && app.openCardMenuId === w.id;
+      const menuOpen = app.openCardMenuId === w.id;
       const canPlugins = Boolean(w.owned && !isBedrock && w.loader !== "fabric" && w.plugins_enabled !== false && app.pluginsEnabled);
       const canPacks = Boolean(w.owned && isBedrock);
 
       let rightControlsHtml = "";
-      if (inPublic) {
-        if (w.owned) {
-          rightControlsHtml = `<button type="button" class="mc-btn-secondary btn-sm" data-action="manage-mine" data-id="${esc(w.id)}">${MauveUI.iconSvg("settings", "ico-sm")} Manage</button>`;
-        }
-      } else if (w.owned) {
-        rightControlsHtml = `
-          <button type="button" class="mc-btn-secondary btn-sm" data-action="edit-core" data-id="${esc(w.id)}">${MauveUI.iconSvg("settings", "ico-sm")} Settings</button>
-          <button type="button" class="mc-btn-secondary btn-sm" data-action="backup" data-id="${esc(w.id)}" title="Backups &amp; restore">${MauveUI.iconSvg("download", "ico-sm")} Backups</button>
+      if (w.owned) {
+        const overflowMenuHtml = `
           <div class="card-overflow-wrap">
             <button type="button" class="mc-btn-secondary btn-sm" data-action="toggle-card-menu" data-id="${esc(w.id)}" aria-expanded="${menuOpen}" aria-haspopup="menu" aria-label="More actions for ${esc(w.display_name || w.id)}">${moreDotsSvg()}</button>
             ${menuOpen ? `
@@ -2902,6 +2897,16 @@
               </div>
             ` : ""}
           </div>`;
+        if (inPublic) {
+          rightControlsHtml = `
+            <button type="button" class="mc-btn-secondary btn-sm" data-action="manage-mine" data-id="${esc(w.id)}">${MauveUI.iconSvg("settings", "ico-sm")} Manage</button>
+            ${overflowMenuHtml}`;
+        } else {
+          rightControlsHtml = `
+            <button type="button" class="mc-btn-secondary btn-sm" data-action="edit-core" data-id="${esc(w.id)}">${MauveUI.iconSvg("settings", "ico-sm")} Settings</button>
+            <button type="button" class="mc-btn-secondary btn-sm" data-action="backup" data-id="${esc(w.id)}" title="Backups &amp; restore">${MauveUI.iconSvg("download", "ico-sm")} Backups</button>
+            ${overflowMenuHtml}`;
+        }
       }
 
       const subPartsHtml = subParts
@@ -3161,6 +3166,7 @@
       if (app.openCardMenuId && !ev.target.closest(".card-overflow-wrap")) {
         app.openCardMenuId = "";
         if (app.page === "hub") renderWorlds();
+        else if (app.page === "public") renderPublicWorlds();
       }
     });
 
@@ -3174,12 +3180,14 @@
           ev.stopPropagation();
           const wid = btn.dataset.id || "";
           app.openCardMenuId = app.openCardMenuId === wid ? "" : wid;
-          renderWorlds();
+          if (app.page === "public") renderPublicWorlds();
+          else renderWorlds();
           return;
         }
         if (app.openCardMenuId) {
           app.openCardMenuId = "";
           if (app.page === "hub") renderWorlds();
+          else if (app.page === "public") renderPublicWorlds();
         }
         if (act === "copy-ip") copyText(btn.dataset.ip || "", `Copied address: ${btn.dataset.ip || ""}`);
         else if (act === "wake") wakeWorld(btn.dataset.id, btn);
@@ -3274,9 +3282,20 @@
         const d = await safeJson(res);
         if (!res.ok || !d.ok) throw new Error(d.error || "Delete failed");
         delete app.worldsById[id];
+        if (app.editingWorldId === id) {
+          app.editingWorldId = null;
+          goPage("hub");
+        }
         showToast(`Deleted '${name}'.`);
         await loadWorlds();
       } catch (e) { showToast(e.message); }
+    }
+
+    function deleteEditingWorld() {
+      const id = app.editingWorldId;
+      if (!id) return;
+      const w = app.worldsById[id];
+      deleteWorld(id, (w && w.display_name) || draft.name || id);
     }
 
     function openLaunchFor(id) { app.launchWorldId = id; goPage("launch"); }
@@ -4054,6 +4073,8 @@
           ? `Limit reached (${app.maxWorldsPerUser || 12}/${app.maxWorldsPerUser || 12}). Delete a world first.`
           : `Wakes automatically on join · ${loggedIn ? ("Synced to @" + app.portalAuth.username) : "Saved in this browser"}`);
 
+      const delBtn = document.getElementById("btnWorkbenchDelete");
+      if (delBtn) delBtn.classList.toggle("hidden", !isEdit);
       const dpShort = draft.datapack ? getDatapackName(draft.datapack) : "Vanilla";
       document.getElementById("dioramaCaption").textContent =
         `${edMeta.label} · ${verSummary} · ${draft.hardcore ? "Hardcore" : capWords(draft.gamemode)} · ${dpShort}`;
@@ -6954,6 +6975,7 @@
         if (app.openCardMenuId) {
           app.openCardMenuId = "";
           if (app.page === "hub") renderWorlds();
+          else if (app.page === "public") renderPublicWorlds();
         } else if (backupModalState.worldId) closeWorldBackupsModal();
         else if (portalAuthModalState.open && portalAuthModalState.view !== "recovery") closePortalAuthModal();
       }
