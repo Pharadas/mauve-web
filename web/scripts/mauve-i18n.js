@@ -385,6 +385,7 @@
     "Pick a player": "Elige un jugador",
     "Pick Player": "Elegir Jugador",
     "Choose who to generate this world for.": "Elige para quién generar el terreno de este mundo.",
+    "Choose who to unlock terrain for.": "Elige para quién desbloquear el terreno.",
     "Checking who's online...": "Revisando quién está conectado...",
     "Looking for players currently in this world.": "Buscando jugadores conectados en este mundo.",
     "Just explore the map": "Solo explorar el mapa",
