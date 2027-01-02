@@ -4789,8 +4789,9 @@
       app.worldPluginSearchError = "";
       renderCreatePage();
       try {
+        const mcVer = String(draft.mcVersion || "").trim();
         const res = await fetch(
-          `/api/worlds/plugins/search?id=${encodeURIComponent(worldId)}&q=${encodeURIComponent(q)}&source=${encodeURIComponent(source)}`,
+          `/api/worlds/plugins/search?id=${encodeURIComponent(worldId || "")}&mc_version=${encodeURIComponent(mcVer)}&q=${encodeURIComponent(q)}&source=${encodeURIComponent(source)}`,
           { credentials: "same-origin" });
         const d = await safeJson(res);
         if (!res.ok || !d.ok) throw new Error(d.error || "Search failed");
